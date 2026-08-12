@@ -1,0 +1,56 @@
+# --- Python 编译缓存与构建产物 ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+.ruff_cache/
+
+# --- 虚拟环境 ---
+.venv/
+ENV/
+env/
+venv/
+
+# --- IDE 配置 ---
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# --- 日志 ---
+logs/
+
+# --- 敏感信息与配置文件 ---
+.env
+/config.toml
+secrets.json
+*.key
+*.pem
+
+# --- 项目特定忽略项 ---
+**/record/
+assets/blacklist.txt
+install.bat
+update.bat
+start.bat
+_temp_start.ps1
+
+# --- 操作系统文件 ---
+.DS_Store
+Thumbs.db
