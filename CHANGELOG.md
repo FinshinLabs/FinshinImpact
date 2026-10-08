@@ -6,6 +6,14 @@
 
 ## [Unreleased]
 
+### ⚠️ Breaking Changes
+
+- **命令精简**：`/start`、`/time`、`/system`、`/change`、`/off`、`/on` 退役。
+
+### ✨ Added
+
+- **多实例身份隔离**：同机可并存多个机器人，每个实例独占文件夹，会话历史与日志全隔离。同 token 双开互斥，不同 token 各自放行。
+
 ---
 
 ## [1.0.0-alpha.2] - 2026-10-01
