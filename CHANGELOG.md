@@ -16,6 +16,11 @@
   - 领域词表、归一数据快照与处理上下文从 `core` 搬进 `finshin_sdk`，`core` 只留仓储抽象。
   - 写插件与写适配器改从 `finshin_sdk` 取这几样，外部插件要跟着改导入行。
   - 召唤插件时交代的能力 `CapabilityCall` 同住接口包，写插件的人可按名字引用。
+- **插件入口改成 BasePlugin 子类**：
+  - `__init__.py` 写一只入口类，一只模块只准有一只。模块属性 `spec` 不再认。
+  - 四只方法都可省略：`message_routes`、`background_loops`、`queued_actions`、`platform_moments`，不写即没有那一类能力。
+  - 交出的类型一并改名：`PluginRoute` 改叫 `MessageRoute`、`PluginPredicate` 改叫 `RouteMatcher`、`PluginBackground` 改叫 `BackgroundLoop`、`TaskHandler` 改叫 `QueuedAction`、`timings` 改叫 `platform_moments`。时机类改叫 `PlatformMoment`、`MomentSubscription`、`MomentRun`。
+  - 不再用 `PluginSpec` 交能力清单。
 - **任务动作名从封闭词表改成带归属的字符串**：
   - 动作名写成"插件名.动作"，装载时校验前段等于插件名，别人名下的动作名整只拒装。
   - 内置对话的动作名由 `chat` 改叫 `AI.chat`，旧名那几行不再被认领，升级时未跑完的任务行一律判失败，不用补迁移。
@@ -28,6 +33,7 @@
 - **适配器清单可写接口版本要求**：
   - `adapter.toml` 新增 `requires_sdk` 一行，声明要接口包几版以上，没写即不设限。
   - 要求的版本比本机新就拒在装载入口之前，弹窗与日志各写一句：要哪版、本机是哪版。
+- **插件装载回执写进调试日志**：每只插件装载成功即在调试日志落一行交出的路由、循环、动作与时机数量。
 - **外部插件只准引接口包，装载当场拦**：
   - 导入外部插件前先扫源码，引到本体各层即整只拒装。面板写明引了谁、落在哪份文件哪一行，调用链只进调试日志。
   - 随包树里的插件不查。
