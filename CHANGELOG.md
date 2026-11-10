@@ -12,6 +12,11 @@
 
 ### ⚠️ Breaking Changes
 
+- **接口包撤掉四处没人用的形状**：
+  - `ContentDTO` 删掉 `file_token` 与 `origin_ref` 两格。
+  - 适配器清单的字段规格不再带 `default` 一格。
+  - `BoundCommand.value_of` 删掉，开关绑的值直接读 `flags` 那一对。
+  - 主体仓储的按键查询删掉。
 - **两侧共用的形状搬进接口包，取处跟着改名**：
   - 领域词表、归一数据快照与处理上下文从 `core` 搬进 `finshin_sdk`，`core` 只留仓储抽象。
   - 写插件与写适配器改从 `finshin_sdk` 取这几样，外部插件要跟着改导入行。
