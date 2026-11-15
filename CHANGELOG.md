@@ -10,6 +10,10 @@
 
 - **跨平台**：QQ 平台实装。
 
+---
+
+## [1.0.0-alpha.7.dev6] - 2026-11-15
+
 ### ⚠️ Breaking Changes
 
 - **仓库搬到组织 FinshinLabs**：
