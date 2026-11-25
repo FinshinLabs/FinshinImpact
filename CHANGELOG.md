@@ -12,6 +12,7 @@
 
 ### ⚠️ Breaking Changes
 
+- **配置与领域类型改从公开子模块导入**：`FieldErrors`、`SourceKind`、`section_name`、`source_identity`、`source_values` 不再从 `utils.config` 取用，改从 `utils.config.models`、`utils.config.sources` 或 `finshin_sdk.domain.config`、`finshin_sdk.domain.ids` 导入。
 - **插件展示信息改由代码声明**：同目录 `plugin.toml` 不再读取，标题、说明、资源与帮助改写在 `_declaration.py`，外部插件名、依赖与 `finshin-sdk` 区间仍写在 `pyproject.toml`。
 - **主仓接入接口包 0.3.0**：
   - 适配器自报平台码，配置项身份统一为点分串，实例身份码缺平台段时提示先装平台适配器。
