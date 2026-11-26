@@ -11,9 +11,15 @@ from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING
 
 from exceptions import describe_error
-from finshin_sdk import CapabilityCall, PlatformAssembly
-from finshin_sdk.domain import ContentKind, PlatformMoment
-from finshin_sdk.dto import OutboundPayloadDTO, PluginManifestDTO
+from finshin_sdk import PlatformAssembly
+from finshin_sdk.contracts import (
+    CapabilityCall,
+    EventSubscription,
+    Moment,
+    PluginManifestDTO,
+)
+from finshin_sdk.domain import ContentKind
+from finshin_sdk.dto import OutboundPayloadDTO
 from skin.messages import EngineMessage
 from utils.paths import PLATFORM
 
@@ -21,7 +27,6 @@ from .._adapter_host import assemble_platform
 from ._base import BaseManager
 
 if TYPE_CHECKING:
-    from finshin_sdk.domain import MomentRun
     from finshin_sdk.dto import PrincipalDTO
     from services.tasks import TaskItem
 
@@ -41,12 +46,8 @@ class ServiceManager(BaseManager):
         self._get_config = get_config_func
         self._service: AdapterRuntime | None = None
 
-        # 插件订阅的平台机会，随本次注册收集
-        self._moment_runs: dict[PlatformMoment, tuple[MomentRun, ...]] = {}
-
-    def runs_for(self, moment: PlatformMoment) -> tuple[MomentRun, ...]:
-        """按时机取订阅它的件"""
-        return self._moment_runs.get(moment, ())
+        # 插件交出的时机订阅，随本次注册收集
+        self._subscriptions: tuple[EventSubscription, ...] = ()
 
     def capability_call(self) -> CapabilityCall:
         """召唤插件时交代的那份能力
@@ -72,8 +73,7 @@ class ServiceManager(BaseManager):
         self.stop_service()  # 停掉旧服务（如果有）
 
         self.logger.debug(EngineMessage.CREATING)
-        parts = self._create_components()
-        self._moment_runs = parts.platform_moments
+        parts, self._subscriptions = self._create_components()
         self._log_plugin_report(parts.report)
         configure_task_service(
             parts.queued_actions,
@@ -84,14 +84,20 @@ class ServiceManager(BaseManager):
             parts.adapter,
             self.capability_call(),
             parts.background_loops,
-            self.runs_for(PlatformMoment.BEFORE_ENGINE_RUN),
+            tuple(
+                item.run
+                for item in self._subscriptions
+                if item.moment == Moment.ENGINE_STARTING
+            ),
         )
 
         await asyncio.to_thread(self._service.start)
         self.logger.debug(EngineMessage.STARTED)
 
-    def _create_components(self) -> PlatformAssembly:
-        """按配置装配本实例平台的适配器与插件清单"""
+    def _create_components(
+        self,
+    ) -> tuple[PlatformAssembly, tuple[EventSubscription, ...]]:
+        """按配置装配本实例平台的适配器、插件清单与时机订阅"""
         token, proxy = self._get_config()
         return assemble_platform(PLATFORM, token, proxy)
 

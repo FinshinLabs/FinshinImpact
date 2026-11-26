@@ -29,7 +29,7 @@ from system.plugin_roster import (  # noqa: E402
 from utils.plugin import _manifest  # noqa: E402
 
 _SDK_PIN = "finshin-sdk>=0.2.0,<0.4.0"
-_HEAD = """from finshin_sdk.domain import CommandHelp, PluginDeclaration, SectionHelp
+_HEAD = """from finshin_sdk.contracts import CommandHelp, PluginDeclaration, SectionHelp
 
 TITLE = "样例"
 
@@ -195,7 +195,7 @@ class TestCodePolicy(PluginDeclarationCase):
 
     def test_sdk_imports_assignments_and_functions_pass(self) -> None:
         """接口包导入、普通赋值与本地函数都可用"""
-        source = """from finshin_sdk.domain import CommandHelp, PluginDeclaration
+        source = """from finshin_sdk.contracts import CommandHelp, PluginDeclaration
 
 def mark(value):
     return value
@@ -233,7 +233,8 @@ class TestDeclarationShape(PluginDeclarationCase):
 
     def test_full_shape_is_preserved(self) -> None:
         """标题、资源、命令、开关与权限原样保留"""
-        source = """from finshin_sdk.domain import CommandHelp, CommandRole, FlagHelp, PluginDeclaration, SectionHelp
+        source = """from finshin_sdk.contracts import CommandHelp, FlagHelp, PluginDeclaration, SectionHelp
+from finshin_sdk.domain import CommandRole
 
 DECLARATION = PluginDeclaration(
     title="工具",
@@ -275,7 +276,7 @@ DECLARATION = PluginDeclaration(
         for expression in sources:
             with self.subTest(expression=expression):
                 self._reject(
-                    f"from finshin_sdk.domain import PluginDeclaration, SectionHelp\nDECLARATION = {expression}\n",
+                    f"from finshin_sdk.contracts import PluginDeclaration, SectionHelp\nDECLARATION = {expression}\n",
                     "必须",
                 )
 
@@ -283,7 +284,7 @@ DECLARATION = PluginDeclaration(
         """真假值、空文本与数组不能当开关默认值"""
         for default in ("True", '""', "[]"):
             with self.subTest(default=default):
-                source = f"""from finshin_sdk.domain import CommandHelp, FlagHelp, PluginDeclaration, SectionHelp
+                source = f"""from finshin_sdk.contracts import CommandHelp, FlagHelp, PluginDeclaration, SectionHelp
 
 DECLARATION = PluginDeclaration(
     title="a",
@@ -298,7 +299,7 @@ DECLARATION = PluginDeclaration(
 
     def test_bad_flag_name_is_refused(self) -> None:
         """开关名不带短横线即拒收"""
-        source = """from finshin_sdk.domain import CommandHelp, FlagHelp, PluginDeclaration, SectionHelp
+        source = """from finshin_sdk.contracts import CommandHelp, FlagHelp, PluginDeclaration, SectionHelp
 
 DECLARATION = PluginDeclaration(
     title="a",
@@ -340,7 +341,7 @@ class TestReadIsolation(PluginDeclarationCase):
 
     def test_runtime_error_reports_source_line(self) -> None:
         """声明执行报错时指出文件内对应行"""
-        source = """from finshin_sdk.domain import PluginDeclaration
+        source = """from finshin_sdk.contracts import PluginDeclaration
 
 def build():
     return 1 / 0

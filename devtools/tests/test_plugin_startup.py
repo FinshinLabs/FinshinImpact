@@ -19,8 +19,10 @@ from system.profile_env import set_profile  # noqa: E402
 
 set_profile("tg.000000")
 
-from finshin_sdk.domain import PluginDeclaration  # noqa: E402
-from finshin_sdk.dto import PluginManifestDTO  # noqa: E402
+from finshin_sdk.contracts import (  # noqa: E402
+    PluginDeclaration,
+    PluginManifestDTO,
+)
 from services.env_setup import deps_startup  # noqa: E402
 from ui._guide import _startup  # noqa: E402
 

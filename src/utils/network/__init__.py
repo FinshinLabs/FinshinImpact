@@ -6,7 +6,7 @@
 import importlib
 from typing import TYPE_CHECKING
 
-from finshin_sdk.domain import RowStatus
+from finshin_sdk.contracts import RowStatus
 
 _SYMBOL_MODULES = {
     "BaseClient": "._client",

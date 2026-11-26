@@ -35,8 +35,11 @@ from inbound_events import message  # noqa: E402
 
 from bundled._shared.filters import CommandMatch  # noqa: E402
 from bundled.help import _commands  # noqa: E402
-from finshin_sdk import HandlerContext  # noqa: E402
-from finshin_sdk.domain import CommandHelp, FlagHelp  # noqa: E402
+from finshin_sdk.contracts import (  # noqa: E402
+    CommandHelp,
+    FlagHelp,
+    HandlerContext,  # noqa: E402
+)
 from finshin_sdk.dto import MessageRefDTO, OutboundPayloadDTO  # noqa: E402
 
 _GROUP = _Chat(id=-100123, type="supergroup", title="测试群")
@@ -56,7 +59,7 @@ _MENU = {
 class _RecordingInteraction:
     """记录外发内容的假交互端口
 
-    - 只实现 send_message 与 mention_fragment
+    - 只实现 send_message
     """
 
     def __init__(self) -> None:
@@ -69,16 +72,12 @@ class _RecordingInteraction:
         principal: Any,
         payload: OutboundPayloadDTO,
         *,
-        mention: bool = False,
         reply_ref: MessageRefDTO | None = None,
     ) -> MessageRefDTO | None:
         self.sent.append(payload.text)
         self.payloads.append(payload)
         self.replies.append(reply_ref)
         return None
-
-    def mention_fragment(self, principal: Any) -> str:
-        return ""
 
 
 class _StubAIConfig:

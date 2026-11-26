@@ -11,7 +11,7 @@ from pathlib import Path
 
 from core import SessionRepository
 from data import build_repositories, get_connection
-from finshin_sdk import CapabilityCall
+from finshin_sdk.contracts import MomentEvent
 from finshin_sdk.domain.ids import SessionKey
 from finshin_sdk.dto import MessageDTO, SessionDTO, SessionPatchDTO
 from utils.logger import get_logger
@@ -84,7 +84,7 @@ async def _purge_history() -> None:
         _set_pending_mark(False)
 
 
-async def purge_on_identity_changed(call: CapabilityCall) -> None:
+async def purge_on_identity_changed(event: MomentEvent) -> None:
     """身份变更后的会话与落盘记录清理"""
     await _purge_history()
 

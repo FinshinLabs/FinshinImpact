@@ -8,7 +8,8 @@ import threading
 from pathlib import Path
 from typing import TypeAlias
 
-from finshin_sdk.domain import CommandFlag, CommandHelp, CommandRole, FlagHelp
+from finshin_sdk.contracts import CommandHelp, FlagHelp
+from finshin_sdk.domain import CommandFlag, CommandRole
 from system.digest import lines_digest
 from system.profile_env import (
     ASSET_FONT_NAME,

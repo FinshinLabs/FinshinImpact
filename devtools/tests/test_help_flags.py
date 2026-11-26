@@ -19,7 +19,7 @@ set_profile("tg.000000")
 
 from bundled._shared.messages import BotMessage  # noqa: E402
 from bundled.help import _services  # noqa: E402
-from finshin_sdk.domain import CommandHelp, FlagHelp  # noqa: E402
+from finshin_sdk.contracts import CommandHelp, FlagHelp  # noqa: E402
 
 
 class TestMenuEntries(unittest.TestCase):

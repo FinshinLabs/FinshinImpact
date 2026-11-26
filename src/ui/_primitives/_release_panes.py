@@ -51,7 +51,7 @@ class ReleasePanes(QWidget):
         super().__init__(parent)
         self._bodies = tuple(entry.body for entry in entries)
         self._listing = ThemedList(parent=self)
-        self._listing.setObjectName(ObjectName.LIST_WIDGET)
+        self._listing.setObjectName(ObjectName.RELEASE_NOTES_LIST)
         self._listing.setFixedWidth(RELEASE_NOTES_DIALOG.list_width)
         dim = QBrush(QColor(PALETTE.disabled_color))
         for entry in entries:

@@ -24,7 +24,7 @@ from inbound_events import User as _User  # noqa: E402
 from inbound_events import album as _album  # noqa: E402
 from inbound_events import event, message  # noqa: E402
 
-from finshin_sdk import HandlerContext  # noqa: E402
+from finshin_sdk.contracts import HandlerContext  # noqa: E402
 from utils.middleware import LoggingMiddleware  # noqa: E402
 
 _GROUP = _Chat(id=-100123, type="supergroup", title="测试群")
@@ -69,7 +69,7 @@ class TestEntry(unittest.TestCase):
     """条目正文段"""
 
     def test_private_text_and_commands(self) -> None:
-        """私聊只报体量；命令段直接抄正文，多余空白折成单空格"""
+        """私聊只报体量。命令段直接抄正文，多余空白折成单空格"""
         cases = (
             (_message(_PRIVATE, text="你好"), "私聊 [三 张|456] [文本 2字]"),
             (

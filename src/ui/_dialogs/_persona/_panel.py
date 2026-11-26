@@ -4,13 +4,10 @@
 - 预览只读生效正文，编辑与重载都交拍板窗
 """
 
-from typing import TypeAlias
+from typing import Protocol
 
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QHBoxLayout,
-    QLabel,
-    QLineEdit,
     QTextEdit,
     QVBoxLayout,
     QWidget,
@@ -20,20 +17,19 @@ from skin.qss import build_settings_dialog_qss
 from skin.theme import SETTINGS_DIALOG, ButtonSize, ButtonStyle, ObjectName
 from utils.persona import applied_persona_text, inject_owner, read_persona_file
 
-from ..._primitives import BaseDialog, make_button, set_margins
+from ..._primitives import BaseDialog, ButtonSpec, make_button, set_margins
+from .._file_row import ConfigFileRow
 from .._notice import NoticeDialog
 from ._edit import PersonaEditorDialog
 from ._resolve import PersonaResolveDialog
 
-# 人设字符串被用户改成单行时渲染控件会回落 QLineEdit
-_TextWidget: TypeAlias = QTextEdit | QLineEdit
 
+class _OwnerValue(Protocol):
+    """主人输入值来源"""
 
-def _text_of(widget: _TextWidget) -> str:
-    """取文本控件当前值"""
-    if isinstance(widget, QTextEdit):
-        return widget.toPlainText()
-    return widget.text()
+    def value(self) -> object:
+        """取主人输入当前值"""
+        ...
 
 
 class _PersonaPreviewDialog(BaseDialog):
@@ -72,7 +68,7 @@ class _PersonaPreviewDialog(BaseDialog):
         layout.addLayout(btn_layout)
 
 
-class PersonaPreviewRow(QWidget):
+class PersonaPreviewRow(ConfigFileRow):
     """人设正文入口行
 
     - 标题在上，三颗入口在下一排
@@ -80,62 +76,41 @@ class PersonaPreviewRow(QWidget):
     """
 
     def __init__(self, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self._owner: _TextWidget | None = None
-
-        layout = QVBoxLayout(self)
-        set_margins(layout, SETTINGS_DIALOG.margin)
-        layout.setSpacing(SETTINGS_DIALOG.desc_spacing)
-
-        title = QLabel(SETTINGS_DIALOG.persona_label)
-        title.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-
-        btn_preview = make_button(
-            SETTINGS_DIALOG.persona_preview_text,
-            ButtonStyle.PRIMARY,
-            size=ButtonSize.SMALL,
+        self._owner: _OwnerValue | None = None
+        super().__init__(
+            SETTINGS_DIALOG.persona_label,
+            (
+                ButtonSpec(
+                    SETTINGS_DIALOG.persona_preview_text,
+                    ButtonStyle.PRIMARY,
+                    size=ButtonSize.SMALL,
+                    on_click=self._on_preview_clicked,
+                ),
+                ButtonSpec(
+                    SETTINGS_DIALOG.persona_edit_text,
+                    ButtonStyle.PRIMARY,
+                    size=ButtonSize.SMALL,
+                    on_click=self._on_edit_clicked,
+                ),
+                ButtonSpec(
+                    SETTINGS_DIALOG.persona_reload_text,
+                    ButtonStyle.PRIMARY,
+                    size=ButtonSize.SMALL,
+                    on_click=self._on_reload_clicked,
+                ),
+            ),
+            parent,
         )
-        btn_preview.clicked.connect(self._on_preview_clicked)
 
-        btn_edit = make_button(
-            SETTINGS_DIALOG.persona_edit_text,
-            ButtonStyle.PRIMARY,
-            size=ButtonSize.SMALL,
-        )
-        btn_edit.clicked.connect(self._on_edit_clicked)
-
-        btn_reload = make_button(
-            SETTINGS_DIALOG.persona_reload_text,
-            ButtonStyle.PRIMARY,
-            size=ButtonSize.SMALL,
-        )
-        btn_reload.clicked.connect(self._on_reload_clicked)
-
-        btn_layout = QHBoxLayout()
-        btn_layout.setSpacing(SETTINGS_DIALOG.desc_spacing)
-        btn_layout.addWidget(btn_preview)
-        btn_layout.addWidget(btn_edit)
-        btn_layout.addWidget(btn_reload)
-        btn_layout.addStretch()
-
-        layout.addWidget(title)
-        layout.addLayout(btn_layout)
-
-    def bind(self, owner: QWidget) -> bool:
-        """绑定主人输入行
-
-        - 控件类型不符返回 False，由调用方放弃挂载
-        """
-        if not isinstance(owner, (QTextEdit, QLineEdit)):
-            return False
+    def bind(self, owner: _OwnerValue) -> None:
+        """绑定主人输入行"""
         self._owner = owner
-        return True
 
     def _on_preview_clicked(self) -> None:
         """弹窗渲染生效正文"""
         if self._owner is None:
             return
-        owner_id = _text_of(self._owner).strip()
+        owner_id = str(self._owner.value()).strip()
         _PersonaPreviewDialog(owner_id, parent=self.window()).exec()
 
     def _on_edit_clicked(self) -> None:

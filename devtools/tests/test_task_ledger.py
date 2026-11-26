@@ -23,7 +23,7 @@ from data import (  # noqa: E402
     close_all,
     get_connection,
 )
-from finshin_sdk import HandlerContext  # noqa: E402
+from finshin_sdk.contracts import HandlerContext  # noqa: E402
 from finshin_sdk.domain import ChatScope, TaskStatus  # noqa: E402
 from finshin_sdk.domain.ids import (  # noqa: E402
     ContainerCode,

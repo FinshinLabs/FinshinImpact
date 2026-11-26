@@ -21,7 +21,8 @@ set_profile("tg.000000")
 
 from adapter_presence import adapter_present  # noqa: E402
 
-from finshin_sdk.domain import ProbeResult  # noqa: E402
+from finshin_sdk.contracts import ProbeContext, ProbeResult  # noqa: E402
+from finshin_sdk.domain.ids import SourceCode  # noqa: E402
 from skin.messages import CheckMessage  # noqa: E402
 from utils.check import _diagnose as diagnose_mod  # noqa: E402
 from utils.check import _verify as verify_mod  # noqa: E402
@@ -58,7 +59,9 @@ def _stubbed_round(
     seen: list[str] = []
     plan_mod = _plan_mod()
 
-    async def fake(token: str, proxy: str, budget: float) -> ProbeResult:
+    async def fake(
+        identity: SourceCode, token: str, proxy: str, budget: float
+    ) -> ProbeResult:
         seen.append(proxy)
         if max_probes is not None and len(seen) > max_probes:
             raise AssertionError("探测次数超出预期")
@@ -66,15 +69,22 @@ def _stubbed_round(
             return ProbeResult(accepted=True, effective=proxy)
         return ProbeResult(
             accepted=False,
-            field_errors={plan_mod.PROXY_ITEM: "连不上"},
+            field_errors={plan_mod.proxy_item(identity): "连不上"},
         )
 
-    values = {"proxy": {"proxy_mode": mode, "proxy": cfg}}
+    values = {"proxy": {"mode": mode, "url": cfg}}
     with (
         patch.object(plan_mod, "run_channel", fake),
         patch.object(verify_mod, "_RETRY_WARMUP", 0.0),
     ):
-        plan = plan_mod.build_connection_plan(values, "123:abc", system_proxy=sys_proxy)
+        plan = plan_mod.build_connection_plan(
+            ProbeContext(
+                data=values,
+                identity=SourceCode("adapter.tg"),
+                credential="123:abc",
+                system_proxy=sys_proxy,
+            )
+        )
         yield frames, seen, plan
 
 

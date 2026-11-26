@@ -15,10 +15,22 @@ from unittest.mock import Mock, patch
 from adapter_presence import adapter_present
 
 from bot._managers._config_sources import config_sources
-from finshin_sdk.domain.config import SectionSpec
+from finshin_sdk.contracts import SectionSpec, SourceDeclaration
+from finshin_sdk.domain.config import ConfigPath
+from finshin_sdk.domain.ids import SourceCode
 from utils.config import ensure_config
 
 _PARTS_TARGET = "bot._managers._config_sources.parts_for"
+
+TG_SOURCE = SourceCode("adapter.tg")
+
+
+def token_item() -> ConfigPath:
+    """凭证项的完整身份，段名与键名取自适配器"""
+    from finshin_adapter_tg._credential import CREDENTIAL
+
+    item = CREDENTIAL.item
+    return ConfigPath(source=TG_SOURCE, section=item.section, key=item.key)
 
 
 def adapter_sections() -> tuple[SectionSpec, ...]:
@@ -34,11 +46,13 @@ def adapter_sections() -> tuple[SectionSpec, ...]:
 def fake_adapter_parts(
     title: str = "Telegram", sections: tuple[SectionSpec, ...] | None = None
 ) -> Generator[None]:
-    """把适配器入口件换成只交标题与段的那一份"""
+    """把适配器入口件换成只交来源标题与段的那一份"""
     parts = Mock(
-        spec=["title", "sections"],
-        title=title,
-        sections=sections if sections is not None else adapter_sections(),
+        spec=["source"],
+        source=SourceDeclaration(
+            title=title,
+            sections=sections if sections is not None else adapter_sections(),
+        ),
     )
     with patch(_PARTS_TARGET, return_value=parts):
         yield

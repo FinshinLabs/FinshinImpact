@@ -8,7 +8,6 @@ from collections.abc import Callable
 
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
-    QComboBox,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -34,6 +33,7 @@ from ..._primitives import (
 )
 from .._persona import PersonaPreviewRow
 from ._field import FieldBuilder
+from ._inputs import ComboInput, TextInput
 from ._source_button import SourceButtons
 
 _DIRTY_MARK = "✏️"
@@ -44,7 +44,7 @@ class ChromeBuilder:
     """骨架装配器
 
     - 持有根布局、大类导航、按钮条引用，供弹窗跨模式续用
-    - 页签标题与大类文案左挂出错标记，右挂未存改动标记
+    - 页签标题与大类文案左挂 ⚠（出错或告警），右挂 ✏️（有未存改动）
     - 每个来源在页签条右端挂一颗保存钮
     """
 
@@ -85,6 +85,7 @@ class ChromeBuilder:
         self._categories = QListWidget()
         self._pages = QStackedWidget()
         self.save_btn: QPushButton | None = None
+        self.discard_btn: QPushButton | None = None
 
     def build(
         self,
@@ -158,7 +159,7 @@ class ChromeBuilder:
         dirty_sections: list[str],
         warning_groups: set[str],
     ) -> None:
-        """按出错段、未存页签与未存大类增撤标记
+        """按出错页签、大类告警、未存页签与未存大类增撤标记
 
         - 出错标记在左，未存改动标记在右，只换标题文字，控件与已填内容不动
         """
@@ -183,7 +184,7 @@ class ChromeBuilder:
             item.setText(f"{warning}{title}{changed}")
 
     def lock_nav(self, locked: bool) -> None:
-        """锁住两级导航与保存钮"""
+        """锁住两级导航与各来源保存钮"""
         self._categories.setEnabled(not locked)
         for group_tabs in self._group_tabs.values():
             group_tabs.setEnabled(not locked)
@@ -231,13 +232,13 @@ class ChromeBuilder:
             controller = next((f for f in tab.fields if f.key == key), None)
             if controller is None:
                 continue
-            combo = self._fields.inputs.get(tab.path_of(controller))
-            if not isinstance(combo, QComboBox):
+            controller_input = self._fields.inputs.get(tab.path_of(controller))
+            if not isinstance(controller_input, ComboInput):
                 continue
 
             def sync(_index: int = -1) -> None:
                 current = {
-                    field.key: self._fields.value_of(tab.path_of(field), field)
+                    field.key: self._fields.value_of(tab.path_of(field))
                     for field in tab.fields
                 }
                 for field in tab.fields:
@@ -256,57 +257,59 @@ class ChromeBuilder:
                 # 切换即重估全部恢复钮，否则按钮显隐停在开窗时的旧值
                 self._fields.refresh_resets()
 
-            combo.currentIndexChanged.connect(sync)
+            controller_input.changed.connect(sync)
             sync()
 
     def _mount_persona_row(self, tab: TabSchema, layout: QVBoxLayout) -> None:
         """人设入口行挂载
 
-        - 本页取不到主人输入控件即不挂载
+        - 本页取不到主人输入控件，或它不是文本输入即不挂载
         """
         owner = owner_field(tab.fields)
         if owner is None:
             return
         owner_input = self._fields.inputs.get(tab.path_of(owner))
-        if owner_input is None:
+        if not isinstance(owner_input, TextInput):
             return
 
         row = PersonaPreviewRow()
-        if not row.bind(owner_input):
-            return
+        row.bind(owner_input)
         layout.addWidget(row)
 
     def _build_bottom_buttons(self, is_setup: bool, can_discard: bool) -> QHBoxLayout:
         """按模式构建底部按钮"""
         # 发信号而非 accept：校验通过才关窗，失败则原窗保留已填内容
         if is_setup:
-            specs = []
-            if can_discard:
-                specs.append(
-                    ButtonSpec(
-                        SETTINGS_DIALOG.discard_text,
-                        ButtonStyle.OUTLINE,
-                        on_click=self._on_discard,
-                    )
-                )
-            specs.append(
+            specs = [
+                ButtonSpec(
+                    SETTINGS_DIALOG.discard_text,
+                    ButtonStyle.OUTLINE,
+                    on_click=self._on_discard,
+                ),
                 ButtonSpec(
                     SETTINGS_DIALOG.exit_text,
                     ButtonStyle.OUTLINE,
                     on_click=self._on_exit,
-                )
-            )
+                ),
+            ]
         else:
             specs = [
+                ButtonSpec(
+                    SETTINGS_DIALOG.discard_text,
+                    ButtonStyle.OUTLINE,
+                    on_click=self._on_discard,
+                ),
                 ButtonSpec(
                     SETTINGS_DIALOG.finish_text,
                     ButtonStyle.PRIMARY,
                     on_click=self._on_save,
-                )
+                ),
             ]
 
         bar = ButtonBar(specs, self._host, spacing=GLOBAL.radius)
-        self.save_btn = None if is_setup else bar.buttons[0]
+        self.discard_btn = bar.buttons[0]
+        self.save_btn = None if is_setup else bar.buttons[-1]
+        self.discard_btn.setEnabled(can_discard if is_setup else False)
         btn_layout = QHBoxLayout()
         btn_layout.setContentsMargins(0, 0, 0, 0)
         if is_setup:

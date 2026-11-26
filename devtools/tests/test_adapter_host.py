@@ -38,40 +38,39 @@ from exceptions import (  # noqa: E402
     AdapterNotInstalledError,
     AdapterOutOfDateError,
 )
-from finshin_sdk import (  # noqa: E402
-    PROJECT_MANIFEST_FILE,
+from finshin_sdk import PROJECT_MANIFEST_FILE, PlatformAssembly  # noqa: E402
+from finshin_sdk.contracts import (  # noqa: E402
     AdapterParts,
     BaseAdapter,
     CredentialSpec,
-    PlatformAssembly,
+    PluginDeclaration,
+    PluginManifestDTO,
+    SourceDeclaration,
 )
-from finshin_sdk.domain import PluginDeclaration  # noqa: E402
-from finshin_sdk.domain.config import ConfigPath  # noqa: E402
+from finshin_sdk.domain.config import ConfigRef  # noqa: E402
 from finshin_sdk.domain.ids import PlatformCode  # noqa: E402
-from finshin_sdk.dto import AdapterManifestDTO, PluginManifestDTO  # noqa: E402
+from finshin_sdk.dto import AdapterManifestDTO  # noqa: E402
 from services import adapter_manifest as manifest_mod  # noqa: E402
 from ui import gui_bridge  # noqa: E402
 
-_PARTS_KEYS = ("assemble", "plan_for", "engine_preload")
+_PARTS_KEYS = ("assemble", "engine_preload")
 
 # 交出整套件的假入口件源码，形状照接口包那份 AdapterParts
-_PARTS_SOURCE = """from finshin_sdk import AdapterParts, CredentialSpec
-from finshin_sdk.domain.config import ConfigPath
+_PARTS_SOURCE = """from finshin_sdk.contracts import AdapterParts, CredentialSpec, SourceDeclaration
+from finshin_sdk.domain.config import ConfigRef
 
 
 def parts():
     return AdapterParts(
-        title="Fake 平台",
-        sections=(),
-        assemble=lambda token, proxy: None,
-        plan_for=lambda values, token, system_proxy: None,
+        source=SourceDeclaration(title="Fake 平台", sections=()),
+        assemble=lambda token, proxy, platform: None,
         engine_preload=lambda: None,
         credential=CredentialSpec(
             label="假凭证",
             desc="假提示",
             invalid="假非法提示",
-            item=ConfigPath(source="adapter.tg", section="credential", key="token"),
-            identity=lambda text: text,
+            item=ConfigRef("credential", "token"),
+            identity=lambda text, platform: text,
         ),
     )
 """
@@ -83,15 +82,18 @@ _ONE_PART_CALLER = "def parts(): return None"
 _DEFAULT_POINTS = 'tg = "fake_adapter.entry:parts"\n'
 
 
-def _manifest(project: str = "", tool: str = "", points: str = _DEFAULT_POINTS) -> str:
-    """拼一份适配器声明文件正文，三段各按用例要验的写法给
+def _manifest(
+    project: str = "",
+    points: str = _DEFAULT_POINTS,
+    name: str = "finshin-adapter-tg",
+) -> str:
+    """拼一份适配器声明文件正文
 
-    - 平台标识住 [tool.finshin-adapter]，依赖与接口包版本要求住 [project].dependencies
-    - 入口点段按平台标识点名入口模块，模块与属性之间用冒号
+    - 项目名按 finshin-adapter-<平台标识> 写
+    - 依赖住 [project].dependencies，入口点按平台标识点名入口模块
     """
     return (
-        f'[project]\nname = "fake-adapter"\n{project}'
-        f"[tool.finshin-adapter]\n{tool}"
+        f'[project]\nname = "{name}"\n{project}'
         f'[project.entry-points."finshin.adapters"]\n{points}'
     )
 
@@ -222,7 +224,7 @@ class TestAdapterHost(unittest.TestCase):
 
         - 模块名取自声明的入口点段
         """
-        manifests = self._scan(_manifest(tool='platform = "tg"\n'))
+        manifests = self._scan(_manifest())
         self.assertEqual(manifests[PlatformCode("tg")].entry, "fake_adapter.entry")
 
     def test_incomplete_manifest_is_dropped(self) -> None:
@@ -232,12 +234,12 @@ class TestAdapterHost(unittest.TestCase):
         """
         self.assertEqual(self._scan(""), {})
         self.assertEqual(
-            self._scan(_manifest(project='dependencies = ["httpx"]\n')), {}
+            self._scan(_manifest(project='dependencies = ["httpx"]\n', name="bad")), {}
         )
 
     def test_unknown_platform_is_dropped(self) -> None:
         """平台标识认不出的声明不进表"""
-        self.assertEqual(self._scan(_manifest(tool='platform = "nope"\n')), {})
+        self.assertEqual(self._scan(_manifest(name="finshin-adapter-nope")), {})
 
     def test_bad_entry_point_is_dropped(self) -> None:
         """入口点段没交代本平台的声明不进表
@@ -250,16 +252,13 @@ class TestAdapterHost(unittest.TestCase):
             'tg = "fake_adapter.entry:run"\n',
         ):
             with self.subTest(points=points):
-                self.assertEqual(
-                    self._scan(_manifest(tool='platform = "tg"\n', points=points)), {}
-                )
+                self.assertEqual(self._scan(_manifest(points=points)), {})
 
     def test_declared_deps_are_read(self) -> None:
         """声明依赖的清单按顺序读出依赖表"""
         manifests = self._scan(
             _manifest(
                 project='dependencies = ["aiogram==3.29.1", "httpx"]\n',
-                tool='platform = "tg"\n',
             )
         )
         self.assertEqual(
@@ -268,7 +267,7 @@ class TestAdapterHost(unittest.TestCase):
 
     def test_absent_deps_reads_empty(self) -> None:
         """没写依赖的声明读出空表照样进表"""
-        manifests = self._scan(_manifest(tool='platform = "tg"\n'))
+        manifests = self._scan(_manifest())
         self.assertEqual(manifests[PlatformCode("tg")].deps, ())
 
     def test_bad_deps_drops_manifest(self) -> None:
@@ -278,20 +277,16 @@ class TestAdapterHost(unittest.TestCase):
         - 数组里有空串或非字符串
         """
         self.assertEqual(
-            self._scan(
-                _manifest(project='dependencies = "httpx"\n', tool='platform = "tg"\n')
-            ),
+            self._scan(_manifest(project='dependencies = "httpx"\n')),
             {},
         )
         self.assertEqual(
-            self._scan(
-                _manifest(project='dependencies = ["", 3]\n', tool='platform = "tg"\n')
-            ),
+            self._scan(_manifest(project='dependencies = ["", 3]\n')),
             {},
         )
 
     def test_listed_platform_returns_parts(self) -> None:
-        """有清单的平台取到整套件，三个可调用件都调得动，凭证声明同场交出"""
+        """有清单的平台取到整套件，两个可调用件都调得动，凭证声明同场交出"""
         self._take(_PARTS_SOURCE)
         parts = parts_mod.parts_for(PlatformCode("tg"))
         self.assertIsInstance(parts, AdapterParts)
@@ -327,7 +322,6 @@ class TestAdapterHost(unittest.TestCase):
         card = self._scan(
             _manifest(
                 project='dependencies = ["aiogram", "finshin-sdk>=0.2.0"]\n',
-                tool='platform = "tg"\n',
             )
         )
         self.assertEqual(card[PlatformCode("tg")].requires_sdk, ">=0.2.0")
@@ -335,7 +329,6 @@ class TestAdapterHost(unittest.TestCase):
         ranged = self._scan(
             _manifest(
                 project='dependencies = ["finshin-sdk>=0.2.0,<0.3.0"]\n',
-                tool='platform = "tg"\n',
             )
         )
         self.assertEqual(ranged[PlatformCode("tg")].requires_sdk, ">=0.2.0,<0.3.0")
@@ -343,12 +336,11 @@ class TestAdapterHost(unittest.TestCase):
         flipped = self._scan(
             _manifest(
                 project='dependencies = ["finshin-sdk<0.3.0,>=0.2.0"]\n',
-                tool='platform = "tg"\n',
             )
         )
         self.assertEqual(flipped[PlatformCode("tg")].requires_sdk, ">=0.2.0,<0.3.0")
 
-        bare = self._scan(_manifest(tool='platform = "tg"\n'))
+        bare = self._scan(_manifest())
         self.assertEqual(bare[PlatformCode("tg")].requires_sdk, "")
 
     def test_sdk_bound_refuses_before_import(self) -> None:
@@ -607,17 +599,15 @@ class TestAdapterHost(unittest.TestCase):
         """
         adapter = _FakeAdapter()
         parts = AdapterParts(
-            title="Fake 平台",
-            sections=(),
-            assemble=lambda token, proxy: adapter,
-            plan_for=None,  # type: ignore[arg-type]
+            source=SourceDeclaration(title="Fake 平台", sections=()),
+            assemble=lambda token, proxy, platform: adapter,
             engine_preload=None,  # type: ignore[arg-type]
             credential=CredentialSpec(
                 label="假凭证",
                 desc="假提示",
                 invalid="假非法提示",
-                item=ConfigPath(source="adapter.tg", section="credential", key="token"),
-                identity=lambda text: text,
+                item=ConfigRef("credential", "token"),
+                identity=lambda text, platform: text,
             ),
         )
         seen: dict[str, object] = {}
@@ -631,14 +621,16 @@ class TestAdapterHost(unittest.TestCase):
         def register(sink: object, builder: object) -> tuple:
             """记下装载侧交来的两件"""
             seen.update(sink=sink, builder=builder)
-            return ([(row, None)], (), (), {})
+            return ([(row, None)], (), (), ())
 
         with (
             patch.object(assemble_mod, "parts_for", lambda platform: parts),
             patch.object(assemble_mod, "register_plugins", register),
             patch.object(assemble_mod, "LoggingMiddleware", _FakeMiddleware),
         ):
-            assembly = assemble_mod.assemble_platform(PlatformCode("tg"), "t", None)
+            assembly, subscriptions = assemble_mod.assemble_platform(
+                PlatformCode("tg"), "t", None
+            )
 
         self.assertIsInstance(assembly, PlatformAssembly)
         self.assertEqual(len(adapter.attached), 1)
@@ -646,6 +638,7 @@ class TestAdapterHost(unittest.TestCase):
         self.assertEqual(seen["sink"], adapter.sink)
         self.assertEqual(seen["builder"], adapter.builder)
         self.assertEqual(assembly.report, [(row, None)])
+        self.assertEqual(subscriptions, ())
 
 
 class TestInstalledSource(unittest.TestCase):
@@ -682,9 +675,7 @@ class TestInstalledSource(unittest.TestCase):
 
         - 开发机上 pip 装过同名适配器，改的源码该当场生效
         """
-        body = _manifest(
-            tool='platform = "tg"\n', points='tg = "dir_adapter.entry:parts"\n'
-        )
+        body = _manifest(points='tg = "dir_adapter.entry:parts"\n')
         with tempfile.TemporaryDirectory() as tmp:
             adapters_dir = Path(tmp)
             (adapters_dir / "telegram").mkdir()

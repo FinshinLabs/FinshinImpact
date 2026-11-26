@@ -6,18 +6,24 @@ import traceback
 from pathlib import Path
 from typing import NoReturn
 
-from finshin_sdk import PROJECT_MANIFEST_FILE, SDK_DISTRIBUTION, SDK_VERSION
-from finshin_sdk.domain import (
-    PLUGIN_NAME_PREFIX,
+from finshin_sdk import (
+    PROJECT_MANIFEST_FILE,
+    PROJECT_NAME_PATTERN,
+    SDK_DISTRIBUTION,
+    SDK_VERSION,
+)
+from finshin_sdk.contracts import (
     CommandHelp,
-    CommandRole,
     FlagHelp,
     PluginDeclaration,
-    PluginFileName,
+    PluginManifestDTO,
     SectionHelp,
+)
+from finshin_sdk.domain import (
+    PLUGIN_DECLARATION_FILE,
+    CommandRole,
     is_flag_name,
 )
-from finshin_sdk.dto import PluginManifestDTO
 
 from .distributions import requires_of
 from .toml_read import read_toml
@@ -71,9 +77,15 @@ def _project_identity(
     project = data.get("project") if data else None
     if not isinstance(project, dict):
         raise PluginDeclarationError(f"{project_path}:1: 缺 [project] 段")
-    if project.get("name") != f"{PLUGIN_NAME_PREFIX}{dir_name}":
+    name = project.get("name")
+    match = PROJECT_NAME_PATTERN.fullmatch(name) if isinstance(name, str) else None
+    if (
+        match is None
+        or match.group("kind") != "plugin"
+        or match.group("short") != dir_name
+    ):
         raise PluginDeclarationError(
-            f"{project_path}:1: name 必须是 {PLUGIN_NAME_PREFIX}{dir_name}"
+            f"{project_path}:1: name 必须匹配 finshin-plugin-{dir_name}"
         )
     deps = declared_dependencies(project_path)
     if deps is None:
@@ -83,7 +95,7 @@ def _project_identity(
 
 def _read_code_declaration(plugin_dir: Path) -> PluginDeclaration:
     """读取并执行同目录的代码声明"""
-    path = plugin_dir / PluginFileName.DECLARATION
+    path = plugin_dir / PLUGIN_DECLARATION_FILE
     try:
         source = path.read_text(encoding="utf-8")
     except OSError as error:

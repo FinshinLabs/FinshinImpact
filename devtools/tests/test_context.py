@@ -1,7 +1,7 @@
 """处理上下文样例测试
 
 - 文字入参自动包成外发负载
-- reply 带当前事件引用，answer 不带，respond 只群里带
+- send 可带当前事件引用，respond 只群里带
 """
 
 import sys
@@ -15,7 +15,7 @@ from system.profile_env import set_profile  # noqa: E402
 
 set_profile("tg.000000")
 
-from finshin_sdk import HandlerContext, InteractionPort  # noqa: E402
+from finshin_sdk.contracts import HandlerContext, InteractionPort  # noqa: E402
 from finshin_sdk.domain import ChatScope, ContentKind  # noqa: E402
 from finshin_sdk.domain.ids import (  # noqa: E402
     ContainerCode,
@@ -58,25 +58,19 @@ class _RecordingPort(InteractionPort):
 
     def __init__(self) -> None:
         self.calls: list[_Call] = []
-        self.mentions: list[PrincipalDTO] = []
 
     async def send_message(
         self,
         principal: PrincipalDTO,
         content: OutboundPayloadDTO,
         *,
-        mention: bool = False,
         reply_ref: MessageRefDTO | None = None,
     ) -> MessageRefDTO | None:
-        self.calls.append(_Call(content=content, mention=mention, reply_ref=reply_ref))
+        self.calls.append(_Call(content=content, reply_ref=reply_ref))
         return None
 
     async def probe_existence(self, target: MessageRefDTO) -> bool:
         return True
-
-    def mention_fragment(self, principal: PrincipalDTO) -> str:
-        self.mentions.append(principal)
-        return "@张三"
 
 
 class TestHandlerContext(unittest.IsolatedAsyncioTestCase):
@@ -86,16 +80,16 @@ class TestHandlerContext(unittest.IsolatedAsyncioTestCase):
         self.port = _RecordingPort()
         self.ctx = HandlerContext(event=_event(), interaction=self.port)
 
-    async def test_answer_wraps_text_as_payload(self) -> None:
-        await self.ctx.answer("稍等")
+    async def test_send_wraps_text_as_payload(self) -> None:
+        await self.ctx.send("稍等")
         self.assertEqual(
             self.port.calls[0]["content"],
             OutboundPayloadDTO(kind=ContentKind.TEXT, text="稍等"),
         )
         self.assertIsNone(self.port.calls[0]["reply_ref"])
 
-    async def test_reply_passes_event_ref(self) -> None:
-        await self.ctx.reply("收到")
+    async def test_send_passes_event_ref_when_quoted(self) -> None:
+        await self.ctx.send("收到", quote=True)
         self.assertEqual(self.port.calls[0]["reply_ref"], self.ctx.event.ref)
 
     async def test_respond_quotes_group_only(self) -> None:
@@ -110,21 +104,14 @@ class TestHandlerContext(unittest.IsolatedAsyncioTestCase):
         payload = OutboundPayloadDTO(
             kind=ContentKind.DOCUMENT, local_path="a.md", file_name="a.md"
         )
-        await self.ctx.answer(payload)
+        await self.ctx.send(payload)
         self.assertIs(self.port.calls[0]["content"], payload)
 
     async def test_principal_and_flags_reach_port(self) -> None:
-        await self.ctx.answer("好")
+        await self.ctx.send("好")
         self.assertEqual(len(self.port.calls), 1)
         self.assertIs(self.port.calls[0]["content"].kind, ContentKind.TEXT)
         self.assertIsNone(self.port.calls[0]["reply_ref"])
-        self.assertFalse(self.port.calls[0]["mention"])
-
-    async def test_mention_fragment_delegates(self) -> None:
-        self.assertEqual(self.ctx.mention_fragment(), "@张三")
-        self.assertEqual(
-            [p.user for p in self.port.mentions], [self.ctx.event.principal.user]
-        )
 
 
 if __name__ == "__main__":

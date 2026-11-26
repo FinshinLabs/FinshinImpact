@@ -30,7 +30,8 @@ from exceptions import (  # noqa: E402
     PluginRoleError,
     describe_error,
 )
-from finshin_sdk.domain import PlatformMoment, PluginClaim  # noqa: E402
+from finshin_sdk.contracts import Moment  # noqa: E402
+from finshin_sdk.domain import PluginClaim  # noqa: E402
 from services.env_setup import deps_manifest  # noqa: E402
 from system.plugin_roster import (  # noqa: E402
     BUNDLED_PLUGINS_PKG,
@@ -41,7 +42,8 @@ from system.plugin_roster import (  # noqa: E402
 from utils.external_scope import check_external_imports  # noqa: E402
 from utils.plugin import _manifest, _register  # noqa: E402
 
-_MANIFEST = """from finshin_sdk.domain import CommandHelp, PluginDeclaration, SectionHelp
+_MANIFEST = """from finshin_sdk.contracts import CommandHelp, PluginDeclaration, SectionHelp
+from finshin_sdk.domain import CommandRole
 
 DECLARATION = PluginDeclaration(
     title="{title}",
@@ -53,18 +55,21 @@ DECLARATION = PluginDeclaration(
 _COMMAND = 'CommandHelp(cmd="{cmd}", desc="看一眼"),'
 # 入口引同目录的另一只文件，导入走不通即红
 _ENTRY = """
-from finshin_sdk.domain import BasePlugin, MessageRoute
+from finshin_sdk.contracts import BasePlugin, MessageRoute, PluginContract, SourceDeclaration
 
 from ._inner import ROUTES
 
 
 class DemoPlugin(BasePlugin):
-    def message_routes(self) -> tuple[MessageRoute, ...]:
-        return ROUTES
+    def contract(self) -> PluginContract:
+        return PluginContract(
+            source=SourceDeclaration(title="外部插件", sections=()),
+            routes=ROUTES,
+        )
 """
 
 _INNER = """
-from finshin_sdk.domain import MessageRoute
+from finshin_sdk.contracts import MessageRoute
 
 
 async def _never(raw: object, ctx: object) -> bool:
@@ -81,7 +86,7 @@ ROUTES = (MessageRoute(_never, _drop),)
 
 # 伸手本体内部的入口，闸要在导入之前就拦下
 _SCOPE_OFFENDER = """
-from finshin_sdk.domain import BasePlugin
+from finshin_sdk.contracts import BasePlugin
 from utils.speaker import media_mark
 
 
@@ -91,7 +96,8 @@ class OffenderPlugin(BasePlugin):
 
 
 # 交出全套件的代码声明，role 为命令声明的权限档
-_CONTRACT_MANIFEST = """from finshin_sdk.domain import CommandHelp, CommandRole, PluginDeclaration, SectionHelp
+_CONTRACT_MANIFEST = """from finshin_sdk.contracts import CommandHelp, PluginDeclaration, SectionHelp
+from finshin_sdk.domain import CommandRole
 
 DECLARATION = PluginDeclaration(
     title="契约样例",
@@ -103,13 +109,15 @@ DECLARATION = PluginDeclaration(
 )
 """
 _CONTRACT_ENTRY = """
-from finshin_sdk.domain import (
+from finshin_sdk.contracts import (
     BackgroundLoop,
     BasePlugin,
+    EventSubscription,
     MessageRoute,
-    MomentSubscription,
-    PlatformMoment,
+    Moment,
+    PluginContract,
     QueuedAction,
+    SourceDeclaration,
 )
 
 
@@ -134,22 +142,19 @@ async def _on_call(capability: object) -> None:
 
 
 class DemoPlugin(BasePlugin):
-    def message_routes(self) -> tuple[MessageRoute, ...]:
-        return (MessageRoute(_hit, _pong),)
-
-    def background_loops(self) -> tuple[BackgroundLoop, ...]:
-        return (_beat,)
-
-    def queued_actions(self) -> tuple[QueuedAction, ...]:
-        return (QueuedAction(kind="demo.chat", run=_task),)
-
-    def platform_moments(self) -> tuple[MomentSubscription, ...]:
-        return (MomentSubscription(PlatformMoment.BEFORE_ENGINE_RUN, _on_call),)
+    def contract(self) -> PluginContract:
+        return PluginContract(
+            source=SourceDeclaration(title="契约样例", sections=()),
+            routes=(MessageRoute(_hit, _pong),),
+            loops=(_beat,),
+            actions=(QueuedAction(kind="demo.chat", run=_task),),
+            subscriptions=(EventSubscription(Moment.ENGINE_STARTING, (), _on_call),),
+        )
 """
 
 # 动作名挂在别家名下的入口，装载侧应拒收
 _FOREIGN_ACTION_ENTRY = """
-from finshin_sdk.domain import BasePlugin, QueuedAction
+from finshin_sdk.contracts import BasePlugin, PluginContract, QueuedAction, SourceDeclaration
 
 
 async def _task(ctx: object) -> None:
@@ -157,18 +162,24 @@ async def _task(ctx: object) -> None:
 
 
 class ForeignPlugin(BasePlugin):
-    def queued_actions(self) -> tuple[QueuedAction, ...]:
-        return (QueuedAction(kind="other.chat", run=_task),)
+    def contract(self) -> PluginContract:
+        return PluginContract(
+            source=SourceDeclaration(title="外来动作", sections=()),
+            actions=(QueuedAction(kind="other.chat", run=_task),),
+        )
 """
 
 
 # 陪跑一只必成功的插件，另两只失败时才轮不到整体上抛
 _MATE_ENTRY = """
-from finshin_sdk.domain import BasePlugin
+from finshin_sdk.contracts import BasePlugin, PluginContract, SourceDeclaration
 
 
 class MatePlugin(BasePlugin):
-    pass
+    def contract(self) -> PluginContract:
+        return PluginContract(
+            source=SourceDeclaration(title="陪跑插件", sections=()),
+        )
 """
 
 
@@ -448,7 +459,7 @@ class TestExternalContract(ExternalRootCase):
 
         - 这条红了说明交出的形状改了，照这份写的外部插件装不上
         """
-        manifests, (report, backgrounds, handlers, platform_moments), sink = (
+        manifests, (report, backgrounds, handlers, subscriptions), sink = (
             self._register_installed(
                 {"__init__.py": _CONTRACT_ENTRY},
                 _CONTRACT_MANIFEST.format(role="MEMBER"),
@@ -468,8 +479,10 @@ class TestExternalContract(ExternalRootCase):
         self.assertEqual(len(sink.routers[0]), 1)
         self.assertEqual(len(backgrounds), 1)
         self.assertEqual(handlers[0].kind, "demo.chat")
-        self.assertEqual(list(platform_moments), [PlatformMoment.BEFORE_ENGINE_RUN])
-        self.assertEqual(len(platform_moments[PlatformMoment.BEFORE_ENGINE_RUN]), 1)
+        self.assertEqual(
+            [item.moment for item in subscriptions], [Moment.ENGINE_STARTING]
+        )
+        self.assertEqual(len(subscriptions), 1)
 
     def test_role_mismatch_recorded_as_failure(self) -> None:
         """代码声明写的权限档与路由上的守卫对不上即记权限错
@@ -509,7 +522,7 @@ class TestExternalContract(ExternalRootCase):
 
 # 只在方法体里伸手本体的入口，扫描同样要拦下
 _SCOPE_IN_METHOD = """
-from finshin_sdk.domain import BasePlugin, MessageRoute
+from finshin_sdk.contracts import BasePlugin, MessageRoute
 
 
 async def _hit(raw: object, ctx: object) -> bool:
@@ -523,8 +536,10 @@ async def _pong(raw: object, ctx: object) -> None:
 
 
 class SneakyPlugin(BasePlugin):
-    def message_routes(self) -> tuple[MessageRoute, ...]:
-        return (MessageRoute(_hit, _pong),)
+    def contract(self):
+        from utils.speaker import media_mark
+
+        return (MessageRoute(_hit, _pong), media_mark)
 """
 
 

@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from finshin_sdk.dto import PluginManifestDTO
+from finshin_sdk.contracts import PluginManifestDTO
 from services.env_setup.deps_install import install_deps
 from services.env_setup.deps_manifest import (
     catalog_digest,

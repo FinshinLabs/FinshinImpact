@@ -17,13 +17,8 @@ from system.profile_env import set_profile  # noqa: E402
 set_profile("tg.000000")
 
 from bundled.help import _commands  # noqa: E402
-from finshin_sdk.domain import (  # noqa: E402
-    BindFailure,
-    BoundCommand,
-    CommandHelp,
-    FlagHelp,
-    bind_command,
-)
+from finshin_sdk.contracts import CommandHelp, FlagHelp  # noqa: E402
+from finshin_sdk.domain import BindFailure, BoundCommand, bind_command  # noqa: E402
 from finshin_sdk.dto import CommandDTO  # noqa: E402
 
 # 一只纯开关与一只整数开关，与命令声明项同形

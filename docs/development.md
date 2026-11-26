@@ -21,24 +21,24 @@
 ### 插件目录与基类
 
 - 建目录 `src/bundled/<Name>/`，`__init__.py` 里写一只 `BasePlugin` 子类，一只模块只准有一只。
-- 插件与适配器形状从 `finshin_sdk.domain` 取，处理上下文与平台能力从 `finshin_sdk` 顶层取。
-- 这几只方法都可以不写，不写即没有那一类能力，交出的清单按交出的顺序生效。
-- `message_routes` 交按顺序判定的路由，谓词只吃归一后的处理上下文，`background_loops` 交无参常驻协程，`queued_actions` 交可排队动作。
+- 插件与适配器契约从 `finshin_sdk.contracts` 取，配置与标识类型从 `finshin_sdk.domain` 取，处理上下文与平台能力从 `finshin_sdk` 顶层取。
+- 入口类写一只 `contract()`，交一份 `PluginContract`：来源声明必交，路由、常驻循环、可排队动作与时机订阅都可以不交，不交即没有那一类能力，交出的清单按交出顺序生效。
+- `routes` 交按顺序判定的路由，谓词只吃归一后的处理上下文，`loops` 交无参常驻协程，`actions` 交可排队动作。
 - 动作名写成 `插件名.动作`，前段不等于自己的插件名整只拒装，循环随 Bot 服务起停，异常日志等停服收拢时落，循环本身不重跑。
-- `BasePlugin`、`MessageRoute`、`QueuedAction`、`MomentSubscription` 从 `finshin_sdk.domain` 取，`HandlerContext` 从 `finshin_sdk` 顶层取，共用守卫、谓词与话术放 `src/bundled/_shared/`。
+- `BasePlugin`、`PluginContract`、`MessageRoute`、`QueuedAction`、`EventSubscription` 从 `finshin_sdk.contracts` 取，`HandlerContext` 从 `finshin_sdk` 顶层取，共用守卫、谓词与话术放 `src/bundled/_shared/`。
 
-### 平台机会
+### 时机订阅
 
-- `platform_moments` 交 `MomentSubscription(时机, 协程)`，同一时机按交出顺序跑，新增时机在 `PlatformMoment` 加一名，不在入口基类加方法。
-- `BEFORE_ENGINE_RUN` 在轮询前跑，重活自己交线程池，`IDENTITY_CHANGED` 在主人或生效正文变了、清历史时跑，`CONFIG_VERIFIED` 在配置通过时跑，此刻内存里已是刚验过的值，盘上可能还是旧值。
-- 协程都收同一份 `CapabilityCall`，要说话从它的 `say` 拿，异常由装载侧兜住并记插件名与时机名，平台接着跑。
+- `PluginContract.subscriptions` 交 `EventSubscription(时机, 覆盖项, 协程)`，同一时机按交出顺序跑。
+- 时机只有 `Moment.ENGINE_STARTING` 与 `Moment.CONFIG_APPLIED`：启动时机在轮询开跑前召，覆盖项交空元组、不看变化。应用时机在配置应用后召，覆盖项写要响应本次改动的配置项，必须逐项在本插件来源声明里，宿主只把覆盖到的变化交给它。
+- 协程收 `MomentEvent`，要说话从它的 `capability.say` 拿，异常由装载侧兜住并记插件名与时机名，平台接着跑。
 
 ### 插件声明
 
 - 目录内放 `_declaration.py`，交一个 `PluginDeclaration`：
 
 ```python
-from finshin_sdk.domain import CommandHelp, PluginDeclaration, SectionHelp
+from finshin_sdk.contracts import CommandHelp, PluginDeclaration, SectionHelp
 
 DECLARATION = PluginDeclaration(
     title="示例",
@@ -95,7 +95,7 @@ DECLARATION = PluginDeclaration(
 
 1. 模块属性 `spec` 那套改在 `__init__.py` 里写一只 `BasePlugin` 子类，一只模块只准有一只。
 2. 领域词表从 `core.domain` 搬进 `finshin_sdk.domain`，归一快照从 `core.dto` 搬进 `finshin_sdk.dto`，`HandlerContext` 与 `CapabilityCall` 从 `finshin_sdk` 顶层取。
-3. `PluginRoute` → `MessageRoute`、`PluginPredicate` → `RouteMatcher`、`PluginBackground` → `BackgroundLoop`、`TaskHandler` → `QueuedAction`、`timings` → `platform_moments`，`PlatformTiming` → `PlatformMoment`、`PluginTiming` → `MomentSubscription`、`PluginTimingRun` → `MomentRun`，`PluginSpec` 删除。
+3. `PluginRoute` → `MessageRoute`、`PluginPredicate` → `RouteMatcher`、`PluginBackground` → `BackgroundLoop`、`TaskHandler` → `QueuedAction`、`timings` → `subscriptions`（`EventSubscription(时机, 覆盖项, 协程)`）、`PluginTimingRun` → `MomentRun`，`PluginSpec` 删除。
 4. 内置对话动作名由 `chat` 改成 `AI.chat`。
 5. 接口包撤掉 `ContentDTO` 的 `file_token` 与 `origin_ref`、`AdapterFieldSpec.default`、`BoundCommand.value_of`、`PrincipalRepository.find_by_key`，用到哪改哪。
 6. 适配器声明从 `adapter.toml` 搬进 `pyproject.toml`，旧 TOML 插件标题、说明、资源与帮助搬进 `_declaration.py`，依赖搬进同目录 `pyproject.toml`。
@@ -105,8 +105,8 @@ DECLARATION = PluginDeclaration(
 
 ### 命名与发现
 
-- 本体只认适配器声明表，键就是平台码，装载、依赖保留与引擎预热都从它取，新增平台不改本体。
-- 目录名用平台码：`finshin/adapter/<平台码>/`，与声明里的 `platform` 同值，分发名 `finshin-adapter-tg`，导入名把连字符换成下划线，两处都由子仓 `pyproject.toml` 派生。
+- 平台码取自项目身份：目录路读 `pyproject.toml` 的 `[project].name` 尾段（`finshin-adapter-<平台码>`），已装路认入口点组的键，两路同值，装载、依赖保留与引擎预热都据此，新增平台不改本体。
+- 目录名用平台码：`finshin/adapter/<平台码>/`，与 `[project].name` 尾段同值，分发名 `finshin-adapter-tg`，导入名把连字符换成下划线，两处都由子仓 `pyproject.toml` 派生。
 - 仓名以 `Finshin` 起头接词根，适配器族是 `FinshinAdapter` 加平台码大写，平台标识与入口点段的键必须同值，判定只看声明值与字段形态。
 
 ### 在线目录
@@ -123,7 +123,7 @@ DECLARATION = PluginDeclaration(
 - 每只适配器一只独立仓，clone 进 `finshin/adapter/<平台码>/`，主仓不记登记，声明在仓根 `pyproject.toml`，代码在 `src`，由 `package-dir` 映射。
 - 入口由 `[project.entry-points."finshin.adapters"]` 交出，键写平台标识，值写 `入口模块:parts`，冒号后名字由本体规定。
 - 装载侧认目录声明与已装适配器元数据两路，同平台两路都在时认目录，声明缺件、字段非法或入口不点名本平台即不进表。
-- 引擎库与接口包要求写在 `[project].dependencies`，`[tool.finshin-adapter]` 只写 `platform`，目录生成只读这个值，平台自带库不在本体重复钉，同名同职责模块平铺，平台独有机制放 `features/`。
+- 引擎库与接口包要求写在 `[project].dependencies`，平台码只写在 `[project].name`，在线目录从项目名解析平台码，平台自带库不在本体重复钉，同名同职责模块平铺，平台独有机制放 `features/`。
 
 ### 安装、更新与卸载
 
@@ -139,7 +139,7 @@ DECLARATION = PluginDeclaration(
 ### 分层与运行时
 
 - 分层与导入方向见 [分层职责](coding-style.md#分层职责)，安装见 [环境搭建](#环境搭建)，挂载见 [挂载子仓](#挂载子仓)，wheel 构建见 [子仓构建](packaging.md#子仓构建)。
-- 入口模块交出平台显示名、配置段表、运行时装配、检查计划、引擎预热与凭证声明，运行时实例交出交互端口、插件路由挂载口与路由清单编译器，日志中间件由装载侧交来，插件按启用序列注册。
+- 入口模块交出一份 `AdapterParts`：来源声明（标题、配置段表与探测计划）、运行时装配、引擎预热与凭证声明。运行时实例交出交互端口、插件路由挂载口与路由清单编译器，日志中间件由装载侧交来，插件按启用序列注册。
 
 ## 挂载子仓
 

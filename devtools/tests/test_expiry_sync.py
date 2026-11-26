@@ -16,7 +16,7 @@ import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
@@ -26,6 +26,7 @@ set_profile("tg.000000")
 
 from bundled.AI.core import _store  # noqa: E402
 from bundled.AI.services import _cleanup  # noqa: E402
+from finshin_sdk.contracts import CapabilityCall, Moment, MomentEvent  # noqa: E402
 from finshin_sdk.domain.ids import SessionKey  # noqa: E402
 
 _DAY = 86400.0
@@ -191,6 +192,7 @@ class TestCleanupRound(unittest.IsolatedAsyncioTestCase):
             patch.object(_cleanup, "purge_sessions", _purge_sessions),
             patch.object(_cleanup, "purge_idle_sessions", _purge_idle),
             patch.object(_cleanup, "purge_pending", _resume),
+            patch.object(_cleanup, "_release_inflight", AsyncMock()),
             patch.object(_cleanup, "_sleep_or_wake", _stop_sleep),
         ]
         for patcher in self.patchers:
@@ -298,7 +300,8 @@ class TestCleanupWakeup(unittest.IsolatedAsyncioTestCase):
         waiter = asyncio.create_task(_cleanup._sleep_or_wake(60.0))
         await asyncio.sleep(0.02)
 
-        await _cleanup.wake_cleanup()
+        call = CapabilityCall(say=AsyncMock())
+        await _cleanup.wake_cleanup(MomentEvent(Moment.CONFIG_APPLIED, call))
 
         await asyncio.wait_for(waiter, timeout=2.0)
 

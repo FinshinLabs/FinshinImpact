@@ -9,7 +9,7 @@ from functools import wraps
 from typing import ParamSpec, cast
 
 from bot.error_guard import error_guard
-from finshin_sdk import HandlerContext
+from finshin_sdk.contracts import HandlerContext
 from finshin_sdk.domain import CommandRole, PluginMark
 from finshin_sdk.dto import PrincipalDTO
 from utils import config_manager

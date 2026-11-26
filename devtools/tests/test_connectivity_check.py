@@ -21,10 +21,16 @@ from system.profile_env import set_profile  # noqa: E402
 set_profile("tg.000000")
 
 from adapter_presence import adapter_present  # noqa: E402
-from config_plan import assemble_for_case, fake_adapter_parts  # noqa: E402
+from config_plan import (  # noqa: E402
+    TG_SOURCE,
+    assemble_for_case,
+    fake_adapter_parts,
+    token_item,
+)
 
-from finshin_sdk.domain import ProbeResult  # noqa: E402
+from finshin_sdk.contracts import ProbeContext, ProbeResult  # noqa: E402
 from finshin_sdk.domain.config import ConfigPath  # noqa: E402
+from finshin_sdk.domain.ids import SourceCode  # noqa: E402
 from finshin_sdk.exceptions import ProbeTimeoutError  # noqa: E402
 from skin.messages import CheckMessage  # noqa: E402
 from utils.check import _verify as verify_mod  # noqa: E402
@@ -57,19 +63,12 @@ def _probe_mod():
 
 def _proxy_item():
     """代理项身份由适配器交出"""
-    return _probe_mod().PROXY_ITEM
-
-
-def _token_item():
-    """凭证项身份由适配器交出"""
-    from finshin_adapter_tg._credential import CREDENTIAL
-
-    return CREDENTIAL.item
+    return _probe_mod().proxy_item(TG_SOURCE)
 
 
 def _mode_item():
     """代理模式项身份由适配器交出"""
-    return _plan_mod()._MODE_ITEM
+    return _probe_mod().mode_item(TG_SOURCE)
 
 
 _TYPE_ITEM = ConfigPath(source="plugin.ai", section="model", key="temperature")
@@ -99,10 +98,12 @@ def _patched(
     probe = _probe_mod()
     plan = _plan_mod()
 
-    async def fake_run(token: str, proxy: str, budget: float) -> ProbeResult:
+    async def fake_run(
+        identity: SourceCode, token: str, proxy: str, budget: float
+    ) -> ProbeResult:
         errors = await fake_check(token, proxy)
         texts = {key: probe._describe(value) for key, value in errors.items()}
-        accepted = probe.PROXY_ITEM not in errors
+        accepted = probe.proxy_item(identity) not in errors
         return ProbeResult(
             accepted=accepted,
             field_errors=texts,
@@ -113,7 +114,7 @@ def _patched(
         return sys_box["value"] if sys_box is not None else sys_proxy
 
     report = SimpleNamespace(snapshot=lambda: SimpleNamespace(down=link_down))
-    values = {"adapter.tg.proxy": {"proxy_mode": mode, "proxy": cfg}}
+    values = {"adapter.tg.proxy": {"mode": mode, "url": cfg}}
     with (
         patch.object(plan, "run_channel", fake_run),
         patch.object(mod, "local_row", return_value=local),
@@ -258,7 +259,7 @@ class TestVerifyConnectivityAggregation(unittest.IsolatedAsyncioTestCase):
         mgr = SettingsManager(lambda: "tok")
 
         async def token_bad(token: str, proxy: str) -> dict:
-            return {_token_item(): _errors().TokenError()}
+            return {token_item(): _errors().TokenError()}
 
         mod = sys.modules["bot._managers._settings"]
         with _patched(mod, token_bad, cfg="prox"):
@@ -266,7 +267,7 @@ class TestVerifyConnectivityAggregation(unittest.IsolatedAsyncioTestCase):
 
         self.assertFalse(ok)
         self.assertIsNone(mgr.resolved_proxy)
-        self.assertEqual(mgr.last_errors, {_token_item(): "Token 无效"})
+        self.assertEqual(mgr.last_errors, {token_item(): "Token 无效"})
 
     async def test_single_candidate_keeps_original_error(self) -> None:
         """仅直连单候选不通
@@ -544,7 +545,7 @@ class TestProxyModeFlow(unittest.IsolatedAsyncioTestCase):
         self.assertIn("无法连接到代理服务器", mgr.last_errors[_proxy_item()])
         self.assertNotIn("均无法连通", mgr.last_errors[_proxy_item()])
 
-    async def test_hidden_proxy_mode_takes_the_mark(self) -> None:
+    async def test_hidden_proxy_row_marks_mode_row(self) -> None:
         """代理行隐藏的档位，网络错的标红落在代理模式行
 
         - 仅系统代理与仅直连两档用不到代理项，面板把那一行整行藏掉
@@ -774,7 +775,12 @@ class TestOpeningRows(unittest.TestCase):
     def _plan(self, mode: str, cfg: str = "", sys_proxy: str | None = None):
         """按给定档位造一份计划"""
         return _plan_mod().build_connection_plan(
-            {"proxy": {"proxy_mode": mode, "proxy": cfg}}, "tok", system_proxy=sys_proxy
+            ProbeContext(
+                data={"proxy": {"mode": mode, "url": cfg}},
+                identity=TG_SOURCE,
+                credential="tok",
+                system_proxy=sys_proxy,
+            )
         )
 
     def test_cfg_single_rows(self) -> None:
@@ -829,12 +835,12 @@ class TestEnumFieldValidation(unittest.TestCase):
         with fake_adapter_parts():
             sections = assemble(config_sources()).sections
         proxy_tab = build_schema(sections)[0]
-        mode_field = next(f for f in proxy_tab.fields if f.key == "proxy_mode")
+        mode_field = next(f for f in proxy_tab.fields if f.key == "mode")
         schema = [replace(proxy_tab, fields=[mode_field])]
-        values = {"adapter.tg.proxy": {"proxy_mode": "tun"}}
+        values = {"adapter.tg.proxy": {"mode": "tun"}}
         self.assertIn(proxy_tab.path_of(mode_field), validate_types(schema, values))
         self.assertEqual(
-            validate_types(schema, {"adapter.tg.proxy": {"proxy_mode": "sys"}}), {}
+            validate_types(schema, {"adapter.tg.proxy": {"mode": "sys"}}), {}
         )
 
 

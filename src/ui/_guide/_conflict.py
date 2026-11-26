@@ -15,8 +15,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from finshin_sdk.contracts import PluginManifestDTO
 from finshin_sdk.domain import CommandTaken, PluginClaim
-from finshin_sdk.dto import PluginManifestDTO
 from skin.messages import PluginMessage
 from skin.theme import PANEL, ButtonStyle
 

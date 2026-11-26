@@ -11,7 +11,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QCloseEvent, QFont, QKeyEvent, QShowEvent
 from PySide6.QtWidgets import QWidget
 
-from finshin_sdk.domain import ConnectionPlan
+from finshin_sdk.contracts import ConnectionPlan
 from skin.messages import DialogMessage
 from skin.qss import build_error_label_qss, build_settings_dialog_qss
 from skin.theme import SETTINGS_DIALOG
@@ -82,6 +82,7 @@ class SettingsDialog(BaseDialog):
         self._warning_groups: set[str] = set()
         self._field_errors: FieldErrors = dict(field_errors or {})
         self._can_discard = False
+        self._busy = False
         self.setStyleSheet(build_settings_dialog_qss())
 
         self._fields = FieldBuilder(current_config)
@@ -161,6 +162,7 @@ class SettingsDialog(BaseDialog):
         self._dirty_groups = changed_groups(self._schema, self._disk, values)
         self._dirty_sections = changed_sections(self._schema, self._disk, values)
         self._refresh_marks()
+        self._sync_discard()
 
     def disk_values(self) -> AppConfigData:
         """交本场磁盘快照"""
@@ -210,6 +212,8 @@ class SettingsDialog(BaseDialog):
 
     def set_busy(self, busy: bool) -> None:
         """保存或检测期间锁住表单防重入"""
+        self._busy = busy
+        self._sync_discard()
         if self._chrome.save_btn is not None:
             self._chrome.save_btn.setEnabled(not busy)
             self._chrome.save_btn.setText(
@@ -224,12 +228,25 @@ class SettingsDialog(BaseDialog):
         self._field_errors = dict(field_errors or {})
         self._chrome.rebuild(True, self._can_discard)
         self.apply_errors(self._field_errors)
+        self._sync_discard()
 
     def switch_to_edit(self) -> None:
         """SETUP 原地转 EDIT，已填内容不丢"""
         self._mode = ConfigMode.EDIT
         self._chrome.rebuild(False, self._can_discard)
         self.apply_errors(self._field_errors)
+        self._sync_discard()
+
+    def _sync_discard(self) -> None:
+        """按当前模式与未保存改动启停放弃按钮"""
+        button = self._chrome.discard_btn
+        if button is not None:
+            enabled = (
+                self._can_discard
+                if self.is_setup
+                else bool(self._dirty_groups) and not self._busy
+            )
+            button.setEnabled(enabled)
 
     def discard_changes(self) -> None:
         """回到盘上值并转回编辑态"""

@@ -4,6 +4,7 @@
 """
 
 from finshin_sdk import PlatformAssembly
+from finshin_sdk.contracts import EventSubscription
 from finshin_sdk.domain.ids import PlatformCode
 from utils.middleware import LoggingMiddleware
 from utils.plugin import register_plugins
@@ -13,11 +14,11 @@ from ._parts import parts_for
 
 def assemble_platform(
     platform: PlatformCode, token: str, proxy: str | None
-) -> PlatformAssembly:
-    """装配一个平台的运行时与插件清单"""
-    adapter = parts_for(platform).assemble(token, proxy)
+) -> tuple[PlatformAssembly, tuple[EventSubscription, ...]]:
+    """装配一个平台的运行时、插件清单与时机订阅"""
+    adapter = parts_for(platform).assemble(token, proxy, platform)
     adapter.attach_middleware(LoggingMiddleware())
-    report, loops, actions, platform_moments = register_plugins(
+    report, loops, actions, subscriptions = register_plugins(
         adapter.route_sink, adapter.router_builder
     )
-    return PlatformAssembly(adapter, report, loops, actions, platform_moments)
+    return PlatformAssembly(adapter, report, loops, actions), subscriptions

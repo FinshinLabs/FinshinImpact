@@ -2,21 +2,19 @@
 
 - 对话与记忆命令入口
 - 声明随 Bot 起停的过期记录清理循环与问答动作
-- 订阅引擎开跑前、身份变更与配置校验通过三个平台机会
+- 订阅引擎开跑与配置应用两个时机
 - 交出本插件的来源声明与配置字段表
 """
 
-from finshin_sdk.domain import (
-    BackgroundLoop,
+from finshin_sdk.contracts import (
     BasePlugin,
-    MessageRoute,
-    MomentSubscription,
-    PlatformMoment,
-    QueuedAction,
+    EventSubscription,
+    Moment,
+    PluginContract,
 )
-from finshin_sdk.domain.config import SourceDeclaration
+from finshin_sdk.domain.config import ConfigRef
 
-from .config import CONFIG_SOURCE
+from .config import CONFIG_SOURCE, PluginKeys, PluginSections
 from .core import purge_on_identity_changed
 from .handlers import get_routes
 from .services import chat_task_handler, cleanup_loop, report_lost_tasks, wake_cleanup
@@ -25,28 +23,27 @@ from .services import chat_task_handler, cleanup_loop, report_lost_tasks, wake_c
 class AIPlugin(BasePlugin):
     """对话与记忆命令及清理循环"""
 
-    def message_routes(self) -> tuple[MessageRoute, ...]:
-        """来向消息的路由清单"""
-        return get_routes()
-
-    def background_loops(self) -> tuple[BackgroundLoop, ...]:
-        """过期记录清理循环"""
-        return (cleanup_loop,)
-
-    def queued_actions(self) -> tuple[QueuedAction, ...]:
-        """问答动作"""
-        return (chat_task_handler,)
-
-    def platform_moments(self) -> tuple[MomentSubscription, ...]:
-        """平台机会的订阅清单"""
-        return (
-            MomentSubscription(PlatformMoment.BEFORE_ENGINE_RUN, report_lost_tasks),
-            MomentSubscription(
-                PlatformMoment.IDENTITY_CHANGED, purge_on_identity_changed
+    def contract(self) -> PluginContract:
+        """插件能力与配置来源声明"""
+        return PluginContract(
+            source=CONFIG_SOURCE,
+            routes=get_routes(),
+            loops=(cleanup_loop,),
+            actions=(chat_task_handler,),
+            subscriptions=(
+                EventSubscription(Moment.ENGINE_STARTING, (), report_lost_tasks),
+                EventSubscription(
+                    Moment.CONFIG_APPLIED,
+                    (ConfigRef(PluginSections.CHORE, PluginKeys.OWNER),),
+                    purge_on_identity_changed,
+                ),
+                EventSubscription(
+                    Moment.CONFIG_APPLIED,
+                    (
+                        ConfigRef(PluginSections.DATA, PluginKeys.RECORD_KEEP),
+                        ConfigRef(PluginSections.DATA, PluginKeys.WAITING),
+                    ),
+                    wake_cleanup,
+                ),
             ),
-            MomentSubscription(PlatformMoment.CONFIG_VERIFIED, wake_cleanup),
         )
-
-    def source_declaration(self) -> SourceDeclaration:
-        """来源声明与配置字段表"""
-        return CONFIG_SOURCE

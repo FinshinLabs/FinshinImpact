@@ -27,8 +27,12 @@ from aiogram.types import Chat, Message, Update, User  # noqa: E402
 from bundled._shared.filters import CommandMatch  # noqa: E402
 from bundled._shared.messages import BotMessage  # noqa: E402
 from bundled.help import _commands  # noqa: E402
-from finshin_sdk import HandlerContext  # noqa: E402
-from finshin_sdk.domain import ContentKind, MessageRoute  # noqa: E402
+from finshin_sdk.contracts import (  # noqa: E402
+    HandlerContext,
+    MessageRoute,
+)
+from finshin_sdk.domain import ContentKind  # noqa: E402
+from finshin_sdk.domain.ids import PlatformCode  # noqa: E402
 from finshin_sdk.dto import MessageRefDTO, OutboundPayloadDTO  # noqa: E402
 
 _GROUP = Chat(id=-100123, type="supergroup", title="测试群")
@@ -60,7 +64,7 @@ class _FakeBot:
 class _RecordingInteraction:
     """记录外发内容的假交互端口
 
-    - 只实现 send_message 与 mention_fragment
+    - 只实现 send_message
     """
 
     def __init__(self) -> None:
@@ -73,16 +77,12 @@ class _RecordingInteraction:
         principal: Any,
         payload: OutboundPayloadDTO,
         *,
-        mention: bool = False,
         reply_ref: MessageRefDTO | None = None,
     ) -> MessageRefDTO | None:
         self.sent.append(payload.text)
         self.payloads.append(payload)
         self.replies.append(reply_ref)
         return None
-
-    def mention_fragment(self, principal: Any) -> str:
-        return ""
 
 
 def _message(chat: Chat = _GROUP, **fields: Any) -> Message:
@@ -127,7 +127,9 @@ class TestCtxReachesHandlers(unittest.IsolatedAsyncioTestCase):
         self.ran: list[str] = []
         self.dispatcher = Dispatcher()
         self.dispatcher.update.outer_middleware(
-            NormalizeMiddleware(self.interaction, bot=_FakeBot())  # type: ignore[arg-type]
+            NormalizeMiddleware(
+                self.interaction, bot=_FakeBot(), platform=PlatformCode("tg")
+            )  # type: ignore[arg-type]
         )
 
         # 帮助插件按清单编译成引擎对象，与另一只业务路由同台

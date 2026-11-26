@@ -9,14 +9,16 @@ from pathlib import Path
 from typing import Any, TypeVar
 
 from bot.error_guard import error_guard
-from finshin_sdk.domain import ConfigValues, ConnectionPlan
-from finshin_sdk.domain.config import (
-    ConfigPath,
+from finshin_sdk.contracts import (
+    ConnectionPlan,
     FieldCondition,
     FieldSpec,
+    ProbeContext,
+    ProbeSpec,
     SectionSpec,
     SourceDeclaration,
 )
+from finshin_sdk.domain.config import ConfigPath, ConfigRef
 from finshin_sdk.domain.ids import SourceCode
 from utils import config_manager
 from utils.config import OWNER_TAG
@@ -187,18 +189,27 @@ _DATA_SECTION = SectionSpec(
 )
 
 
-def _probe_plan(values: ConfigValues) -> ConnectionPlan:
+def _probe_plan(context: ProbeContext) -> ConnectionPlan:
     """按给定值造一份接口检测计划"""
     # 探测件反向依赖本模块，调用时才导入，避免导入期循环
     from .probe import build_probe
 
-    return build_probe(values)
+    return build_probe(context.data)
 
 
 CONFIG_SOURCE = SourceDeclaration(
     title="AI 设置",
     sections=(_MODEL_SECTION, _CHORE_SECTION, _DATA_SECTION),
-    probe=_probe_plan,
+    probes=(
+        ProbeSpec(
+            run=_probe_plan,
+            covers=(
+                ConfigRef(PluginSections.MODEL, PluginKeys.BASE_URL),
+                ConfigRef(PluginSections.MODEL, PluginKeys.API_KEY),
+                ConfigRef(PluginSections.MODEL, PluginKeys.MODEL),
+            ),
+        ),
+    ),
 )
 
 

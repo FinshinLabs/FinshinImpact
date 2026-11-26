@@ -1,6 +1,10 @@
 """授权插件的路由门面"""
 
-from finshin_sdk.domain import BasePlugin, MessageRoute
+from finshin_sdk.contracts import (
+    BasePlugin,
+    PluginContract,
+    SourceDeclaration,
+)
 
 from ._commands import ROUTES
 
@@ -8,6 +12,9 @@ from ._commands import ROUTES
 class GrantPlugin(BasePlugin):
     """授权名单的三条命令与分步待输入"""
 
-    def message_routes(self) -> tuple[MessageRoute, ...]:
-        """来向消息的路由清单"""
-        return ROUTES
+    def contract(self) -> PluginContract:
+        """插件能力与配置来源声明"""
+        return PluginContract(
+            source=SourceDeclaration(title="权限授权", sections=()),
+            routes=ROUTES,
+        )

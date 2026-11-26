@@ -7,8 +7,9 @@
 import time
 from collections.abc import Callable
 
-from finshin_sdk.domain import ConnectionPlan, PlanVerdict
+from finshin_sdk.contracts import ConnectionPlan, PlanVerdict, ProbeContext
 from finshin_sdk.domain.config import ConfigPath
+from finshin_sdk.domain.ids import SourceCode
 from skin.messages import CheckMessage
 from ui import gui_bridge
 from utils import config_manager
@@ -107,9 +108,16 @@ class SettingsManager(BaseManager):
         if group is not None and group != identity:
             return self._local_round(schema, group)
 
-        values = source_values(identity, parts.sections, config_manager.get_all())
-        plan = parts.plan_for(
-            values, self._get_token(), system_proxy=detect_system_proxy()
+        values = source_values(
+            identity, parts.source.sections, config_manager.get_all()
+        )
+        plan = parts.source.probes[0].run(
+            ProbeContext(
+                data=values,
+                identity=SourceCode(identity),
+                credential=self._get_token(),
+                system_proxy=detect_system_proxy(),
+            )
         )
         record = records.get(identity)
         if group is None and record is not None and record.reuse_key == plan.reuse_key:

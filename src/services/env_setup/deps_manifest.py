@@ -11,8 +11,8 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from finshin_sdk.domain import PluginFileName
-from finshin_sdk.dto import PluginManifestDTO
+from finshin_sdk.contracts import PluginManifestDTO
+from finshin_sdk.domain import PLUGIN_DECLARATION_FILE
 from system.digest import lines_digest
 from system.plugin_declaration import PluginDeclarationError, read_plugin_manifest
 from system.plugin_roster import (
@@ -64,7 +64,7 @@ def _scan_rows(roots: Sequence[_PluginRoot]) -> list[PluginManifestDTO]:
             continue
 
         for path in sorted(plugins_path.iterdir()):
-            if not (path / PluginFileName.DECLARATION).is_file():
+            if not (path / PLUGIN_DECLARATION_FILE).is_file():
                 continue
             try:
                 rows.append(

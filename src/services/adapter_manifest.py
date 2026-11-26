@@ -1,7 +1,7 @@
 """适配器清单读取器
 
 - 目录与已装包两路读声明，同名平台认目录里那份
-- 接口包版本要求两路都从依赖声明里取，声明段只自报平台码
+- 接口包版本要求两路都从依赖声明里取，平台码从项目名尾段解析
 - 适配器代码一律取下进环境的那只包
 - 声明缺失或字段非法的适配器不进表
 """
@@ -11,31 +11,17 @@ from importlib.metadata import EntryPoint, entry_points
 from pathlib import Path
 from typing import Any
 
-from finshin_sdk import PROJECT_MANIFEST_FILE
-from finshin_sdk.domain import (
-    ADAPTER_ENTRY_ATTR,
-    ADAPTER_ENTRY_GROUP,
-    ADAPTER_MANIFEST_TABLE,
-    AdapterManifestKeys,
-)
+from finshin_sdk import PROJECT_MANIFEST_FILE, PROJECT_NAME_PATTERN
+from finshin_sdk.domain import ADAPTER_ENTRY_ATTR, ADAPTER_ENTRY_GROUP
 from finshin_sdk.domain.ids import PlatformCode
 from finshin_sdk.dto import AdapterManifestDTO
 from system.distributions import SDK_DISTRIBUTION, requires_of
 from system.profile_env import ROOT_DIR
 from system.toml_read import read_toml
+from system.tool_settings import declared_dependencies
 
 # 适配器装载根，安装目录下的适配器目录，每个平台各占一层子目录
 _ADAPTERS_DIR = "finshin/adapter"
-
-# 声明里的标量字段与期望类型
-_SCALAR_TYPES: dict[AdapterManifestKeys, type] = {
-    spec.key: spec.value_type
-    for spec in ADAPTER_MANIFEST_TABLE
-    if spec.value_type is not list
-}
-
-# 声明里的必填字段，缺任一即整份拒收
-_REQUIRED_KEYS = tuple(spec.key for spec in ADAPTER_MANIFEST_TABLE if spec.required)
 
 # 入口点值里模块与属性的分隔符
 _ENTRY_SEP = ":"
@@ -141,19 +127,19 @@ def _read_dir(adapter_dir: Path) -> tuple[AdapterManifestDTO, str] | None:
     if data is None:
         return None
 
-    values = _declared_values(data)
-    if values is None:
+    project_name = _project_name(data)
+    match = PROJECT_NAME_PATTERN.fullmatch(project_name)
+    if match is None or match.group("kind") != "adapter":
         return None
-
-    platform = _platform_of(values[AdapterManifestKeys.PLATFORM])
-    if platform is None:
-        return None
+    platform = PlatformCode(match.group("short"))
 
     entry = _entry_module(data, platform)
     if entry is None:
         return None
 
-    deps = values[AdapterManifestKeys.DEPS]
+    deps = declared_dependencies(adapter_dir / PROJECT_MANIFEST_FILE)
+    if deps is None:
+        return None
 
     return (
         AdapterManifestDTO(
@@ -162,7 +148,7 @@ def _read_dir(adapter_dir: Path) -> tuple[AdapterManifestDTO, str] | None:
             requires_sdk=requires_of(deps, SDK_DISTRIBUTION),
             entry=entry,
         ),
-        _project_name(data),
+        project_name,
     )
 
 
@@ -171,46 +157,9 @@ def _project_name(data: dict[str, Any]) -> str:
 
     - 缺键或非串交出空串
     """
-    value = _dig(data, "project.name")
+    project = data.get("project")
+    value = project.get("name") if isinstance(project, dict) else None
     return value if isinstance(value, str) else ""
-
-
-def _declared_values(data: dict[str, Any]) -> dict[str, Any] | None:
-    """按字段表读取声明值"""
-    values: dict[str, Any] = {}
-    for spec in ADAPTER_MANIFEST_TABLE:
-        raw = _dig(data, spec.key.value)
-        if spec.value_type is list:
-            if raw is None:
-                values[spec.key] = ()
-                continue
-            if not isinstance(raw, list) or not all(
-                isinstance(item, str) and item for item in raw
-            ):
-                return None
-            values[spec.key] = tuple(raw)
-            continue
-
-        if raw is None:
-            if spec.key in _REQUIRED_KEYS:
-                return None
-            continue
-        if not isinstance(raw, _SCALAR_TYPES[spec.key]) or not raw:
-            return None
-        values[spec.key] = raw
-
-    return values
-
-
-def _dig(data: dict[str, Any], key: str) -> Any:
-    """按分层键名取值"""
-    node: Any = data
-    for part in key.split("."):
-        if not isinstance(node, dict):
-            return None
-        node = node.get(part)
-
-    return node
 
 
 def _entry_module(data: dict[str, Any], platform: PlatformCode) -> str | None:

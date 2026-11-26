@@ -4,7 +4,7 @@
 - 保存插件选择后按全局清单补缺，只加不删
 """
 
-from finshin_sdk.dto import PluginManifestDTO
+from finshin_sdk.contracts import PluginManifestDTO
 from system.plugin_roster import is_plugin_enabled
 from system.plugin_state import (
     StateKeys,

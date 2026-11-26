@@ -16,7 +16,7 @@ from system.profile_env import set_profile  # noqa: E402
 
 set_profile("tg.000000")
 
-from finshin_sdk import HandlerContext, InteractionPort  # noqa: E402
+from finshin_sdk.contracts import HandlerContext, InteractionPort  # noqa: E402
 from finshin_sdk.domain import ChatScope  # noqa: E402
 from finshin_sdk.domain.ids import (  # noqa: E402
     ContainerCode,
@@ -49,16 +49,12 @@ class _NullPort(InteractionPort):
         principal: PrincipalDTO,
         content: OutboundPayloadDTO,
         *,
-        mention: bool = False,
         reply_ref: MessageRefDTO | None = None,
     ) -> MessageRefDTO | None:
         return None
 
     async def probe_existence(self, target: MessageRefDTO) -> bool:
         return True
-
-    def mention_fragment(self, principal: PrincipalDTO) -> str:
-        return "@张三"
 
 
 def _ctx(user: str, container: ContainerCode = _GROUP_CONTAINER) -> HandlerContext:

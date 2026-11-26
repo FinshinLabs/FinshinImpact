@@ -7,7 +7,7 @@ import re
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from finshin_sdk import HandlerContext
+from finshin_sdk.contracts import HandlerContext
 from finshin_sdk.domain import ChatScope, ContentKind
 from finshin_sdk.dto import InboundEventDTO
 

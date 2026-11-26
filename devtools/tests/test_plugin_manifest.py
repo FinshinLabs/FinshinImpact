@@ -19,7 +19,12 @@ from system.profile_env import set_profile  # noqa: E402
 
 set_profile("tg.000000")
 
-from finshin_sdk.domain import CommandHelp, PluginDeclaration, SectionHelp  # noqa: E402
+from finshin_sdk.contracts import (  # noqa: E402
+    CommandHelp,
+    PluginDeclaration,
+    PluginManifestDTO,
+    SectionHelp,
+)
 from services.env_setup import deps_manifest  # noqa: E402
 from system.plugin_roster import (  # noqa: E402
     BUNDLED_PLUGINS_PKG,
@@ -35,7 +40,7 @@ def _write(root: Path, name: str, title: str | None = None) -> None:
     plugin_dir.mkdir(parents=True)
     display = title if title is not None else name
     (plugin_dir / "_declaration.py").write_text(
-        "from finshin_sdk.domain import PluginDeclaration\n"
+        "from finshin_sdk.contracts import PluginDeclaration\n"
         f'DECLARATION = PluginDeclaration(title="{display}", '
         'summary="外部插件", assets=(), help=())\n',
         encoding="utf-8",
@@ -273,8 +278,6 @@ class TestCatalogDigest(unittest.TestCase):
                 ),
             ),
         )
-        from finshin_sdk.dto import PluginManifestDTO
-
         return PluginManifestDTO(
             name=name, module=f"bundled.{name}", deps=deps, declaration=declaration
         )

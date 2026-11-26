@@ -25,12 +25,13 @@ from bundled._shared import access, grants  # noqa: E402
 from bundled._shared.messages import BotMessage  # noqa: E402
 from bundled.AI.handlers import _ai_chat, _history  # noqa: E402
 from bundled.grant import _commands  # noqa: E402
-from finshin_sdk import HandlerContext  # noqa: E402
+from finshin_sdk.contracts import HandlerContext  # noqa: E402
 from finshin_sdk.domain import (  # noqa: E402
     ChatScope,
     CommandRole,
     ContentKind,
 )
+from finshin_sdk.domain.config import ConfigPath  # noqa: E402
 from finshin_sdk.domain.ids import (  # noqa: E402
     ContainerCode,
     MessageId,
@@ -62,7 +63,6 @@ class _Port:
         principal: PrincipalDTO,
         content: OutboundPayloadDTO,
         *,
-        mention: bool = False,
         reply_ref: MessageRefDTO | None = None,
     ) -> MessageRefDTO | None:
         self.sent.append(content.text)
@@ -70,9 +70,6 @@ class _Port:
 
     async def probe_existence(self, target: MessageRefDTO) -> bool:
         return True
-
-    def mention_fragment(self, principal: PrincipalDTO) -> str:
-        return ""
 
 
 class _FakeRepo:
@@ -170,6 +167,11 @@ class AccessCase(unittest.TestCase):
                 access,
                 "config_manager",
                 SimpleNamespace(get=lambda _p, _t: f" {self.owner} "),
+            ),
+            (
+                access,
+                "owner_item",
+                lambda: ConfigPath(source="plugin.AI", section="chore", key="owner"),
             ),
             (_commands, "_pending", self.pending),
         ):

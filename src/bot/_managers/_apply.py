@@ -7,7 +7,9 @@
 from typing import TYPE_CHECKING
 
 from exceptions import ConfigOutputError
-from finshin_sdk.domain import PlatformMoment
+from finshin_sdk.contracts import Moment, MomentEvent
+from finshin_sdk.domain.config import ConfigPath
+from finshin_sdk.domain.ids import SourceCode
 from skin.messages import CheckMessage, DialogMessage
 from system.profile_env import get_profile, read_token
 from ui import gui_bridge
@@ -43,7 +45,13 @@ def _is_token_fatal(errors: FieldErrors) -> bool:
 
     - 面板改不了凭证，报错即致命
     """
-    return parts_for(PLATFORM).credential.item in errors
+    item = parts_for(PLATFORM).credential.item
+    path = ConfigPath(
+        source=SourceCode(f"adapter.{PLATFORM}"),
+        section=item.section,
+        key=item.key,
+    )
+    return path in errors
 
 
 class ConfigApplier:
@@ -90,10 +98,12 @@ class ConfigApplier:
         # 生效通道接引擎：配置不通时自动落到系统代理/直连
         self._resolved_proxy = host._settings_manager.resolved_proxy
 
-        await self._reset_stale_identity()
-        await self._restart_verified(force=force_restart)
+        reset = await self._reset_stale_identity()
+        await self._restart_verified(force=force_restart, notify=not reset)
 
-    async def _restart_verified(self, *, force: bool = False) -> None:
+    async def _restart_verified(
+        self, *, force: bool = False, notify: bool = True
+    ) -> None:
         """重启已通过校验的服务"""
         host = self._host
         try:
@@ -103,7 +113,7 @@ class ConfigApplier:
         if not force and fingerprint is not None and self._last_applied == fingerprint:
             # 生效通道与引擎参数未变：验证通过即保持引擎运行，不闪断重启
             host._logger.info("配置验证通过，运行参数未变，跳过重启")
-            await self._announce_config_ready()
+            await self._announce_config_ready(notify=notify)
             return
 
         # 只有换掉在跑的服务才叫重启：首次起服务由启动日志说话，不弹重启窗
@@ -194,18 +204,23 @@ class ConfigApplier:
         # 保持不就绪：数据修复完成前 EDIT 一律拦截
         self._request_setup(errors)
 
-    async def _announce_config_ready(self) -> None:
-        """向订阅了配置校验通过时机的件交代
+    async def _announce_config_ready(self, *, notify: bool = True) -> None:
+        """向订阅了配置应用时机的件交代
 
         - 同时发就绪旗，界面据此收尾
-        - 逐个跑订阅了校验通过时机的件
         - 跳过重启与真重启两支都走这里，订阅侧不必自己分辨
         """
         gui_bridge.config_ready_changed.emit(True)
-        hooks = self._host._service_manager.runs_for(PlatformMoment.CONFIG_VERIFIED)
+        if notify:
+            await self._dispatch_moment(Moment.CONFIG_APPLIED)
+
+    async def _dispatch_moment(self, moment: Moment) -> None:
+        """派发宿主当前持有的同时机订阅"""
         call = self._host._service_manager.capability_call()
-        for hook in hooks:
-            await hook(call)
+        event = MomentEvent(moment, call)
+        for item in self._host._service_manager._subscriptions:
+            if item.moment == moment:
+                await item.run(event)
 
     def _current_identity(self) -> tuple[str, str]:
         """取当前对话身份
@@ -242,29 +257,31 @@ class ConfigApplier:
         gui_bridge.request_persona_applied.emit(tip)
 
     async def reset_identity(self) -> bool:
-        """跑订阅了「身份变了」时机的件并记下新身份
+        """跑订阅了配置应用时机的件并记下新身份
 
-        - 没件订阅「身份变了」即不清也不落基准，下一轮或读取侧对账补上
+        - 没件订阅配置应用即不清也不落基准，下一轮或读取侧对账补上
         """
-        hooks = self._host._service_manager.runs_for(PlatformMoment.IDENTITY_CHANGED)
-        if not hooks:
+        if not any(
+            item.moment == Moment.CONFIG_APPLIED
+            for item in self._host._service_manager._subscriptions
+        ):
             return False
-        call = self._host._service_manager.capability_call()
-        for hook in hooks:
-            await hook(call)
+        await self._dispatch_moment(Moment.CONFIG_APPLIED)
         self._last_identity = self._current_identity()
         return True
 
-    async def _reset_stale_identity(self) -> None:
+    async def _reset_stale_identity(self) -> bool:
         """按身份变化清掉对话历史
 
         - 首次应用只记基准，不动已有历史
+        - 已派发配置应用即交 True，就绪广播不重复派发
         """
         identity = self._current_identity()
         if self._last_identity is not None and self._last_identity != identity:
             await self.reset_identity()
-            return
+            return True
         self._last_identity = identity
+        return False
 
     def _request_setup(self, field_errors: FieldErrors | None = None) -> None:
         """弹出强制配置向导"""

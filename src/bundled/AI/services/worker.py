@@ -9,7 +9,7 @@ import time
 from collections.abc import AsyncGenerator
 from typing import Any, Literal
 
-from finshin_sdk import HandlerContext
+from finshin_sdk.contracts import HandlerContext
 from finshin_sdk.domain.ids import SessionKey
 from finshin_sdk.dto import InboundEventDTO
 from finshin_sdk.exceptions import DomainError, MessageVanishedError
@@ -125,7 +125,7 @@ async def worker_loop(ctx: HandlerContext) -> None:
     limit = ai_config.context_tokens
     history, tokens = fit_history(persona, window[1:], prompt, limit)
     if tokens > limit:
-        await ctx.reply(BotMessage.AI_CONTEXT_OVERFLOW)
+        await ctx.send(BotMessage.AI_CONTEXT_OVERFLOW, quote=True)
         return
     window = (window[0], *history)
 
@@ -134,14 +134,14 @@ async def worker_loop(ctx: HandlerContext) -> None:
     try:
         final_msg, has_error = await _collect_reply(msg, session_key, tokens)
         if has_error or not final_msg:
-            await ctx.reply(BotMessage.AI_UNAVAILABLE)
+            await ctx.send(BotMessage.AI_UNAVAILABLE, quote=True)
             return
 
         # 漏网样式在入库前洗掉，发出、落记录与回喂模型的三路拿到的都是纯文本
         final_msg = strip_model_marks(final_msg)
 
         # 分段与防频控归适配层端口，此处只交整段正文
-        await ctx.reply(final_msg)
+        await ctx.send(final_msg, quote=True)
 
         await save_session(session_key, (*window, *make_rows(ctx.event, final_msg)))
 
@@ -153,4 +153,4 @@ async def worker_loop(ctx: HandlerContext) -> None:
         raise
     except Exception as e:
         _logger.send_error("Worker 运行时错误", e)
-        await ctx.reply(BotMessage.AI_UNAVAILABLE)
+        await ctx.send(BotMessage.AI_UNAVAILABLE, quote=True)

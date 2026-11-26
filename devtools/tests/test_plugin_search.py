@@ -23,12 +23,12 @@ from system.profile_env import set_profile  # noqa: E402
 
 set_profile("tg.000000")
 
-from finshin_sdk.domain import (  # noqa: E402
+from finshin_sdk.contracts import (  # noqa: E402
     CommandHelp,
     PluginDeclaration,
+    PluginManifestDTO,  # noqa: E402
     SectionHelp,
 )
-from finshin_sdk.dto import PluginManifestDTO  # noqa: E402
 from skin.messages import PluginMessage  # noqa: E402
 from ui._guide._conflict import _command_lines  # noqa: E402
 from ui._guide._search import (  # noqa: E402

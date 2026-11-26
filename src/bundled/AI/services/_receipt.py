@@ -8,7 +8,7 @@ import random
 import re
 
 from data import build_repositories, get_connection, purge_dead_tasks
-from finshin_sdk import CapabilityCall
+from finshin_sdk.contracts import MomentEvent
 from finshin_sdk.domain import ChatRole
 from finshin_sdk.domain.ids import ContainerCode
 from finshin_sdk.dto import PrincipalDTO, TaskDTO
@@ -48,7 +48,7 @@ _QUOTE_CHARS = "\"'“”‘’「」『』"
 _LINE_CHAR_LIMIT = 40
 
 
-async def report_lost_tasks(call: CapabilityCall) -> None:
+async def report_lost_tasks(event: MomentEvent) -> None:
     """补说停机期间欠下的问答
 
     - 引擎开跑前逐会话各补一句，没欠账即一句不说
@@ -70,7 +70,7 @@ async def report_lost_tasks(call: CapabilityCall) -> None:
             if not text:
                 _logger.error(f"{principal.dotted} 交代现写为空，本条不补说")
                 continue
-            await call.say(principal, text)
+            await event.capability.say(principal, text)
         except Exception as e:
             _logger.send_error(f"停机交代失败: {principal.dotted}", e)
 

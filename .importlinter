@@ -106,9 +106,7 @@ type = layers
 layers =
     finshin_sdk.exceptions
     finshin_sdk._assembly
-    finshin_sdk._context
-    finshin_sdk._capability
-    finshin_sdk._adapter
+    finshin_sdk.contracts
     finshin_sdk._log
     finshin_sdk._link
     finshin_sdk.dto

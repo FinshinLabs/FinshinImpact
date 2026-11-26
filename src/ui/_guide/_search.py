@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from finshin_sdk.dto import PluginManifestDTO
+from finshin_sdk.contracts import PluginManifestDTO
 from skin.messages import PluginMessage
 
 from .._primitives import ThemedList, make_combo

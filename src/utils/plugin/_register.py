@@ -7,6 +7,7 @@
 """
 
 import importlib
+from dataclasses import replace
 from types import ModuleType
 from typing import Any, cast
 
@@ -20,21 +21,19 @@ from exceptions import (
     PluginsError,
     PluginsMissingError,
 )
-from finshin_sdk import RouterBuilder
-from finshin_sdk.domain import (
+from finshin_sdk.contracts import (
     BackgroundLoop,
     BasePlugin,
-    CommandRole,
+    EventSubscription,
     MessageRoute,
     MomentRun,
-    MomentSubscription,
-    PlatformMoment,
-    PluginMark,
+    PluginContract,
+    PluginManifestDTO,
     QueuedAction,
+    RouterBuilder,
     RouteSink,
-    is_own_action,
 )
-from finshin_sdk.dto import PluginManifestDTO
+from finshin_sdk.domain import CommandRole, PluginMark, is_own_action
 from system.plugin_roster import BUNDLED_PLUGINS, BUNDLED_PLUGINS_PKG
 from system.profile_env import INSTANCE_PROFILE_NAME
 
@@ -49,12 +48,12 @@ _logger = get_logger("Plugin")
 # 逐项报告：(插件加载记录, 失败异常)，成功那项异常记 None
 _PluginReport = list[tuple[PluginManifestDTO, PluginsError | None]]
 
-# 注册结果：逐项报告、待启动的常驻循环、动作清单、按时机归组的订阅
+# 注册结果：逐项报告、待启动的常驻循环、动作清单、时机订阅
 _RegisterResult = tuple[
     _PluginReport,
     tuple[BackgroundLoop, ...],
     tuple[QueuedAction, ...],
-    dict[PlatformMoment, tuple[MomentRun, ...]],
+    tuple[EventSubscription, ...],
 ]
 
 
@@ -64,7 +63,7 @@ def register_plugins(
 ) -> _RegisterResult:
     """按启用序列注册插件
 
-    - 交回逐项报告，以及全部插件交出的常驻循环、动作清单与按时机归组的订阅
+    - 交回逐项报告，以及全部插件交出的常驻循环、动作清单与时机订阅
     - 未启用的插件不进报告
     - 必装插件加载失败直接上抛，可选插件失败把异常记进报告
     - 全部插件加载失败整体上抛
@@ -72,24 +71,26 @@ def register_plugins(
     report: _PluginReport = []
     backgrounds: list[BackgroundLoop] = []
     handlers: list[QueuedAction] = []
-    platform_moments: dict[PlatformMoment, list[MomentRun]] = {}
+    subscriptions: list[EventSubscription] = []
     success_count = 0
 
     for manifest in _resolve_plugins():
         bundled = manifest.name in BUNDLED_PLUGINS
         try:
             plugin = load_plugin(manifest)
-
-            routes, loops, actions, subs = _collect(plugin, manifest)
+            contract = _collect(plugin)
+            routes = _checked_routes(contract.routes)
+            loops = _checked_hooks(contract.loops, "loops")
+            actions = _checked_actions(contract.actions, manifest.name)
+            subs = _checked_subscriptions(contract.subscriptions)
 
             _check_roles(manifest, routes)
             sink.include_router(build_router(routes))
             backgrounds.extend(loops)
             handlers.extend(actions)
-            for moment, runs in _grouped_moments(subs).items():
-                for run in _checked_hooks(runs, f"platform_moments.{moment}"):
-                    guarded = _guarded_moment(run, manifest.name, moment)
-                    platform_moments.setdefault(moment, []).append(guarded)
+            subscriptions.extend(
+                _guarded_subscription(item, manifest.name) for item in subs
+            )
             report.append((manifest, None))
             success_count += 1
             _log_receipt(manifest.name, routes, loops, actions, subs)
@@ -117,12 +118,7 @@ def register_plugins(
     if success_count == 0:
         raise PluginsMissingError() from None
 
-    return (
-        report,
-        tuple(backgrounds),
-        tuple(handlers),
-        {moment: tuple(runs) for moment, runs in platform_moments.items()},
-    )
+    return report, tuple(backgrounds), tuple(handlers), tuple(subscriptions)
 
 
 def load_plugin(manifest: PluginManifestDTO) -> BasePlugin:
@@ -167,9 +163,9 @@ def _entry_class(manifest: PluginManifestDTO, module: ModuleType) -> type[BasePl
 def _log_receipt(
     name: str,
     routes: tuple[MessageRoute, ...],
-    loops: tuple[Any, ...],
+    loops: tuple[BackgroundLoop, ...],
     actions: tuple[QueuedAction, ...],
-    subs: tuple[MomentSubscription, ...],
+    subs: tuple[EventSubscription, ...],
 ) -> None:
     """把这只插件实际交出多少东西落到调试日志"""
     _logger.debug(
@@ -178,25 +174,15 @@ def _log_receipt(
     )
 
 
-def _collect(
-    plugin: BasePlugin, manifest: PluginManifestDTO
-) -> tuple[
-    tuple[MessageRoute, ...],
-    tuple[Any, ...],
-    tuple[QueuedAction, ...],
-    tuple[MomentSubscription, ...],
-]:
+def _collect(plugin: BasePlugin) -> PluginContract:
     """收取入口类产物
 
-    - 交出路由、协程、动作与时机四样
     - 路由与动作的形态不对当场报错
     """
-    return (
-        _checked_routes(plugin.message_routes()),
-        _checked_hooks(plugin.background_loops(), "background_loops"),
-        _checked_actions(plugin.queued_actions(), manifest.name),
-        plugin.platform_moments(),
-    )
+    contract = plugin.contract()
+    if not isinstance(contract, PluginContract):
+        raise TypeError("contract 必须交 PluginContract")
+    return contract
 
 
 def _checked_routes(declared: object) -> tuple[MessageRoute, ...]:
@@ -205,10 +191,10 @@ def _checked_routes(declared: object) -> tuple[MessageRoute, ...]:
     - 不是路由声明的条目直接报错，装配期就出声
     """
     if not isinstance(declared, (list, tuple)):
-        raise TypeError("message_routes 必须是路由声明的列表或元组")
+        raise TypeError("routes 必须是路由声明的列表或元组")
     for item in declared:
         if not isinstance(item, MessageRoute):
-            raise TypeError(f"message_routes 里混进了非路由声明的条目: {item!r}")
+            raise TypeError(f"routes 里混进了非路由声明的条目: {item!r}")
     return tuple(declared)
 
 
@@ -219,32 +205,25 @@ def _checked_actions(declared: object, plugin_name: str) -> tuple[QueuedAction, 
     - 动作名前段必须等于本插件名，谁的动作号归谁
     """
     if not isinstance(declared, (list, tuple)):
-        raise TypeError("queued_actions 必须是动作声明的列表或元组")
+        raise TypeError("actions 必须是动作声明的列表或元组")
     checked: list[QueuedAction] = []
     for item in declared:
         if not isinstance(item, QueuedAction):
-            raise TypeError(f"queued_actions 里混进了非动作声明的条目: {item!r}")
+            raise TypeError(f"actions 里混进了非动作声明的条目: {item!r}")
         if not is_own_action(item.kind, plugin_name):
             raise TypeError(f"动作名 {item.kind} 不属于 {plugin_name} 名下")
         checked.append(item)
     return tuple(checked)
 
 
-def _grouped_moments(
-    declared: object,
-) -> dict[PlatformMoment, tuple[MomentRun, ...]]:
-    """把插件交出的时机订阅按时机名归组
-
-    - 不是时机订阅的条目直接报错，装配期就出声
-    """
+def _checked_subscriptions(declared: object) -> tuple[EventSubscription, ...]:
+    """校验插件交出的时机订阅"""
     if not isinstance(declared, (list, tuple)):
-        raise TypeError("platform_moments 必须是时机订阅的列表或元组")
-    grouped: dict[PlatformMoment, list[MomentRun]] = {}
+        raise TypeError("subscriptions 必须是时机订阅的列表或元组")
     for item in declared:
-        if not isinstance(item, MomentSubscription):
-            raise TypeError(f"platform_moments 里混进了非时机订阅的条目: {item!r}")
-        grouped.setdefault(item.moment, []).append(item.run)
-    return {moment: tuple(runs) for moment, runs in grouped.items()}
+        if not isinstance(item, EventSubscription):
+            raise TypeError(f"subscriptions 里混进了非时机订阅的条目: {item!r}")
+    return tuple(declared)
 
 
 def _report_moment(exc: Exception, stage: str) -> None:
@@ -255,16 +234,16 @@ def _report_moment(exc: Exception, stage: str) -> None:
     _logger.send_error(f"{stage}的件出错", exc)
 
 
-def _guarded_moment(run: MomentRun, plugin: str, moment: PlatformMoment) -> MomentRun:
-    """给插件交出的时机协程包一层兜底
-
-    - 件里抛出的错落一行日志，带上插件名与时机名
-    - 三条时机的派发处因此都不必各自兜
-    """
-    guarded = guard(f"插件 {plugin} 在时机 {moment}", _report_moment, catch_all=True)(
-        run
-    )
-    return cast("MomentRun", guarded)
+def _guarded_subscription(
+    subscription: EventSubscription, plugin: str
+) -> EventSubscription:
+    """给插件交出的时机协程包一层兜底"""
+    guarded = guard(
+        f"插件 {plugin} 在时机 {subscription.moment}",
+        _report_moment,
+        catch_all=True,
+    )(subscription.run)
+    return replace(subscription, run=cast("MomentRun", guarded))
 
 
 def _checked_hooks(declared: object, field: str) -> tuple[Any, ...]:

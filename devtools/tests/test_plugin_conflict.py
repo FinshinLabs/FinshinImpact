@@ -26,7 +26,7 @@ from services.env_setup import deps_manifest  # noqa: E402
 from system.plugin_roster import BUNDLED_PLUGINS_PKG, resolve_claims  # noqa: E402
 from utils.plugin import _manifest  # noqa: E402
 
-_HEAD = """from finshin_sdk.domain import CommandHelp, PluginDeclaration, SectionHelp
+_HEAD = """from finshin_sdk.contracts import CommandHelp, PluginDeclaration, SectionHelp
 
 DECLARATION = PluginDeclaration(
     title="{name}",

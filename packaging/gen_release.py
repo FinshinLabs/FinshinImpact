@@ -15,7 +15,7 @@ import net_channel
 import pack_spec
 from pack_spec import PROJECT_MANIFEST_FILE
 
-from finshin_sdk import SDK_DISTRIBUTION
+from finshin_sdk import PROJECT_NAME_PATTERN, SDK_DISTRIBUTION
 
 _TIMEOUT = 20.0  # 单次请求超时 20 秒
 _PER_PAGE = 100  # 列仓与列 release 的单页条数
@@ -39,10 +39,8 @@ VERSION_KEYS = (KEY_VERSION, KEY_URL, KEY_SHA256, KEY_SDK_REQUIRES)
 
 # 声明里的项目段与键名，与各仓那份 pyproject 同值
 _DECL_PROJECT = "project"
-_DECL_TOOL = "tool"
 _DECL_NAME = "name"
 _DECL_DEPENDENCIES = "dependencies"
-_DECL_ADAPTER_TABLE = "finshin-adapter"
 
 _WHEEL_SUFFIX = ".whl"
 _DIGEST_SEP = ":"
@@ -139,11 +137,11 @@ def _project_value(data: dict[str, Any] | None, key: str) -> str:
 
 
 def _platform_of(data: dict[str, Any] | None) -> str:
-    """取声明里自报的平台码"""
-    tool = (data or {}).get(_DECL_TOOL)
-    table = tool.get(_DECL_ADAPTER_TABLE) if isinstance(tool, dict) else None
-    code = table.get(KEY_PLATFORM) if isinstance(table, dict) else None
-    return code if isinstance(code, str) else ""
+    """取声明项目名里的平台码"""
+    match = PROJECT_NAME_PATTERN.fullmatch(_project_value(data, _DECL_NAME))
+    if match is None or match.group("kind") != "adapter":
+        return ""
+    return match.group("short")
 
 
 def _sdk_requires(data: dict[str, Any] | None) -> str:

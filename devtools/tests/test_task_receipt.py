@@ -34,7 +34,7 @@ from data import (  # noqa: E402
     close_all,
     get_connection,
 )
-from finshin_sdk import CapabilityCall  # noqa: E402
+from finshin_sdk.contracts import CapabilityCall, Moment, MomentEvent  # noqa: E402
 from finshin_sdk.domain import TaskStatus  # noqa: E402
 from finshin_sdk.domain.ids import (  # noqa: E402
     ContainerCode,
@@ -156,7 +156,7 @@ class TestReportLostTasks(unittest.IsolatedAsyncioTestCase):
         """库里干净即一句不说"""
         sayer = _FakeSayer()
 
-        await report_lost_tasks(sayer.call)
+        await report_lost_tasks(MomentEvent(Moment.ENGINE_STARTING, sayer.call))
 
         self.assertEqual(sayer.sent, [])
 
@@ -166,7 +166,7 @@ class TestReportLostTasks(unittest.IsolatedAsyncioTestCase):
         await self._owe("222", running=True)
         sayer = _FakeSayer()
 
-        await report_lost_tasks(sayer.call)
+        await report_lost_tasks(MomentEvent(Moment.ENGINE_STARTING, sayer.call))
 
         self.assertEqual(len(sayer.sent), 1)
         self.assertEqual(sayer.sent[0][0], _principal("111").dotted)
@@ -179,7 +179,7 @@ class TestReportLostTasks(unittest.IsolatedAsyncioTestCase):
         await self._owe("222", running=True, container="g200456")
         sayer = _FakeSayer()
 
-        await report_lost_tasks(sayer.call)
+        await report_lost_tasks(MomentEvent(Moment.ENGINE_STARTING, sayer.call))
 
         self.assertEqual(
             [key for key, _ in sayer.sent],
@@ -203,7 +203,7 @@ class TestReportLostTasks(unittest.IsolatedAsyncioTestCase):
         sayer = _FakeSayer()
 
         with patch.object(_receipt, "AIClient", client):
-            await report_lost_tasks(sayer.call)
+            await report_lost_tasks(MomentEvent(Moment.ENGINE_STARTING, sayer.call))
 
         self.assertEqual(len(seen), 1)
         self.assertEqual([key for key, _ in sayer.sent], [_principal("111").dotted])
@@ -232,7 +232,7 @@ class TestReportLostTasks(unittest.IsolatedAsyncioTestCase):
         sayer = _FakeSayer()
 
         with patch.object(_receipt, "AIClient", client):
-            await report_lost_tasks(sayer.call)
+            await report_lost_tasks(MomentEvent(Moment.ENGINE_STARTING, sayer.call))
 
         self.assertEqual(len(seen), 2)
         self.assertEqual({text for _, text in sayer.sent}, {"甲句", "乙句"})
@@ -245,7 +245,7 @@ class TestReportLostTasks(unittest.IsolatedAsyncioTestCase):
         sayer = _FakeSayer()
 
         with patch.object(_receipt, "AIClient", client):
-            await report_lost_tasks(sayer.call)
+            await report_lost_tasks(MomentEvent(Moment.ENGINE_STARTING, sayer.call))
 
         self.assertEqual(sayer.sent, [])
         dead = await self.repos.task.find(_chat_id(_principal("111")))
@@ -257,7 +257,7 @@ class TestReportLostTasks(unittest.IsolatedAsyncioTestCase):
         await self._owe("111")
         sayer = _FakeSayer(raise_on="111")
 
-        await report_lost_tasks(sayer.call)
+        await report_lost_tasks(MomentEvent(Moment.ENGINE_STARTING, sayer.call))
 
         self.assertEqual(sayer.sent, [])
         dead = await self.repos.task.find(_chat_id(_principal("111")))

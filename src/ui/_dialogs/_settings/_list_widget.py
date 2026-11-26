@@ -2,9 +2,10 @@
 
 - 字段位只挂入口行按钮，列表内容在弹窗里整体编辑
 - 弹窗内列表支持双击改文本与增删
+- 入口行按输入协议交出取值、回填与变化信号
 """
 
-from PySide6.QtCore import QModelIndex, Qt, Signal
+from PySide6.QtCore import QModelIndex, Qt, Signal, SignalInstance
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -13,6 +14,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from finshin_sdk.domain.config import ConfigValue
 from skin.messages import ConfigMessage
 from skin.qss import build_settings_dialog_qss, build_settings_list_qss
 from skin.theme import (
@@ -185,17 +187,29 @@ class ConfigListRow(QWidget):
         layout.addWidget(self._button)
         layout.addStretch()
 
-    def get_values(self) -> list[str]:
+    @property
+    def widget(self) -> "ConfigListRow":
+        """交本行控件本体"""
+        return self
+
+    @property
+    def changed(self) -> SignalInstance:
+        """列表内容变更信号"""
+        return self.items_changed
+
+    def value(self) -> list[str]:
         """取当前列表内容"""
         return list(self._items)
 
-    def set_items(self, items: list[str]) -> None:
-        """整体替换列表内容
+    def set_value(self, value: ConfigValue) -> None:
+        """整体回填列表，非列表值清空，并发出变化信号"""
+        self._replace_items(value if isinstance(value, list) else [])
 
-        - 只换内容，不发信号
-        """
+    def _replace_items(self, items: list[str]) -> None:
+        """替换列表内容并广播变化"""
         self._items = list(items)
         self._button.setText(self._button_text())
+        self.items_changed.emit()
 
     def _button_text(self) -> str:
         """按钮文案
@@ -212,6 +226,4 @@ class ConfigListRow(QWidget):
         items = _ConfigListDialog.edit(self._title, self._items, parent=self.window())
         if items is None:
             return
-        self._items = items
-        self._button.setText(self._button_text())
-        self.items_changed.emit()
+        self._replace_items(items)

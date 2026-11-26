@@ -79,7 +79,7 @@ class TestExternalImports(_TempPackage):
         name = self._make(
             "clean_tg",
             {
-                "__init__.py": "import json\n\nfrom finshin_sdk import BaseAdapter\n",
+                "__init__.py": "import json\n\nfrom finshin_sdk.contracts import BaseAdapter\n",
                 "entry.py": "from . import json as _json\n",
             },
         )
@@ -165,7 +165,7 @@ class TestTestsDirIsSkipped(_TempPackage):
         name = self._make(
             "tested_tg",
             {
-                "__init__.py": "from finshin_sdk import BaseAdapter\n",
+                "__init__.py": "from finshin_sdk.contracts import BaseAdapter\n",
                 "tests/test_unit.py": "from utils import get_logger\n",
             },
         )
@@ -176,7 +176,7 @@ class TestTestsDirIsSkipped(_TempPackage):
         name = self._make(
             "loose_tg",
             {
-                "__init__.py": "from finshin_sdk import BaseAdapter\n",
+                "__init__.py": "from finshin_sdk.contracts import BaseAdapter\n",
                 "helpers/scratch.py": "from utils import get_logger\n",
             },
         )

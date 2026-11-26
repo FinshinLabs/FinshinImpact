@@ -21,14 +21,14 @@ from bundled._shared.access import require_role  # noqa: E402
 from bundled._shared.filters import CommandMatch  # noqa: E402
 from bundled.help import _services  # noqa: E402
 from exceptions import PluginRoleError  # noqa: E402
-from finshin_sdk.domain import (  # noqa: E402
+from finshin_sdk.contracts import (  # noqa: E402
     CommandHelp,
-    CommandRole,
     MessageRoute,
     PluginDeclaration,
+    PluginManifestDTO,  # noqa: E402
     SectionHelp,
 )
-from finshin_sdk.dto import PluginManifestDTO  # noqa: E402
+from finshin_sdk.domain import CommandRole  # noqa: E402
 from system.plugin_roster import BUNDLED_PLUGINS_PKG  # noqa: E402
 from utils.plugin import _manifest, _register  # noqa: E402
 
@@ -127,7 +127,7 @@ class TestBuiltinManifests(unittest.TestCase):
         for manifest in _manifest.enabled_manifests(Path("unused")):
             module = importlib.import_module(manifest.module)
             _register._check_roles(
-                manifest, _register._entry_class(manifest, module)().message_routes()
+                manifest, _register._entry_class(manifest, module)().contract().routes
             )
 
 

@@ -15,7 +15,7 @@ from exceptions import (
     RequestTimeoutError,
     describe_error,
 )
-from finshin_sdk.domain import (
+from finshin_sdk.contracts import (
     ConfigValues,
     ConnectionPlan,
     PlanVerdict,

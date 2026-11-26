@@ -12,7 +12,8 @@ from exceptions import (
     AdapterNotInstalledError,
     AdapterOutOfDateError,
 )
-from finshin_sdk import SDK_VERSION, AdapterParts
+from finshin_sdk import SDK_VERSION
+from finshin_sdk.contracts import AdapterParts
 from finshin_sdk.domain.ids import PlatformCode
 from services.adapter_manifest import load_adapter_manifests
 from system.versions import requires_met

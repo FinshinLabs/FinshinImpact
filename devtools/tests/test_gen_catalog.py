@@ -36,7 +36,6 @@ _TG_URL = f"https://example.invalid/{_TG_REPO}/releases/download/v9.9.9/finshin_
 
 def _decl(
     distribution: str,
-    platform: str = "",
     dependencies: tuple[str, ...] = (),
 ) -> dict[str, Any]:
     """把一份声明编成 contents 接口回的结构"""
@@ -48,8 +47,9 @@ def _decl(
     if dependencies:
         pins = ", ".join(f'"{pin}"' for pin in dependencies)
         lines.append(f"dependencies = [{pins}]")
-    if platform:
-        lines += ["", "[tool.finshin-adapter]", f'platform = "{platform}"']
+    if distribution.startswith("finshin-adapter-"):
+        # 旧表故意写错值：平台码只认 project.name，读侧不得再认这张表
+        lines += ["", "[tool.finshin-adapter]", 'platform = "ignored"']
     blob = base64.b64encode("\n".join(lines).encode("utf-8")).decode("ascii")
 
     return {"content": blob}
@@ -155,7 +155,7 @@ class TestGenCatalog(unittest.TestCase):
 
         return {
             f"{_SDK_REPO}/contents": _decl("finshin-sdk"),
-            f"{_TG_REPO}/contents": _decl("finshin-adapter-tg", "tg", (_SDK_PIN,)),
+            f"{_TG_REPO}/contents": _decl("finshin-adapter-tg", (_SDK_PIN,)),
             f"{_SDK_REPO}/releases/latest": _release("finshin-sdk", _SDK_URL),
             f"{_SDK_REPO}/releases?": [_release("finshin-sdk", _SDK_URL)],
             f"{_TG_REPO}/releases/latest": tg_release,
@@ -195,10 +195,10 @@ class TestGenCatalog(unittest.TestCase):
         ]
         table = self._both(listed)
         table[_decl_at(_TG_REPO, "v8.8.8")] = _decl(
-            "finshin-adapter-tg", "tg", ("finshin-sdk>=0.0.9,<0.1.0",)
+            "finshin-adapter-tg", ("finshin-sdk>=0.0.9,<0.1.0",)
         )
         table[_decl_at(_TG_REPO, "v7.7.7")] = _decl(
-            "finshin-adapter-tg", "tg", ("finshin-sdk>=0.0.5,<0.0.9",)
+            "finshin-adapter-tg", ("finshin-sdk>=0.0.5,<0.0.9",)
         )
         text = self._build(table, self._two())
 
@@ -329,7 +329,7 @@ class TestGenCatalog(unittest.TestCase):
         xx_url = "https://example.invalid/finshin_adapter_xx-9.9.9-py3-none-any.whl"
         xx = _release("finshin-adapter-xx", xx_url)
         table = self._both()
-        table[f"{_XX_REPO}/contents"] = _decl("finshin-adapter-xx", "xx")
+        table[f"{_XX_REPO}/contents"] = _decl("finshin-adapter-xx")
         table[f"{_TG_REPO}/releases/latest"] = None
         table[f"{_TG_REPO}/releases?"] = []
         table[f"{_XX_REPO}/releases/latest"] = xx
@@ -363,7 +363,7 @@ class TestGenCatalog(unittest.TestCase):
     def test_no_sdk_raises(self) -> None:
         """取不到接口包即报错，缺它本体起不来"""
         table = {
-            f"{_TG_REPO}/contents": _decl("finshin-adapter-tg", "tg"),
+            f"{_TG_REPO}/contents": _decl("finshin-adapter-tg"),
             f"{_TG_REPO}/releases/latest": _release("finshin-adapter-tg", _TG_URL),
             f"{_TG_REPO}/releases?": [_release("finshin-adapter-tg", _TG_URL)],
         }

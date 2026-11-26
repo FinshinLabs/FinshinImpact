@@ -8,14 +8,14 @@ import asyncio
 import threading
 from typing import TYPE_CHECKING
 
-from finshin_sdk.domain import BackgroundLoop, MomentRun
+from finshin_sdk.contracts import BackgroundLoop, Moment, MomentEvent, MomentRun
 from skin.messages import EngineMessage
 from utils.lifecycle import register_lifecycle, unregister_lifecycle
 from utils.logger import get_logger
 from utils.network import link_report
 
 if TYPE_CHECKING:
-    from finshin_sdk import BaseAdapter, CapabilityCall, InteractionPort
+    from finshin_sdk.contracts import BaseAdapter, CapabilityCall, InteractionPort
 
 
 # 引擎线程握手
@@ -167,8 +167,9 @@ class AdapterRuntime:
 
         - 订阅了它的件逐个跑
         """
+        event = MomentEvent(Moment.ENGINE_STARTING, self._capability)
         for hook in self._before_run:
-            await hook(self._capability)
+            await hook(event)
 
     async def _stop_background_loops(self, tasks: list[asyncio.Task]) -> None:
         """收掉插件常驻协程

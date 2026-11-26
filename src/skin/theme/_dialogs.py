@@ -166,7 +166,7 @@ class NoticeDialogTheme:
 class ReleaseNotesDialogTheme:
     """版本变化弹窗专属配置
 
-    - 版本清单列宽与正文区尺寸
+    - 版本清单列宽、行内边距与正文区尺寸
     """
 
     # 尺寸配置
@@ -175,6 +175,8 @@ class ReleaseNotesDialogTheme:
     pad: int = 24
     spacing: int = 14
     list_width: int = 170
+    row_pad_v: int = 6  # 清单行上下内边距
+    row_pad_h: int = 10  # 清单行左右内边距
 
     # 文案配置
     title: str = DialogMessage.RELEASE_NOTES_TITLE

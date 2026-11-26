@@ -8,7 +8,9 @@ from ..theme import (
     BODY,
     GLOBAL,
     LINK_DIALOG,
+    PALETTE,
     PLATFORM_DIALOG,
+    RELEASE_NOTES_DIALOG,
     SETTINGS_DIALOG,
     SHUTDOWN_DIALOG,
     TOOLBAR,
@@ -42,7 +44,34 @@ QLabel#{ObjectName.LINK_TIMER} {{
     color: {LINK_DIALOG.timer_color};
 }}"""
 
-# 版本变化窗正文区
+# 版本清单（两窗共用）
+_RELEASE_NOTES_LIST_QSS = f"""\
+QListWidget#{ObjectName.RELEASE_NOTES_LIST} {{
+    background-color: {PALETTE.list_bg};
+    color: {PALETTE.color};
+    border: 1px solid {PALETTE.border_color};
+    border-radius: {GLOBAL.radius}px;
+    outline: none;
+}}
+
+QListWidget#{ObjectName.RELEASE_NOTES_LIST}::item {{
+    background-color: {PALETTE.item_bg};
+    color: {PALETTE.color};
+    margin-bottom: 1px;
+    padding: {RELEASE_NOTES_DIALOG.row_pad_v}px {RELEASE_NOTES_DIALOG.row_pad_h}px;
+}}
+
+QListWidget#{ObjectName.RELEASE_NOTES_LIST}::item:selected {{
+    background-color: {PALETTE.sel_bg};
+    color: {PALETTE.sel_color};
+}}
+
+QListWidget#{ObjectName.RELEASE_NOTES_LIST}::item:hover {{
+    background-color: {PALETTE.hover_bg};
+    color: {PALETTE.hover_color};
+}}"""
+
+# 正文区（两窗共用）
 _RELEASE_NOTES_VIEW_QSS = f"""\
 QTextEdit#{ObjectName.RELEASE_NOTES_VIEW} {{
     background-color: {TOOLBAR.bg};
@@ -79,7 +108,7 @@ def build_notice_dialog_qss() -> Qss:
 
 def build_release_notes_dialog_qss() -> Qss:
     """构建版本变化弹窗 QSS"""
-    return with_dialog_base(_RELEASE_NOTES_VIEW_QSS)
+    return with_dialog_base(_RELEASE_NOTES_LIST_QSS, _RELEASE_NOTES_VIEW_QSS)
 
 
 def build_wait_dialog_qss() -> Qss:

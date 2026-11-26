@@ -6,18 +6,20 @@
 
 import asyncio
 
-from finshin_sdk.domain import (
+from finshin_sdk.contracts import (
     BasePlugin,
-    MessageRoute,
-    MomentSubscription,
-    PlatformMoment,
+    EventSubscription,
+    Moment,
+    MomentEvent,
+    PluginContract,
+    SourceDeclaration,
 )
 
 from ._commands import ROUTES
 from ._services import prewarm
 
 
-async def _prewarm_menu(capability: object) -> None:
+async def _prewarm_menu(event: MomentEvent) -> None:
     """引擎开跑前把帮助图画好"""
     # 画图是同步重活，交线程池防卡事件循环
     await asyncio.to_thread(prewarm)
@@ -26,10 +28,12 @@ async def _prewarm_menu(capability: object) -> None:
 class HelpPlugin(BasePlugin):
     """帮助图与单命令用法出口"""
 
-    def message_routes(self) -> tuple[MessageRoute, ...]:
-        """来向消息的路由清单"""
-        return ROUTES
-
-    def platform_moments(self) -> tuple[MomentSubscription, ...]:
-        """引擎开跑前备图"""
-        return (MomentSubscription(PlatformMoment.BEFORE_ENGINE_RUN, _prewarm_menu),)
+    def contract(self) -> PluginContract:
+        """插件能力与配置来源声明"""
+        return PluginContract(
+            source=SourceDeclaration(title="帮助", sections=()),
+            routes=ROUTES,
+            subscriptions=(
+                EventSubscription(Moment.ENGINE_STARTING, (), _prewarm_menu),
+            ),
+        )

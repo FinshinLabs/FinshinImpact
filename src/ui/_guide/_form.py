@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from finshin_sdk import CredentialSpec
+from finshin_sdk.contracts import CredentialSpec
 from finshin_sdk.domain import platform_of_key
 from finshin_sdk.domain.ids import PlatformCode, ProfileKey
 from services.adapter_credential import credential_of
@@ -226,8 +226,9 @@ class NewProfileDialog(_ProfileFormDialog):
             self._warn(PickerMessage.FORM_CREDENTIAL_MISSING)
             return
 
+        platform = PlatformCode(self._platform.currentData())
         credential = self._credential.text().strip()
-        code = spec.identity(credential)
+        code = spec.identity(credential, platform)
         if not code:
             self._warn(spec.invalid)
             return
@@ -275,7 +276,11 @@ class EditProfileDialog(_ProfileFormDialog):
             return
 
         credential = self._credential.text().strip()
-        new_code = spec.identity(credential)
+        platform = platform_of_key(ProfileKey(self._code))
+        if platform is None:
+            self._warn(PickerMessage.EDIT_PLATFORM_UNKNOWN)
+            return
+        new_code = spec.identity(credential, platform)
         if not new_code:
             self._warn(spec.invalid)
             return

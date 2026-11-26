@@ -24,7 +24,7 @@ from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QPushButton  # noqa: E402
 
-from finshin_sdk.domain import (  # noqa: E402
+from finshin_sdk.contracts import (  # noqa: E402
     ConnectionPlan,
     PlanVerdict,
     ProbeChannel,
@@ -436,12 +436,13 @@ class SettingsDialogMarksTest(unittest.TestCase):
         tab = self.dialog._chrome._group_tabs[_GROUP]
         self.assertTrue(tab.tabText(0).startswith("⚠"))
 
-    def test_setup_bottom_only_has_exit_and_source_save_is_primary(self) -> None:
+    def test_setup_bottom_has_discard_and_exit_and_source_save_is_primary(self) -> None:
         self.assertIsNone(self.dialog._chrome.save_btn)
         self.assertEqual(self.dialog._chrome.bottom_layout.count(), 2)
         bar = self.dialog._chrome.bottom_layout.itemAt(1).widget()
         self.assertEqual(
-            [button.text() for button in bar.findChildren(QPushButton)], ["退出程序"]
+            [button.text() for button in bar.findChildren(QPushButton)],
+            ["放弃改动", "退出程序"],
         )
         source_button = self.dialog._chrome._group_tabs[_GROUP].cornerWidget(
             Qt.Corner.TopRightCorner
@@ -467,7 +468,7 @@ class SettingsDialogMarksTest(unittest.TestCase):
     def test_dirty_and_warning_use_separate_marks(self) -> None:
         self.dialog._fields.inputs[
             next(tab.path_of(field) for tab in self.schema for field in tab.fields)
-        ].setText("http://b")
+        ].widget.setText("http://b")
         self.app.processEvents()
         self.assertIn(_GROUP, self.dialog.dirty_groups)
         self.assertIn(_GROUP, self.dialog.warning_groups)
@@ -481,7 +482,7 @@ class SettingsDialogMarksTest(unittest.TestCase):
         item = tab_schema.path_of(tab_schema.fields[0])
         label = self.dialog._fields.labels[item][0]
         self.assertNotEqual(label.styleSheet(), "")
-        self.dialog._fields.inputs[item].setText("http://b")
+        self.dialog._fields.inputs[item].widget.setText("http://b")
         self.app.processEvents()
 
         self.dialog.source_saved(_GROUP, self.dialog.get_modified_config())
@@ -498,7 +499,8 @@ class SettingsDialogMarksTest(unittest.TestCase):
         self.assertEqual(self.dialog._chrome.bottom_layout.count(), 1)
         bar = self.dialog._chrome.bottom_layout.itemAt(0).widget()
         self.assertEqual(
-            [button.text() for button in bar.findChildren(QPushButton)], ["完成"]
+            [button.text() for button in bar.findChildren(QPushButton)],
+            ["放弃改动", "完成"],
         )
 
     def test_switched_setup_discards_back_to_disk(self) -> None:
@@ -507,7 +509,7 @@ class SettingsDialogMarksTest(unittest.TestCase):
         dialog.show()
         self.app.processEvents()
         item = self.schema[0].path_of(self.schema[0].fields[0])
-        dialog._fields.inputs[item].setText("http://bad")
+        dialog._fields.inputs[item].widget.setText("http://bad")
         self.app.processEvents()
 
         dialog.switch_to_setup({})
@@ -521,7 +523,7 @@ class SettingsDialogMarksTest(unittest.TestCase):
             next(button for button in buttons if button.text() == "放弃改动").click()
         self.assertEqual(notify.call_args.args[0], DialogMessage.SETUP_DISCARDED)
         self.assertFalse(dialog.is_setup)
-        self.assertEqual(dialog._fields.inputs[item].text(), "")
+        self.assertEqual(dialog._fields.inputs[item].value(), "")
         self.assertEqual(dialog.dirty_groups, [])
         dialog.deleteLater()
         self.app.processEvents()
@@ -536,7 +538,7 @@ class SettingsDialogMarksTest(unittest.TestCase):
 
         self.dialog._fields.inputs[
             self.schema[0].path_of(self.schema[0].fields[0])
-        ].setText("http://b")
+        ].widget.setText("http://b")
         self.app.processEvents()
         self.dialog.source_saved(_GROUP, self.dialog.get_modified_config())
 

@@ -31,13 +31,17 @@ set_profile("tg.000000")
 from adapter_presence import adapter_present  # noqa: E402
 from aiogram.exceptions import TelegramNetworkError  # noqa: E402
 from aiogram.methods import GetMe  # noqa: E402
+from config_plan import TG_SOURCE, token_item  # noqa: E402
 
 from bot._managers import BotManager, _apply  # noqa: E402
 from bot._service import AdapterRuntime  # noqa: E402
 from exceptions import ConfigOutputError  # noqa: E402
-from finshin_sdk import CapabilityCall  # noqa: E402
-from finshin_sdk.domain import PlatformMoment  # noqa: E402
-from finshin_sdk.domain.config import ConfigPath  # noqa: E402
+from finshin_sdk.contracts import (  # noqa: E402
+    CapabilityCall,
+    EventSubscription,
+    Moment,
+)
+from finshin_sdk.domain.config import ConfigPath, ConfigRef  # noqa: E402
 from finshin_sdk.domain.ids import PlatformCode, SourceCode  # noqa: E402
 from skin.messages import DialogMessage  # noqa: E402
 from ui import gui_bridge  # noqa: E402
@@ -45,15 +49,9 @@ from utils.config import SourceSaveRequest  # noqa: E402
 
 _ADAPTER_LOADED = adapter_present()
 
-PROXY_ITEM = ConfigPath(source="adapter.tg", section="proxy", key="proxy")
+PROXY_ITEM = ConfigPath(source=TG_SOURCE, section="proxy", key="url")
 OWNER_ITEM = ConfigPath(source=SourceCode("plugin.AI"), section="chore", key="owner")
-
-
-def _token_item() -> ConfigPath:
-    """凭证项身份由适配器交出"""
-    from finshin_adapter_tg._credential import CREDENTIAL
-
-    return CREDENTIAL.item
+_OWNER_COVER = ConfigRef(OWNER_ITEM.section, OWNER_ITEM.key)
 
 
 async def _say(principal: object, text: str) -> None:
@@ -479,7 +477,7 @@ class TestTokenFatal(ManagerFlowTestBase):
             sm = self.manager._settings_manager
 
             async def _token_fail(**_kwargs) -> bool:
-                sm.last_errors = {_token_item(): "Token 无效"}
+                sm.last_errors = {token_item(): "Token 无效"}
                 return False
 
             with patch.object(sm, "verify_connectivity", new=_token_fail):
@@ -505,7 +503,7 @@ class TestTokenFatal(ManagerFlowTestBase):
             async def _proxy_fail(**_kwargs) -> bool:
                 sm.last_errors = {
                     PROXY_ITEM: "代理不通",
-                    _token_item(): "暂未检测",
+                    token_item(): "暂未检测",
                 }
                 return False
 
@@ -531,7 +529,7 @@ class TestIdentityReset(ManagerFlowTestBase):
         """把正文、主人与「身份变了」的订阅换成可控值，交出调用记录与清理桩"""
         calls: list[int] = []
 
-        async def _reset(call: object) -> None:
+        async def _reset(event: object) -> None:
             calls.append(1)
 
         def _read(item: ConfigPath, expected_type: type):
@@ -543,8 +541,10 @@ class TestIdentityReset(ManagerFlowTestBase):
         for patcher in (
             patch.object(
                 self.manager._service_manager,
-                "_moment_runs",
-                {PlatformMoment.IDENTITY_CHANGED: (_reset,)} if with_reset else {},
+                "_subscriptions",
+                (EventSubscription(Moment.CONFIG_APPLIED, (_OWNER_COVER,), _reset),)
+                if with_reset
+                else (),
             ),
             patch.object(_apply, "applied_persona_text", lambda: text["v"]),
             patch.object(_apply, "owner_item", lambda: OWNER_ITEM),
@@ -583,11 +583,17 @@ class TestIdentityReset(ManagerFlowTestBase):
     async def test_owner_change_clears_even_with_same_body(self) -> None:
         """主人换了即便正文一字不动也清"""
         text, owner = {"v": "同一正文"}, {"v": "456"}
-        calls, _ = self._stage(text, owner)
+        calls, reset = self._stage(text, owner, with_reset=False)
+        applier = self.manager._applier
 
-        await self.manager._applier.apply_config()
+        await applier.apply_config()
         owner["v"] = "789"
-        await self.manager._applier.apply_config()
+        with patch.object(
+            self.manager._service_manager,
+            "_subscriptions",
+            (EventSubscription(Moment.CONFIG_APPLIED, (_OWNER_COVER,), reset),),
+        ):
+            await applier.apply_config()
 
         self.assertEqual(calls, [1], "主人变更应清一次")
 
@@ -604,8 +610,8 @@ class TestIdentityReset(ManagerFlowTestBase):
 
         with patch.object(
             self.manager._service_manager,
-            "_moment_runs",
-            {PlatformMoment.IDENTITY_CHANGED: (reset,)},
+            "_subscriptions",
+            (EventSubscription(Moment.CONFIG_APPLIED, (_OWNER_COVER,), reset),),
         ):
             await applier.apply_config()
 
@@ -626,7 +632,7 @@ class TestCommitPersona(ManagerFlowTestBase):
         calls: list[int] = []
         saved = {"v": applied["v"]}
 
-        async def _reset(call: object) -> None:
+        async def _reset(event: object) -> None:
             calls.append(1)
 
         def _save_text(_text: str) -> bool:
@@ -648,8 +654,8 @@ class TestCommitPersona(ManagerFlowTestBase):
         for patcher in (
             patch.object(
                 self.manager._service_manager,
-                "_moment_runs",
-                {PlatformMoment.IDENTITY_CHANGED: (_reset,)},
+                "_subscriptions",
+                (EventSubscription(Moment.CONFIG_APPLIED, (_OWNER_COVER,), _reset),),
             ),
             patch.object(_apply, "save_persona_text", _save_text),
             patch.object(_apply, "save_applied_persona", _save_cache),

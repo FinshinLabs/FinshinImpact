@@ -9,8 +9,12 @@
 import importlib.util
 from pathlib import Path
 
-from finshin_sdk.domain import PluginClaim, PluginFileName, PluginPriority
-from finshin_sdk.dto import PluginManifestDTO
+from finshin_sdk.contracts import PluginManifestDTO
+from finshin_sdk.domain import (
+    PLUGIN_DECLARATION_FILE,
+    PluginClaim,
+    PluginPriority,
+)
 from system.module_mount import mount_module, mount_package
 from system.plugin_declaration import (
     PluginDeclarationError,
@@ -119,7 +123,7 @@ def _read_manifest(dir_path: Path, dir_name: str, pkg: str) -> PluginManifestDTO
     - 缺声明文件即跳过，不导入插件包
     - 代码声明、项目声明或接口包区间不合法即整只拒收
     """
-    if not (dir_path / PluginFileName.DECLARATION).is_file():
+    if not (dir_path / PLUGIN_DECLARATION_FILE).is_file():
         return None
     try:
         return read_plugin_manifest(

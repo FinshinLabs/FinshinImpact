@@ -3,7 +3,7 @@
 import asyncio
 from dataclasses import dataclass, replace
 
-from finshin_sdk import HandlerContext
+from finshin_sdk.contracts import HandlerContext
 from finshin_sdk.domain.ids import PrincipalKey, SessionKey
 
 

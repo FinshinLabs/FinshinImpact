@@ -1,6 +1,7 @@
 """AI 插件声明"""
 
-from finshin_sdk.domain import CommandHelp, CommandRole, PluginDeclaration, SectionHelp
+from finshin_sdk.contracts import CommandHelp, PluginDeclaration, SectionHelp
+from finshin_sdk.domain import CommandRole
 
 DECLARATION = PluginDeclaration(
     title="AI 对话",

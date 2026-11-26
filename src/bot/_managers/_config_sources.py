@@ -5,7 +5,7 @@
 - 插件装载不成的那一只不进配置
 """
 
-from finshin_sdk.domain.config import SourceDeclaration
+from finshin_sdk.contracts import SourceDeclaration
 from system.profile_env import INSTANCE_PROFILE_NAME
 from utils.config.sources import ConfigSource, SourceKind
 from utils.logger import get_logger
@@ -32,8 +32,8 @@ def _adapter_source() -> ConfigSource:
     return ConfigSource(
         kind=SourceKind.ADAPTER,
         code=PLATFORM,
-        title=parts.title,
-        sections=parts.sections,
+        title=parts.source.title,
+        sections=parts.source.sections,
     )
 
 
@@ -46,7 +46,7 @@ def _enabled_plugin_declarations() -> tuple[tuple[str, SourceDeclaration], ...]:
     declarations: list[tuple[str, SourceDeclaration]] = []
     for manifest in enabled_manifests(PROFILE_DIR / INSTANCE_PROFILE_NAME):
         try:
-            declared = load_plugin(manifest).source_declaration()
+            declared = load_plugin(manifest).contract().source
         except Exception as e:
             _logger.error(
                 f"插件 {manifest.name} 装载失败，它交出的配置段不进配置：{type(e).__name__}"
@@ -67,7 +67,6 @@ def _plugin_sources() -> tuple[ConfigSource, ...]:
             code=name,
             title=declared.title,
             sections=declared.sections,
-            probe=declared.probe,
         )
         for name, declared in _enabled_plugin_declarations()
     )

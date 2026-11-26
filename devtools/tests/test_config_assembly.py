@@ -24,11 +24,8 @@ from config_plan import adapter_sections, fake_adapter_parts  # noqa: E402
 
 from bot._managers._config_sources import config_sources  # noqa: E402
 from bundled.AI.config import CONFIG_SOURCE, ai_config  # noqa: E402
-from finshin_sdk.domain.config import (  # noqa: E402
-    ConfigPath,
-    FieldSpec,
-    SectionSpec,
-)
+from finshin_sdk.contracts import FieldSpec, SectionSpec  # noqa: E402
+from finshin_sdk.domain.config import ConfigPath  # noqa: E402
 from utils._config_manager import _ConfigManager  # noqa: E402
 from utils.config import ensure_config  # noqa: E402
 from utils.config._io import ConfigIO  # noqa: E402
@@ -212,7 +209,7 @@ class TestSourceAssembly(unittest.TestCase):
         )
         self.assertEqual(data["plugin.AI.data"]["record_keep"], 30.0)
         self.assertEqual(data["plugin.AI.data"]["waiting"], 0.5)
-        self.assertEqual(data["adapter.tg.proxy"]["proxy_mode"], "auto")
+        self.assertEqual(data["adapter.tg.proxy"]["mode"], "auto")
         text = path.read_text(encoding="utf-8")
         self.assertIn("[source.chore.notes]", text)
 
@@ -340,8 +337,8 @@ class TestSourceAssembly(unittest.TestCase):
 
         data = ConfigIO(path).load()
         self.assertEqual(set(data), {"adapter.tg.proxy", "plugin.AI.proxy"})
-        self.assertEqual(data["adapter.tg.proxy"]["proxy_mode"], "auto")
-        self.assertEqual(data["adapter.tg.proxy"]["proxy"], "")
+        self.assertEqual(data["adapter.tg.proxy"]["mode"], "auto")
+        self.assertEqual(data["adapter.tg.proxy"]["url"], "")
         self.assertEqual(data["plugin.AI.proxy"], {"proxy": "http://2.2.2.2:1080"})
 
     def test_plugin_that_fails_to_load_is_skipped(self) -> None:

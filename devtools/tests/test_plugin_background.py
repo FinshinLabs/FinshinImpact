@@ -10,7 +10,7 @@
 - 回归点 6：AI 插件把清理协程、问答任务处理与时机订阅交进契约
 - 回归点 7：注册表只认路由清单，清单交给注入的编译器组装
 - 回归点 8：插件声明的任务处理随报告一起交出
-- 回归点 9：时机订阅按时机归组交出，形态非法整条丢
+- 回归点 9：时机订阅按声明顺序交出，形态非法整条丢
 - 回归点 10：引擎开跑前逐个跑订阅了它的件，交出的只有说话那一路，报错不挡轮询
 """
 
@@ -35,14 +35,20 @@ from exceptions import (  # noqa: E402
     PluginLoadError,
     PluginMissingError,
 )
-from finshin_sdk import CapabilityCall  # noqa: E402
-from finshin_sdk.domain import (  # noqa: E402
+from finshin_sdk.contracts import (  # noqa: E402
     BasePlugin,
+    CapabilityCall,
+    EventSubscription,
+    FieldSpec,
     MessageRoute,
-    MomentSubscription,
-    PlatformMoment,
+    Moment,
+    MomentEvent,
+    PluginContract,
     QueuedAction,
+    SectionSpec,
+    SourceDeclaration,
 )
+from finshin_sdk.domain.config import ConfigRef  # noqa: E402
 from finshin_sdk.domain.ids import PlatformCode  # noqa: E402
 from system.plugin_roster import BUNDLED_PLUGINS_PKG  # noqa: E402
 from utils.plugin import _register  # noqa: E402
@@ -110,7 +116,8 @@ def _compile(routes: object) -> SimpleNamespace:
 def _plugin(name: str = "Fake", **fields: object) -> SimpleNamespace:
     """拼一只假插件模块，入口类按交出的字段回话
 
-    - 关键字参数按入口方法名交：background_loops、queued_actions、platform_moments
+    - 关键字参数按 PluginContract 字段名交：loops、actions、subscriptions
+    - 来源声明带一段 sample/value 字段，订阅 covers 必须逐项落在声明字段里才过校验
     - 路由清单固定交一条，装载侧不认空清单
     - 入口类的所属模块名对齐假模块，装载侧据此认出它定义在本模块
     """
@@ -119,10 +126,31 @@ def _plugin(name: str = "Fake", **fields: object) -> SimpleNamespace:
         "FakePlugin",
         (BasePlugin,),
         {
-            "message_routes": lambda self: routes,
-            "background_loops": lambda self: fields.get("background_loops", ()),
-            "queued_actions": lambda self: fields.get("queued_actions", ()),
-            "platform_moments": lambda self: fields.get("platform_moments", ()),
+            "contract": lambda self: PluginContract(
+                source=SourceDeclaration(
+                    title=name,
+                    sections=(
+                        SectionSpec(
+                            section="sample",
+                            title="样例",
+                            fields=(
+                                FieldSpec(
+                                    section="sample",
+                                    key="value",
+                                    value_type=str,
+                                    default="",
+                                    label="值",
+                                    desc="",
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+                routes=routes,
+                loops=fields.get("loops", ()),
+                actions=fields.get("actions", ()),
+                subscriptions=fields.get("subscriptions", ()),
+            ),
         },
     )
     entry.__module__ = name
@@ -142,17 +170,18 @@ async def _say(principal: object, text: str) -> None:
 _CAPABILITY = CapabilityCall(say=_say)  # 召唤插件时交出去的那份交代
 
 
-def _sub(run: object) -> MomentSubscription:
-    """一条「引擎开跑前」的订阅"""
-    return MomentSubscription(PlatformMoment.BEFORE_ENGINE_RUN, run)  # type: ignore[arg-type]
+def _sub(run: object, moment: Moment = Moment.ENGINE_STARTING) -> EventSubscription:
+    """一条指定时机的订阅"""
+    covers = () if moment == Moment.ENGINE_STARTING else (ConfigRef("sample", "value"),)
+    return EventSubscription(moment, covers, run)  # type: ignore[arg-type]
 
 
-def _names(platform_moments: dict) -> dict:
+def _names(subscriptions: tuple[EventSubscription, ...]) -> dict[Moment, list[str]]:
     """把交出的协程换成名字看，装载侧包过一层，比对原对象没意义"""
-    return {
-        moment: [run.__name__ for run in runs]
-        for moment, runs in platform_moments.items()
-    }
+    names: dict[Moment, list[str]] = {}
+    for item in subscriptions:
+        names.setdefault(item.moment, []).append(item.run.__name__)
+    return names
 
 
 class TestCollectBackgrounds(unittest.TestCase):
@@ -162,35 +191,35 @@ class TestCollectBackgrounds(unittest.TestCase):
         """声明了常驻协程与时机订阅的插件一并交出，并进成功报告"""
         modules = {
             "AI": _plugin(
-                background_loops=(_noop,),
-                platform_moments=(
-                    MomentSubscription(PlatformMoment.IDENTITY_CHANGED, _noop),
+                loops=(_noop,),
+                subscriptions=(
+                    EventSubscription(
+                        Moment.CONFIG_APPLIED,
+                        (ConfigRef("sample", "value"),),
+                        _noop,
+                    ),
                 ),
             )
         }
 
-        (report, hooks, _, platform_moments), routers = _register_modules(
-            modules, ["AI"]
-        )
+        (report, hooks, _, subscriptions), routers = _register_modules(modules, ["AI"])
 
         self.assertEqual(hooks, (_noop,))
-        self.assertEqual(
-            _names(platform_moments), {PlatformMoment.IDENTITY_CHANGED: ["_noop"]}
-        )
+        self.assertEqual(_names(subscriptions), {Moment.CONFIG_APPLIED: ["_noop"]})
         self.assertEqual([(m.name, e) for m, e in report], [("AI", None)])
         self.assertEqual(len(routers), 1)
         self.assertEqual(len(routers[0].compiled), 1)
 
     def test_entry_class_missing_skips_hooks(self) -> None:
         """没交入口类的插件记失败且不交出协程"""
-        modules = {"bad": _bare_module(background_loops=(_noop,)), "good": _plugin()}
+        modules = {"bad": _bare_module(loops=(_noop,)), "good": _plugin()}
 
-        (report, hooks, _, platform_moments), routers = _register_modules(
+        (report, hooks, _, subscriptions), routers = _register_modules(
             modules, ["bad", "good"]
         )
 
         self.assertEqual(hooks, ())
-        self.assertEqual(platform_moments, {}, "没交入口类的插件不该交出时机订阅")
+        self.assertEqual(subscriptions, (), "没交入口类的插件不该交出时机订阅")
         self.assertEqual(len(routers), 1)
         self.assertIsInstance(report[0][1], PluginEntryError)
         self.assertIsNone(report[1][1])
@@ -199,14 +228,14 @@ class TestCollectBackgrounds(unittest.TestCase):
         """模块里只有 router 而没有入口类即记失败"""
         modules = {"bad": _bare_module(router=object()), "good": _plugin()}
 
-        (report, hooks, _, platform_moments), routers = _register_modules(
+        (report, hooks, _, subscriptions), routers = _register_modules(
             modules, ["bad", "good"]
         )
 
         self.assertIsInstance(report[0][1], PluginEntryError)
         self.assertIsNone(report[1][1])
         self.assertEqual(hooks, ())
-        self.assertEqual(platform_moments, {})
+        self.assertEqual(subscriptions, ())
         self.assertEqual(len(routers), 1)
 
     def test_module_missing_kinds(self) -> None:
@@ -227,26 +256,26 @@ class TestCollectBackgrounds(unittest.TestCase):
 
     def test_non_callable_member_dropped(self) -> None:
         """声明里混进非 callable 只丢该成员"""
-        modules = {"AI": _plugin(background_loops=(_noop, "拼错了"))}
+        modules = {"AI": _plugin(loops=(_noop, "拼错了"))}
 
-        (_, hooks, _, platform_moments), _ = _register_modules(modules, ["AI"])
+        (_, hooks, _, subscriptions), _ = _register_modules(modules, ["AI"])
 
         self.assertEqual(hooks, (_noop,))
-        self.assertEqual(platform_moments, {})
+        self.assertEqual(subscriptions, ())
 
     def test_bad_shape_reported_and_excluded(self) -> None:
         """backgrounds 不是列表或元组即记失败，协程不收"""
         modules = {
-            "bad": _plugin(background_loops=_noop),
-            "good": _plugin(background_loops=(_noop,)),
+            "bad": _plugin(loops=_noop),
+            "good": _plugin(loops=(_noop,)),
         }
 
-        (report, hooks, _, platform_moments), routers = _register_modules(
+        (report, hooks, _, subscriptions), routers = _register_modules(
             modules, ["bad", "good"]
         )
 
         self.assertEqual(hooks, (_noop,))
-        self.assertEqual(platform_moments, {})
+        self.assertEqual(subscriptions, ())
         self.assertEqual(len(routers), 1)
         self.assertEqual([m.name for m, _ in report], ["bad", "good"])
         self.assertIsInstance(report[0][1], PluginLoadError)
@@ -256,67 +285,65 @@ class TestCollectBackgrounds(unittest.TestCase):
         """未声明常驻协程的插件照常注册，协程为空"""
         modules = {"help": _plugin()}
 
-        (report, hooks, handlers, platform_moments), _ = _register_modules(
+        (report, hooks, handlers, subscriptions), _ = _register_modules(
             modules, ["help"]
         )
 
         self.assertEqual(hooks, ())
-        self.assertEqual(platform_moments, {})
+        self.assertEqual(subscriptions, ())
         self.assertEqual(handlers, ())
         self.assertEqual([(m.name, e) for m, e in report], [("help", None)])
 
     def test_declared_queued_actions_returned(self) -> None:
         """回归点 8：声明了任务处理的插件交出处理清单"""
         declared = QueuedAction(kind="AI.chat", run=_handle)
-        modules = {"AI": _plugin(queued_actions=(declared,)), "help": _plugin()}
+        modules = {"AI": _plugin(actions=(declared,)), "help": _plugin()}
 
         (_, _, handlers, _), _ = _register_modules(modules, ["AI", "help"])
 
         self.assertEqual(handlers, (declared,))
 
-    def test_subscriptions_grouped_by_platform_moment(self) -> None:
-        """回归点 9：时机订阅按时机归组交出，同组按交出的先后排
+    def test_subscriptions_keep_declaration_order(self) -> None:
+        """回归点 9：时机订阅按声明顺序交出，同组不重排
 
         - 形态非法的整条插件记失败，一条订阅不收
         """
         second = _plugin(
-            platform_moments=(
-                MomentSubscription(PlatformMoment.BEFORE_ENGINE_RUN, _handle),
-                MomentSubscription(PlatformMoment.BEFORE_ENGINE_RUN, _noop),
+            subscriptions=(
+                EventSubscription(Moment.ENGINE_STARTING, (), _handle),
+                EventSubscription(Moment.ENGINE_STARTING, (), _noop),
             )
         )
         modules = {
-            "bad": _plugin(platform_moments=_noop),
+            "bad": _plugin(subscriptions=_noop),
             "AI": _plugin(
-                platform_moments=(
-                    MomentSubscription(PlatformMoment.IDENTITY_CHANGED, _noop),
+                subscriptions=(
+                    EventSubscription(
+                        Moment.CONFIG_APPLIED, (ConfigRef("sample", "value"),), _noop
+                    ),
                 )
             ),
             "other": second,
         }
 
-        (report, _, _, platform_moments), _ = _register_modules(
+        (report, _, _, subscriptions), _ = _register_modules(
             modules, ["AI", "other", "bad"]
         )
 
+        self.assertEqual(_names(subscriptions)[Moment.CONFIG_APPLIED], ["_noop"])
         self.assertEqual(
-            _names(platform_moments)[PlatformMoment.IDENTITY_CHANGED], ["_noop"]
-        )
-        self.assertEqual(
-            _names(platform_moments)[PlatformMoment.BEFORE_ENGINE_RUN],
+            _names(subscriptions)[Moment.ENGINE_STARTING],
             ["_handle", "_noop"],
         )
         self.assertIsInstance(report[2][1], PluginLoadError)
 
     def test_non_moment_entry_rejected(self) -> None:
         """时机清单里混进非订阅条目即整条插件记失败"""
-        modules = {"alpha": _plugin(platform_moments=(_noop,)), "beta": _plugin()}
+        modules = {"alpha": _plugin(subscriptions=(_noop,)), "beta": _plugin()}
 
-        (report, _, _, platform_moments), _ = _register_modules(
-            modules, ["alpha", "beta"]
-        )
+        (report, _, _, subscriptions), _ = _register_modules(modules, ["alpha", "beta"])
 
-        self.assertEqual(platform_moments, {})
+        self.assertEqual(subscriptions, ())
         self.assertIsInstance(report[0][1], PluginLoadError)
         self.assertIsNone(report[1][1])
 
@@ -400,8 +427,8 @@ class TestServiceRunsBeforeRun(unittest.IsolatedAsyncioTestCase):
             async def start(self) -> None:
                 seen.append("轮询开跑")
 
-        async def before_run(call: CapabilityCall) -> None:
-            seen.append(call)
+        async def before_run(event: MomentEvent) -> None:
+            seen.append(event.capability)
 
         adapter = _OrderedAdapter()
         service = AdapterRuntime(adapter, _CAPABILITY, (), (before_run,))  # type: ignore[arg-type]
@@ -419,13 +446,13 @@ class TestServiceRunsBeforeRun(unittest.IsolatedAsyncioTestCase):
         def _send_error(desc: str, exc: BaseException) -> None:
             sent.append((desc, exc))
 
-        async def boom(call: CapabilityCall) -> None:
+        async def boom(event: MomentEvent) -> None:
             raise ValueError("交代失败")
 
-        (_, _, _, platform_moments), _ = _register_modules(
-            {"AI": _plugin(platform_moments=(_sub(boom),))}, ["AI"]
+        (_, _, _, subscriptions), _ = _register_modules(
+            {"AI": _plugin(subscriptions=(_sub(boom),))}, ["AI"]
         )
-        guarded = platform_moments[PlatformMoment.BEFORE_ENGINE_RUN][0]
+        guarded = subscriptions[0].run
 
         adapter = _FakeAdapter()
         service = AdapterRuntime(adapter, _CAPABILITY, (), (guarded,))  # type: ignore[arg-type]
@@ -463,8 +490,9 @@ class TestAIPluginDeclares(unittest.TestCase):
     """回归点 6"""
 
     def test_cleanup_loop_is_declared(self) -> None:
-        """AI 插件把过期清理循环、问答动作与三个平台机会的订阅交进契约"""
+        """AI 插件把过期清理循环、问答动作与三条订阅交进契约：启动报失、主人项变清历史、保留项变唤醒清理"""
         from bundled.AI import AIPlugin
+        from bundled.AI.config import PluginKeys, PluginSections
         from bundled.AI.core import purge_on_identity_changed
         from bundled.AI.services import (
             chat_task_handler,
@@ -474,16 +502,26 @@ class TestAIPluginDeclares(unittest.TestCase):
         )
 
         plugin = AIPlugin()
-        self.assertEqual(plugin.background_loops(), (cleanup_loop,))
-        self.assertEqual(plugin.queued_actions(), (chat_task_handler,))
+        contract = plugin.contract()
+        self.assertEqual(contract.loops, (cleanup_loop,))
+        self.assertEqual(contract.actions, (chat_task_handler,))
         self.assertEqual(
-            plugin.platform_moments(),
+            contract.subscriptions,
             (
-                MomentSubscription(PlatformMoment.BEFORE_ENGINE_RUN, report_lost_tasks),
-                MomentSubscription(
-                    PlatformMoment.IDENTITY_CHANGED, purge_on_identity_changed
+                EventSubscription(Moment.ENGINE_STARTING, (), report_lost_tasks),
+                EventSubscription(
+                    Moment.CONFIG_APPLIED,
+                    (ConfigRef(PluginSections.CHORE, PluginKeys.OWNER),),
+                    purge_on_identity_changed,
                 ),
-                MomentSubscription(PlatformMoment.CONFIG_VERIFIED, wake_cleanup),
+                EventSubscription(
+                    Moment.CONFIG_APPLIED,
+                    (
+                        ConfigRef(PluginSections.DATA, PluginKeys.RECORD_KEEP),
+                        ConfigRef(PluginSections.DATA, PluginKeys.WAITING),
+                    ),
+                    wake_cleanup,
+                ),
             ),
         )
 
@@ -496,10 +534,11 @@ class TestHelpPluginDeclares(unittest.TestCase):
         from bundled.help import HelpPlugin
 
         plugin = HelpPlugin()
-        self.assertEqual(len(plugin.message_routes()), 3)
+        contract = plugin.contract()
+        self.assertEqual(len(contract.routes), 3)
         self.assertEqual(
-            [item.moment for item in plugin.platform_moments()],
-            [PlatformMoment.BEFORE_ENGINE_RUN],
+            [item.moment for item in contract.subscriptions],
+            [Moment.ENGINE_STARTING],
         )
 
 

@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from finshin_sdk import CredentialSpec  # noqa: E402
+from finshin_sdk.contracts import CredentialSpec  # noqa: E402
 from finshin_sdk.domain.config import ConfigPath  # noqa: E402
 from finshin_sdk.domain.ids import PlatformCode  # noqa: E402
 from finshin_sdk.dto import AdapterManifestDTO  # noqa: E402

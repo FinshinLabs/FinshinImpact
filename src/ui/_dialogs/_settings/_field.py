@@ -1,7 +1,7 @@
 """字段渲染
 
 - 按 schema 渲染表单控件与标签
-- 持有表单控件表与标签表
+- 持有输入表与标签表
 """
 
 from collections.abc import Callable
@@ -9,10 +9,7 @@ from copy import deepcopy
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QComboBox,
     QLabel,
-    QLineEdit,
-    QTextEdit,
     QVBoxLayout,
     QWidget,
 )
@@ -31,10 +28,9 @@ from utils.config.models import (
     is_blank,
 )
 
-from ..._primitives import make_combo, set_margins
-from ._list_widget import ConfigListRow
-from ._reset import Inputs, ResetRegistry
-from ._reset import value_signal as _input_value_signal
+from ..._primitives import set_margins
+from ._inputs import Input, Inputs, make_input
+from ._reset import ResetRegistry
 
 # 必填项空态渲染值：按默认值类型呈现"未填写"的样子
 _BLANK_BY_TYPE: dict[type, ConfigValue] = {
@@ -60,7 +56,7 @@ def refresh_label(label: QLabel, title: str, err: str | None) -> None:
 class FieldBuilder:
     """字段渲染器
 
-    - 持有控件表与标签表，供弹窗跨方法共享
+    - 持有输入表与标签表，供弹窗跨方法共享
     """
 
     def __init__(self, current: AppConfigData) -> None:
@@ -75,7 +71,7 @@ class FieldBuilder:
         """渲染表单控件
 
         - 标题、输入区与说明自上而下排
-        - 必填键缺失或留空一律空态上屏
+        - 必填键缺失或留空时，默认值非空先按默认值上屏，否则空态上屏
         - 非必填键缺失回退默认值
         """
         container = QWidget()
@@ -88,77 +84,48 @@ class FieldBuilder:
         item = tab.path_of(field)
         layout.addWidget(self._build_label(item, field, errors))
 
-        input_widget = self._build_input(field, current_value)
-        self.inputs[item] = input_widget
+        input_item = make_input(field, current_value)
+        self.inputs[item] = input_item
         layout.addWidget(
-            self._build_input_block(item, field, input_widget, restore_target, required)
+            self._build_input_block(item, field, input_item, restore_target, required)
         )
         return container
 
-    def value_of(self, item: ConfigPath, field: FieldSchema) -> ConfigValue:
-        """从控件提取字段当前值"""
-        widget = self.inputs.get(item)
-        if widget is None:
+    def value_of(self, item: ConfigPath) -> ConfigValue:
+        """从输入提取当前值"""
+        input_item = self.inputs.get(item)
+        if input_item is None:
             return None
-        match widget:
-            case ConfigListRow():
-                return widget.get_values()
-            case QComboBox():
-                return widget.currentData()
-            case QTextEdit():
-                return widget.toPlainText().strip()
-            case QLineEdit():
-                text = widget.text().strip()
-                if isinstance(field.default, float):
-                    try:
-                        return float(text)
-                    except ValueError:
-                        return text  # 交回原文：比较必判改过，保存前校验会报错
-                return text
-        return None
+        return input_item.value()
 
     def collect(self, schema: AppSchema) -> AppConfigData:
-        """从输入控件提取配置字典"""
+        """从输入提取配置字典"""
         modified: AppConfigData = {}
         for tab in schema:
             tab_data: TabData = {}
             for field in tab.fields:
-                tab_data[field.key] = self.value_of(tab.path_of(field), field)
+                tab_data[field.key] = self.value_of(tab.path_of(field))
             modified[tab.section] = tab_data
         return modified
 
     def watch(self, on_change: Callable[[], None]) -> None:
-        """把所有输入控件的变化交给同一个回调"""
-        for widget in self.inputs.values():
-            if (signal := _input_value_signal(widget)) is not None:
-                signal.connect(on_change)
+        """把所有输入的变化交给同一个回调"""
+        for input_item in self.inputs.values():
+            input_item.changed.connect(on_change)
 
     def restore(self, schema: AppSchema, data: AppConfigData) -> None:
-        """把整表控件退回给定值"""
+        """把整表输入退回给定值"""
         for tab in schema:
             section_data = data.get(tab.section) or {}
             for field in tab.fields:
                 item = tab.path_of(field)
-                widget = self.inputs.get(item)
-                if widget is None:
+                input_item = self.inputs.get(item)
+                if input_item is None:
                     continue
                 value = section_data.get(field.key, field.default)
                 if field.required and is_blank(value):
                     value = _BLANK_BY_TYPE.get(type(field.default), "")
-                match widget:
-                    case ConfigListRow():
-                        widget.set_items(list(value) if isinstance(value, list) else [])
-                    case QComboBox():
-                        index = widget.findData(value)
-                        if index < 0:
-                            widget.addItem(str(value), value)
-                            index = widget.count() - 1
-                        widget.setCurrentIndex(index)
-                    case QTextEdit():
-                        widget.setPlainText(str(value))
-                    case QLineEdit():
-                        widget.setText("" if value is None else str(value))
-                        widget.setCursorPosition(0)
+                input_item.set_value(value)
         self.refresh_resets()
 
     def refresh_resets(self) -> None:
@@ -168,7 +135,7 @@ class FieldBuilder:
     def _resolve_value(
         self, field: FieldSchema, section: str
     ) -> tuple[ConfigValue, ConfigValue, bool]:
-        """取上屏值与恢复目标
+        """取上屏值、恢复目标与是否必填
 
         - 必填项缺键且默认值非空时按默认值上屏，留空才空态
         - 非必填项恢复目标是默认值
@@ -212,58 +179,27 @@ class FieldBuilder:
         self.labels[item] = (label_widget, field.label)
         return label_widget
 
-    def _build_input(
-        self, field: FieldSchema, current_value: ConfigValue
-    ) -> QComboBox | QTextEdit | QLineEdit | ConfigListRow:
-        """按值形态选控件
-
-        - 枚举项渲染下拉，显示文案挂 userData 取键值
-        - 列表项收成入口行，内容在弹窗里改
-        - 含换行的字符串走多行编辑
-        """
-        if isinstance(field.default, list):
-            items = current_value if isinstance(current_value, list) else []
-            return ConfigListRow(field.label, items)
-        if field.options:
-            combo = make_combo(field.options)
-            index = combo.findData(current_value)
-            if index < 0:
-                # 手改的非法枚举值原样入列，标红引导改回而非吞值
-                combo.addItem(str(current_value), current_value)
-                index = combo.count() - 1
-            combo.setCurrentIndex(index)
-            return combo
-        if isinstance(current_value, str) and "\n" in current_value:
-            editor = QTextEdit()
-            editor.setPlainText(current_value)
-            return editor
-        display = str(current_value) if current_value is not None else ""
-        line = QLineEdit(display)
-        line.setCursorPosition(0)  # 光标从头部对齐
-        return line
-
     def _build_input_block(
         self,
         item: ConfigPath,
         field: FieldSchema,
-        input_widget: QWidget,
+        input_item: Input,
         restore_target: ConfigValue,
         required: bool,
     ) -> QWidget:
         """构造输入区
 
         - 输入框与可选恢复按钮，外加说明文字
-        - 枚举项不挂恢复按钮
+        - 必填项与空默认项都不挂恢复按钮
         """
         block = QWidget()
         v_layout = QVBoxLayout(block)
         set_margins(v_layout, SETTINGS_DIALOG.margin)
         v_layout.setSpacing(SETTINGS_DIALOG.desc_spacing)
-        if required or field.options:
-            v_layout.addWidget(input_widget)
+        if required or is_blank(restore_target):
+            v_layout.addWidget(input_item.widget)
         else:
-            row, btn = self._resets.wrap(input_widget, item, restore_target)
-            self._resets.register(btn, item, field, restore_target)
+            row, _ = self._resets.wrap(input_item, item, restore_target)
             v_layout.addWidget(row)
         if field.desc:
             desc_label = QLabel(field.desc)

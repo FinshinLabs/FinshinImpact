@@ -4,8 +4,8 @@
 - 对话任务入队分发
 """
 
-from finshin_sdk import HandlerContext
-from finshin_sdk.domain import ChatScope, CommandRole, MessageRoute
+from finshin_sdk.contracts import HandlerContext, MessageRoute
+from finshin_sdk.domain import ChatScope, CommandRole
 from utils.logger import get_logger
 
 from ..._shared.access import role_of
@@ -69,7 +69,7 @@ async def _triggers_chat(ctx: HandlerContext) -> bool:
 async def _deny_private(platform_raw: object, ctx: HandlerContext) -> None:
     """私聊门槛回执"""
     _logger.info(f"{ctx.event.principal.dotted} 无权私聊，已拦下")
-    await ctx.answer(BotMessage.CHAT_PRIVATE_DENIED)
+    await ctx.send(BotMessage.CHAT_PRIVATE_DENIED)
 
 
 async def _process_ai_chat(platform_raw: object, ctx: HandlerContext) -> None:

@@ -9,6 +9,7 @@ import contextlib
 import time
 from typing import NoReturn
 
+from finshin_sdk.contracts import MomentEvent
 from finshin_sdk.domain.ids import SessionKey
 from services.tasks import get_task_service
 from utils.logger import get_logger
@@ -32,7 +33,7 @@ async def _sleep_or_wake(seconds: float) -> None:
         await asyncio.wait_for(_wakeup.wait(), timeout=seconds)
 
 
-async def wake_cleanup(*_args: object) -> None:
+async def wake_cleanup(event: MomentEvent) -> None:
     """叫醒清理循环"""
     _wakeup.set()
 

@@ -96,7 +96,7 @@ class TestErrorGuard(unittest.TestCase):
         from exceptions import ConfigAttrError
         from finshin_sdk.domain.config import ConfigPath
 
-        item = ConfigPath(source="adapter.tg", section="proxy", key="proxy_mode")
+        item = ConfigPath(source="adapter.tg", section="proxy", key="url")
 
         @error_guard("测试")
         def boom() -> None:

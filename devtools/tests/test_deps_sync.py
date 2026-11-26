@@ -25,8 +25,10 @@ set_profile("tg.000000")
 
 import pack_spec  # noqa: E402
 
-from finshin_sdk.domain import PluginDeclaration  # noqa: E402
-from finshin_sdk.dto import PluginManifestDTO  # noqa: E402
+from finshin_sdk.contracts import (  # noqa: E402
+    PluginDeclaration,
+    PluginManifestDTO,
+)
 from services import adapter_manifest  # noqa: E402
 from services.env_setup import deps_install, deps_keep, deps_startup  # noqa: E402
 

@@ -18,12 +18,8 @@ from system.profile_env import set_profile  # noqa: E402
 
 set_profile("tg.000000")
 
-from finshin_sdk.domain.config import (  # noqa: E402
-    ConfigPath,
-    FieldCondition,
-    FieldSpec,
-    SectionSpec,
-)
+from finshin_sdk.contracts import FieldCondition, FieldSpec, SectionSpec  # noqa: E402
+from finshin_sdk.domain.config import ConfigPath  # noqa: E402
 from finshin_sdk.domain.ids import PlatformCode  # noqa: E402
 from skin.messages import CheckMessage, ConfigMessage  # noqa: E402
 from utils._config_manager import _ConfigManager  # noqa: E402
