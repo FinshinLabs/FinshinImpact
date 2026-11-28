@@ -3,7 +3,7 @@
 - 按文件名顺序跑本目录下的脚本，跑不跑由脚本自己看实例形状决定
 - 脚本名形如 `_0001_说明.py`，四位编号只决定先后，缺号不补
 - 脚本读写同一份实例：实例目录与 config.toml 读出的表，文件不在即空表
-- 配置文档有改动才写回，写回前留 .bak，已有则保留首次那份
+- 配置文档有改动或落点移位才写回，写回前留 .bak，已有则保留首次那份
 - 渲染读回对不上或写盘失败都保持原文件
 - 单份实例或单份脚本出错只跳过这一段，不拦启动
 """
@@ -24,6 +24,7 @@ from ._toml import render
 
 # 迁移对象、备份后缀与脚本文件名
 _CONFIG_NAME = "config.toml"
+_CONFIG_DIR_NAME = "config"
 _BACKUP_SUFFIX = ".bak"
 _SCRIPT_GLOB = "_[0-9]*.py"
 
@@ -73,7 +74,7 @@ def run_instance(
     report: Callable[[str], None] = _report_line,
 ) -> bool:
     """迁移一份实例，返回是否动过盘"""
-    config = instance_dir / _CONFIG_NAME
+    config = _current_config(instance_dir)
     document: dict[str, Any] = {}
     if config.is_file():
         try:
@@ -100,23 +101,41 @@ def run_instance(
         for line in notes:
             report(f"{name}：{line}")
 
-    if document == original:
+    target = _config_target(instance_dir)
+    if document == original and config == target:
         return moved
 
     try:
         text = render(document)
         if tomllib.loads(text) != document:
             raise ValueError("渲染读回与原数据不一致")
-        backup = config.with_name(config.name + _BACKUP_SUFFIX)
-        if not backup.exists():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        backup = target.with_name(target.name + _BACKUP_SUFFIX)
+        if not backup.exists() and config.is_file():
             shutil.copyfile(config, backup)
-        write_text_atomic(config, text)
+        write_text_atomic(target, text)
+        if config != target:
+            config.unlink()
     except (OSError, TypeError, ValueError) as e:
         report(f"{name}：未写盘（{e}）")
         return False
 
-    report(f"{name}：已写回，备份 {config.name}{_BACKUP_SUFFIX}")
+    report(f"{name}：已写回，备份 {target.name}{_BACKUP_SUFFIX}")
     return True
+
+
+def _config_target(instance_dir: Path) -> Path:
+    """当前配置的固定落点"""
+    return instance_dir / _CONFIG_DIR_NAME / _CONFIG_NAME
+
+
+def _current_config(instance_dir: Path) -> Path:
+    """迁移期优先读新位置，新位置缺时才认旧根位置"""
+    target = _config_target(instance_dir)
+    if target.is_file():
+        return target
+    legacy = instance_dir / _CONFIG_NAME
+    return legacy if legacy.is_file() else target
 
 
 def _scripts() -> tuple[_MigrationScript, ...]:

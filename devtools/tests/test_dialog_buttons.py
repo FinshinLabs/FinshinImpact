@@ -54,7 +54,7 @@ class TestButtonSource(unittest.TestCase):
                 DialogMessage.CONFIRM_NO,
                 DialogMessage.NOTICE_OK,
             ),
-            ("是", "否", "知道了"),
+            ("是", "否", "确认"),
         )
 
 

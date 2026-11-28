@@ -2,11 +2,14 @@
 
 - 结论行失败时按结论句或标红字段数出句
 - 行上详情把整段网页洗成纯文字
+- 裁决里的通知句与告警句按档写日志
 """
 
+import logging
 import re
 from html.parser import HTMLParser
 
+from finshin_sdk.contracts import PlanVerdict
 from skin.messages import CheckMessage, DialogMessage
 
 from ..config.models import FieldErrors
@@ -68,6 +71,17 @@ def failure_note(detail: str, field_errors: FieldErrors) -> str:
     if field_errors:
         return CheckMessage.VERIFY_ADVICE_FAIL.format(n=len(field_errors))
     return DialogMessage.CHECK_PROBE_HEAD_FAIL
+
+
+def log_verdict(logger: logging.Logger, verdict: PlanVerdict) -> None:
+    """把裁决里的日志句写进日志
+
+    - 通知句走 info，告警句走 error
+    """
+    if verdict.notice:
+        logger.info(verdict.notice)
+    if verdict.warning:
+        logger.error(verdict.warning)
 
 
 class _PageText(HTMLParser):

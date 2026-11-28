@@ -171,6 +171,8 @@ class Main:
             self._manager.on_config_sources_verified, "向导检测记录"
         )
 
+        gui_bridge.config_finish.connect(self._manager.on_config_finish, "关闭配置面板")
+
         # 取消校验信号：中止在途校验并回退候选
         gui_bridge.config_abort.connect(self._manager.on_config_abort, "取消校验")
 

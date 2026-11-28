@@ -28,15 +28,15 @@ class TestBundledRoster(unittest.TestCase):
 
     def test_bundled_plugins_include_grant(self) -> None:
         """随包名单三只，启用集为空也在场"""
-        self.assertEqual(BUNDLED_PLUGINS, frozenset({"help", "grant", "AI"}))
+        self.assertEqual(BUNDLED_PLUGINS, frozenset({"help", "grant", "ai"}))
         for name in BUNDLED_PLUGINS:
             self.assertTrue(is_plugin_enabled(name, None))
 
     def test_priority_table_covers_first_and_last(self) -> None:
         """档位表只留首末两档"""
-        self.assertEqual(set(BUNDLED_PRIORITY_TABLE), {"help", "AI"})
+        self.assertEqual(set(BUNDLED_PRIORITY_TABLE), {"help", "ai"})
         self.assertIs(BUNDLED_PRIORITY_TABLE["help"], PluginPriority.FIRST)
-        self.assertIs(BUNDLED_PRIORITY_TABLE["AI"], PluginPriority.LAST)
+        self.assertIs(BUNDLED_PRIORITY_TABLE["ai"], PluginPriority.LAST)
 
 
 class TestClaimResolution(unittest.TestCase):

@@ -9,6 +9,7 @@ import importlib
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
@@ -126,9 +127,9 @@ class TestBuiltinManifests(unittest.TestCase):
     def test_builtin_plugins_pass_the_check(self) -> None:
         for manifest in _manifest.enabled_manifests(Path("unused")):
             module = importlib.import_module(manifest.module)
-            _register._check_roles(
-                manifest, _register._entry_class(manifest, module)().contract().routes
-            )
+            plugin = _register._entry_class(manifest, module)()
+            plugin.bind_config(SimpleNamespace())
+            _register._check_roles(manifest, plugin.contract().routes)
 
 
 if __name__ == "__main__":

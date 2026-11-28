@@ -5,6 +5,7 @@
 
 import logging
 from collections.abc import Callable
+from pathlib import Path
 
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
@@ -15,6 +16,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from finshin_sdk.domain.config import ConfigRef
 from skin.theme import (
     BodyTheme,
     ButtonSize,
@@ -23,6 +25,7 @@ from skin.theme import (
     ObjectName,
     WindowTheme,
 )
+from utils.config_state import config_view
 from utils.logger import get_logger
 
 from .._dialogs import (
@@ -212,25 +215,50 @@ class BotGUI(QMainWindow):
         if critical and self._shutdown_handler is not None:
             self._shutdown_handler()
 
-    def show_persona_update(self) -> None:
+    def show_persona_update(self, source: str, item: ConfigRef, root: object) -> None:
         """弹出内置模板更新提示"""
         owner = _result_owner(self)
         if owner is None:
-            Ticker.after(_NOTICE_RETRY_DELAY_MS, self.show_persona_update)
+            Ticker.after(
+                _NOTICE_RETRY_DELAY_MS,
+                lambda: self.show_persona_update(source, item, root),
+            )
             return
 
-        PersonaSyncDialog.notify_update(parent=owner)
+        PersonaSyncDialog.notify_update(
+            parent=owner,
+            source=source,
+            item=item,
+            root=root if isinstance(root, Path) else None,
+        )
 
     def show_persona_resolve(
-        self, old: str, new: str, old_label: str, new_label: str
+        self,
+        old: str,
+        new: str,
+        old_label: str,
+        new_label: str,
+        source: str,
+        item: ConfigRef,
+        root: object,
     ) -> None:
         """弹出人设拍板窗"""
         owner = _result_owner(self)
         if owner is None:
             Ticker.after(
                 _NOTICE_RETRY_DELAY_MS,
-                lambda: self.show_persona_resolve(old, new, old_label, new_label),
+                lambda: self.show_persona_resolve(
+                    old, new, old_label, new_label, source, item, root
+                ),
             )
             return
 
-        PersonaResolveDialog(old, new, old_label, new_label, parent=owner).exec()
+        PersonaResolveDialog.resolve(
+            old,
+            new,
+            old_label,
+            new_label,
+            parent=owner,
+            view=config_view(source, root if isinstance(root, Path) else None),
+            item=item,
+        )

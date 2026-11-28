@@ -29,7 +29,7 @@ class SourceButtons:
         """把本大类的保存钮挂到页签条右端"""
         button = make_button(
             SETTINGS_DIALOG.save_source_text,
-            ButtonStyle.PRIMARY,
+            ButtonStyle.OUTLINE,
             size=ButtonSize.SMALL,
             on_click=lambda: self._on_save(group),
         )

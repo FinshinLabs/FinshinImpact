@@ -210,7 +210,7 @@ def _write_plugin(
     plugin_dir.mkdir(parents=True)
     declared = "".join(_COMMAND.format(cmd=cmd) for cmd in commands)
     text = _MANIFEST.format(title=title, commands=declared)
-    (plugin_dir / "_declaration.py").write_text(text, encoding="utf-8")
+    (plugin_dir / "declaration.py").write_text(text, encoding="utf-8")
     _write_declaration(plugin_dir)
     for file_name, body in (sources or {}).items():
         (plugin_dir / file_name).write_text(body, encoding="utf-8")
@@ -250,6 +250,7 @@ class ExternalRootCase(unittest.TestCase):
 
     def _forget_modules(self) -> None:
         """摘掉这次装载挂进 sys.modules 的外部插件包"""
+        _register._LOADED.clear()
         pkg = INSTALLED_PLUGINS_PKG
         for name in [k for k in sys.modules if k.split(".", 1)[0] == pkg]:
             del sys.modules[name]
@@ -271,14 +272,14 @@ class ExternalRootCase(unittest.TestCase):
         """
         demo = self.installed / "demo"
         demo.mkdir()
-        (demo / "_declaration.py").write_text(manifest, encoding="utf-8")
+        (demo / "declaration.py").write_text(manifest, encoding="utf-8")
         _write_declaration(demo, deps)
         for file_name, body in entries.items():
             (demo / file_name).write_text(body, encoding="utf-8")
 
         mate = self.installed / "mate"
         mate.mkdir()
-        (mate / "_declaration.py").write_text(
+        (mate / "declaration.py").write_text(
             _MANIFEST.format(title="陪跑", commands=""), encoding="utf-8"
         )
         _write_declaration(mate)

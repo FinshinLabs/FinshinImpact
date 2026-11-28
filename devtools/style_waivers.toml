@@ -91,18 +91,30 @@ reason = "同上一份脚本，runner 反射调用迁移动作"
 
 [[waiver]]
 section = "命名与门面导出"
-path = "src/bundled/AI/_declaration.py"
+path = "src/system/migrations/_0002_ai_layout.py"
+match = "matches"
+reason = "迁移脚本由 runner 按文件名反射调用，导入图查不到消费方"
+
+[[waiver]]
+section = "命名与门面导出"
+path = "src/system/migrations/_0002_ai_layout.py"
+match = "apply"
+reason = "同上一份脚本，runner 反射调用迁移动作"
+
+[[waiver]]
+section = "命名与门面导出"
+path = "src/bundled/ai/declaration.py"
 match = "DECLARATION"
 reason = "插件读取器按文件名加载后取 DECLARATION，导入图查不到这个消费方"
 
 [[waiver]]
 section = "命名与门面导出"
-path = "src/bundled/grant/_declaration.py"
+path = "src/bundled/grant/declaration.py"
 match = "DECLARATION"
 reason = "插件读取器按文件名加载后取 DECLARATION，导入图查不到这个消费方"
 
 [[waiver]]
 section = "命名与门面导出"
-path = "src/bundled/help/_declaration.py"
+path = "src/bundled/help/declaration.py"
 match = "DECLARATION"
 reason = "插件读取器按文件名加载后取 DECLARATION，导入图查不到这个消费方"

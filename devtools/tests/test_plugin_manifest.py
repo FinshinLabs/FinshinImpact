@@ -39,7 +39,7 @@ def _write(root: Path, name: str, title: str | None = None) -> None:
     plugin_dir = root / name
     plugin_dir.mkdir(parents=True)
     display = title if title is not None else name
-    (plugin_dir / "_declaration.py").write_text(
+    (plugin_dir / "declaration.py").write_text(
         "from finshin_sdk.contracts import PluginDeclaration\n"
         f'DECLARATION = PluginDeclaration(title="{display}", '
         'summary="外部插件", assets=(), help=())\n',
@@ -65,7 +65,7 @@ class TestEnabledOrder(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.root = Path(self._tmp.name)
-        for name in ("extra", "help", "AI"):
+        for name in ("extra", "help", "ai"):
             _write(self.root, name)
         patcher = patch.object(
             _manifest, "_plugins_roots", lambda: [(self.root, "bundled")]
@@ -77,7 +77,7 @@ class TestEnabledOrder(unittest.TestCase):
         """未勾选就不启用，随包表里的三只除外"""
         picked = _manifest.enabled_manifests(self.root / "profile.json")
 
-        self.assertEqual([m.name for m in picked], ["help", "AI"])
+        self.assertEqual([m.name for m in picked], ["help", "ai"])
 
     def test_manifest_has_only_declared_dto_fields(self) -> None:
         """加载记录只保留名字、模块、依赖与代码声明"""
@@ -95,7 +95,7 @@ class TestEnabledOrder(unittest.TestCase):
 
         picked = _manifest.enabled_manifests(state)
 
-        self.assertEqual([m.name for m in picked], ["help", "extra", "AI"])
+        self.assertEqual([m.name for m in picked], ["help", "extra", "ai"])
 
 
 class TestGuideRead(unittest.TestCase):
@@ -104,24 +104,24 @@ class TestGuideRead(unittest.TestCase):
     def test_table_orders(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            for name in ("extra", "help", "AI"):
+            for name in ("extra", "help", "ai"):
                 _write(root, name)
 
             rows = deps_manifest.load_manifests([(root, BUNDLED_PLUGINS_PKG)])
 
-            self.assertEqual([row.name for row in rows], ["AI", "help", "extra"])
+            self.assertEqual([row.name for row in rows], ["ai", "help", "extra"])
 
     def test_bundled_grouped_before_external(self) -> None:
         """随包表里的三只成组在前，表外的名字再靠前也不插进来"""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            for name in ("aardvark", "help", "grant", "AI"):
+            for name in ("aardvark", "help", "grant", "ai"):
                 _write(root, name)
 
             rows = deps_manifest.load_manifests([(root, BUNDLED_PLUGINS_PKG)])
 
             self.assertEqual(
-                [row.name for row in rows], ["AI", "grant", "help", "aardvark"]
+                [row.name for row in rows], ["ai", "grant", "help", "aardvark"]
             )
 
     def test_groups_order_by_pinyin_of_title(self) -> None:

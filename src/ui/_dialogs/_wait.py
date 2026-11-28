@@ -61,13 +61,6 @@ class WaitDialog(BaseDialog):
         self._tick = Ticker(self, WAIT_DIALOG.tick_ms, self._advance)
         self._tick.start()
 
-    def set_text(self, text: str) -> None:
-        """更新等待文案
-
-        - 倒计时刷新用
-        """
-        self._label.setText(text)
-
     def _advance(self) -> None:
         """播放下一帧"""
         self._idx = (self._idx + 1) % len(self._frames)

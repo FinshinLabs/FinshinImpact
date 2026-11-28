@@ -1,6 +1,6 @@
 """停机交代服务
 
-- 重启时对欠答问答逐主体补说
+- 重启时对欠答会话各补一句
 - 说完才结算这批任务行
 """
 
@@ -15,7 +15,7 @@ from finshin_sdk.dto import PrincipalDTO, TaskDTO
 from utils.logger import get_logger
 from utils.paths import DB_FILE
 
-from ..config import ai_config
+from ..config import AIConfig
 from ..core import AIClient
 from ..markdown import strip_model_marks
 from ..utils import build_message
@@ -48,7 +48,7 @@ _QUOTE_CHARS = "\"'“”‘’「」『』"
 _LINE_CHAR_LIMIT = 40
 
 
-async def report_lost_tasks(event: MomentEvent) -> None:
+async def report_lost_tasks(config: AIConfig, event: MomentEvent) -> None:
     """补说停机期间欠下的问答
 
     - 引擎开跑前逐会话各补一句，没欠账即一句不说
@@ -62,11 +62,11 @@ async def report_lost_tasks(event: MomentEvent) -> None:
         return
 
     targets = _one_per_container(rows)
-    lines = ai_config.lost_lines
+    lines = config.lost_lines
     used: set[str] = set()
     for principal in targets:
         try:
-            text = random.choice(lines) if lines else await _compose_line(used)
+            text = random.choice(lines) if lines else await _compose_line(config, used)
             if not text:
                 _logger.error(f"{principal.dotted} 交代现写为空，本条不补说")
                 continue
@@ -86,12 +86,12 @@ def _one_per_container(rows: tuple[TaskDTO, ...]) -> list[PrincipalDTO]:
     return list(targets.values())
 
 
-async def _compose_line(used: set[str]) -> str:
+async def _compose_line(config: AIConfig, used: set[str]) -> str:
     """抽一句现写候选话术
 
     - 候选全说过时随机重取，这个会话不漏
     """
-    candidates = await _compose_candidates()
+    candidates = await _compose_candidates(config)
     if not candidates:
         return ""
     fresh = [line for line in candidates if line not in used]
@@ -100,9 +100,9 @@ async def _compose_line(used: set[str]) -> str:
     return text
 
 
-async def _compose_candidates() -> list[str]:
+async def _compose_candidates(config: AIConfig) -> list[str]:
     """按当前人设现写候选话术"""
-    persona = ai_config.init[0]["content"]
+    persona = config.prompt
 
     # 指令并进用户轮会被人设的抗注入条款当成外人使唤
     turns = [
@@ -111,7 +111,7 @@ async def _compose_candidates() -> list[str]:
     ]
 
     current = ""
-    async for delta in AIClient.stream_chat(turns):
+    async for delta in AIClient.stream_chat(config, turns):
         if (content := delta.get("content")) is not None:
             current += content
 

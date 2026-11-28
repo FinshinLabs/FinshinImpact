@@ -1,6 +1,7 @@
 """网络探测共享引擎
 
 - 进度表协议键与首帧铺表
+- 结论行帧与终态判定
 - 候选通道与探测预算由适配器的检查计划交出
 """
 
@@ -56,14 +57,7 @@ def opening_rows(
         rows.append(item)
     if local_frame is not None:
         rows.append(local_frame)
-    rows.append(
-        {
-            "id": RowId.ADVICE,
-            "title": CheckMessage.ROW_ADVICE,
-            "status": RowStatus.PENDING,
-            "detail": "",
-        }
-    )
+    rows.append(_advice_row(RowStatus.PENDING))
     return rows
 
 
@@ -79,12 +73,7 @@ def verify_skeleton() -> list[dict]:
             "status": RowStatus.PENDING,
             "detail": "",
         },
-        {
-            "id": RowId.ADVICE,
-            "title": CheckMessage.ROW_ADVICE,
-            "status": RowStatus.PENDING,
-            "detail": "",
-        },
+        _advice_row(RowStatus.PENDING),
     ]
 
 
@@ -93,11 +82,40 @@ def probe_skeleton() -> list[dict]:
 
     - 诊断不跑本地校验，首帧到即换真表
     """
-    return [
-        {
-            "id": RowId.ADVICE,
-            "title": CheckMessage.ROW_ADVICE,
-            "status": RowStatus.PENDING,
-            "detail": "",
-        },
-    ]
+    return [_advice_row(RowStatus.PENDING)]
+
+
+def advice_frame(passed: bool, detail: str) -> dict[str, Any]:
+    """结论行的终态帧
+
+    - 通过走 OK，未通过走 FAIL
+    """
+    return {
+        "id": RowId.ADVICE,
+        "status": RowStatus.OK if passed else RowStatus.FAIL,
+        "detail": detail,
+    }
+
+
+def is_conclusion(frame: dict[str, Any]) -> bool:
+    """结论帧判定
+
+    - 结论行状态到终态即整轮收口
+    """
+    return frame.get("id") == RowId.ADVICE and frame.get("status") in (
+        RowStatus.OK,
+        RowStatus.FAIL,
+    )
+
+
+def _advice_row(status: str, *, detail: str = "") -> dict[str, Any]:
+    """结论行的整表内帧
+
+    - 带行标题，供铺表与等待态占位
+    """
+    return {
+        "id": RowId.ADVICE,
+        "title": CheckMessage.ROW_ADVICE,
+        "status": status,
+        "detail": detail,
+    }

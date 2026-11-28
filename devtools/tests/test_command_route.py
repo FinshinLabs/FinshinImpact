@@ -5,6 +5,7 @@
 
 import sys
 import unittest
+from functools import partial
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -17,16 +18,6 @@ from system.profile_env import set_profile  # noqa: E402
 
 set_profile("tg.000000")
 
-from utils import config_manager  # noqa: E402
-
-_AI_SEED = {
-    "chore.owner": "456",
-    "chore.triggers": ["触发词"],
-}
-
-with patch.object(config_manager, "get", lambda path, _type: _AI_SEED[path]):
-    from bundled.AI.handlers import _ai_chat  # noqa: E402
-
 from inbound_events import Chat as _Chat  # noqa: E402
 from inbound_events import Msg as _Msg  # noqa: E402
 from inbound_events import User as _User  # noqa: E402
@@ -34,6 +25,7 @@ from inbound_events import event as _event  # noqa: E402
 from inbound_events import message  # noqa: E402
 
 from bundled._shared.filters import CommandMatch  # noqa: E402
+from bundled.ai.handlers import _ai_chat  # noqa: E402
 from bundled.help import _commands  # noqa: E402
 from finshin_sdk.contracts import (  # noqa: E402
     CommandHelp,
@@ -326,10 +318,7 @@ class TestAiTriggerLadder(unittest.IsolatedAsyncioTestCase):
     """AI 触发优先级"""
 
     def setUp(self) -> None:
-        patcher = patch.object(_ai_chat, "ai_config", _StubAIConfig())
-        patcher.start()
-        self.addCleanup(patcher.stop)
-        self.predicate = _ai_chat._triggers_chat
+        self.predicate = partial(_ai_chat._triggers_chat, _StubAIConfig())
 
     async def _hit(self, message: _Msg) -> bool:
         return await self.predicate(_ctx(message))

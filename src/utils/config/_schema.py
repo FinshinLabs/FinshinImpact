@@ -1,32 +1,29 @@
 """配置 Schema 组装
 
-- 按装配好的段表组装界面结构
+- 按装配好的来源表组装界面结构
 """
 
-from collections.abc import Sequence
-
-from finshin_sdk.contracts import FieldSpec
+from finshin_sdk.contracts import FieldSpec, SectionSpec
 
 from .models import AppSchema, FieldSchema, TabSchema
-from .sources import AssembledSection
+from .sources import SectionTable, SourceEntry, source_identity
 
 
-def build_schema(sections: Sequence[AssembledSection]) -> AppSchema:
-    """按装配段表组装 AppSchema"""
-    return [_build_tab(item) for item in sections]
+def build_schema(table: SectionTable) -> AppSchema:
+    """按装配来源表组装 AppSchema"""
+    return [
+        _build_tab(entry, spec) for entry in table.entries for spec in entry.sections
+    ]
 
 
-def _build_tab(item: AssembledSection) -> TabSchema:
+def _build_tab(entry: SourceEntry, spec: SectionSpec) -> TabSchema:
     """组装单个页签"""
-    tab = item.spec
     return TabSchema(
-        title=tab.title,
-        section=item.name,
-        group=item.identity,
-        group_title=item.source_title,
-        section_id=tab.section,
-        fields=[_build_field(spec) for spec in tab.fields],
-        probe=item.probe,
+        title=spec.title,
+        section=spec.section,
+        source=source_identity(entry.kind, entry.code),
+        source_title=entry.title,
+        fields=[_build_field(fld) for fld in spec.fields],
     )
 
 
@@ -42,7 +39,8 @@ def _build_field(spec: FieldSpec) -> FieldSchema:
         required=spec.required,
         bounds=spec.bounds,
         visible_when=spec.visible_when,
-        tags=spec.tags,
+        suffix=spec.suffix,
+        template=spec.template,
     )
 
 

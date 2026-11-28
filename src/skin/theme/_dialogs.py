@@ -158,7 +158,6 @@ class NoticeDialogTheme:
     persona_text: str = MiscMessage.PERSONA_OUTDATED
     persona_apply_text: str = DialogMessage.PERSONA_APPLY
     persona_keep_text: str = DialogMessage.PERSONA_KEEP
-    persona_applied: str = MiscMessage.PERSONA_APPLIED
     persona_apply_fail: str = MiscMessage.PERSONA_APPLY_FAIL
 
 

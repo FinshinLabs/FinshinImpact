@@ -24,8 +24,8 @@ from system.profile_env import set_profile  # noqa: E402
 
 set_profile("tg.000000")
 
-from bundled.AI.core import _store  # noqa: E402
-from bundled.AI.services import _cleanup  # noqa: E402
+from bundled.ai.core import _store  # noqa: E402
+from bundled.ai.services import _cleanup  # noqa: E402
 from finshin_sdk.contracts import CapabilityCall, Moment, MomentEvent  # noqa: E402
 from finshin_sdk.domain.ids import SessionKey  # noqa: E402
 
@@ -54,11 +54,6 @@ class TestPurgeRecords(unittest.TestCase):
         self.root = Path(self.tmp.name)
         self.patchers = [
             patch.object(_cleanup, "_logger", _logger_stub()),
-            patch.object(
-                _cleanup,
-                "ai_config",
-                SimpleNamespace(keep_seconds=_KEEP, record_dir=self.root),
-            ),
         ]
         for patcher in self.patchers:
             patcher.start()
@@ -70,7 +65,7 @@ class TestPurgeRecords(unittest.TestCase):
         gone.write_text("旧问答", encoding="utf8")
         _stamp(gone, _AGE)
 
-        keys = _cleanup._purge_records(time.time() - _KEEP)
+        keys = _cleanup._purge_records(time.time() - _KEEP, self.root)
 
         self.assertEqual(keys, (SessionKey("tg.g100123"),))
         self.assertFalse(gone.exists())
@@ -80,7 +75,7 @@ class TestPurgeRecords(unittest.TestCase):
         live = self.root / "tg.u456.md"
         live.write_text("新问答", encoding="utf8")
 
-        keys = _cleanup._purge_records(time.time() - _KEEP)
+        keys = _cleanup._purge_records(time.time() - _KEEP, self.root)
 
         self.assertEqual(keys, ())
         self.assertTrue(live.exists())
@@ -91,7 +86,7 @@ class TestPurgeRecords(unittest.TestCase):
         extra_dot.write_text("问答", encoding="utf8")
         _stamp(extra_dot, _AGE)
 
-        keys = _cleanup._purge_records(time.time() - _KEEP)
+        keys = _cleanup._purge_records(time.time() - _KEEP, self.root)
 
         self.assertEqual(keys, (SessionKey("tg.g100123.456"),))
 
@@ -102,7 +97,7 @@ class TestPurgeRecords(unittest.TestCase):
         for name in ("tg.g999.md", "tg.g888.md"):
             _stamp(self.root / name, _AGE)
 
-        keys = _cleanup._purge_records(time.time() - _KEEP)
+        keys = _cleanup._purge_records(time.time() - _KEEP, self.root)
 
         self.assertEqual(keys, ())
 
@@ -174,21 +169,17 @@ class TestCleanupRound(unittest.IsolatedAsyncioTestCase):
         async def _purge_idle(_before: float) -> int:
             return 0
 
-        async def _resume() -> None:
+        async def _resume(_record_dir: Path) -> None:
             self.resumed += 1
 
         async def _stop_sleep(_seconds: float) -> None:
             raise asyncio.CancelledError
 
+        self.cfg = SimpleNamespace(
+            keep_seconds=_KEEP, waiting_time=0.0, record_dir=self.root
+        )
         self.patchers = [
             patch.object(_cleanup, "_logger", _logger_stub()),
-            patch.object(
-                _cleanup,
-                "ai_config",
-                SimpleNamespace(
-                    keep_seconds=_KEEP, waiting_time=0.0, record_dir=self.root
-                ),
-            ),
             patch.object(_cleanup, "purge_sessions", _purge_sessions),
             patch.object(_cleanup, "purge_idle_sessions", _purge_idle),
             patch.object(_cleanup, "purge_pending", _resume),
@@ -201,7 +192,7 @@ class TestCleanupRound(unittest.IsolatedAsyncioTestCase):
 
     async def _run_once(self) -> None:
         with self.assertRaises(asyncio.CancelledError):
-            await _cleanup.cleanup_loop()
+            await _cleanup.cleanup_loop(self.cfg)
 
     async def test_expired_record_clears_same_key(self) -> None:
         """到期记录被删时同键上下文一起清"""
@@ -244,7 +235,6 @@ class TestPurgeHistoryMark(unittest.IsolatedAsyncioTestCase):
         self.mark = self.root / _store._PENDING_MARK
         self.patchers = [
             patch.object(_store, "_logger", _logger_stub()),
-            patch.object(_store, "ai_config", SimpleNamespace(record_dir=self.root)),
             patch.object(_store, "_repo", _value(self.repo)),
         ]
         for patcher in self.patchers:
@@ -256,7 +246,7 @@ class TestPurgeHistoryMark(unittest.IsolatedAsyncioTestCase):
         record = self.root / "tg.g100123.md"
         record.write_text("旧问答", encoding="utf8")
 
-        await _store._purge_history()
+        await _store._purge_history(self.root)
 
         self.assertFalse(record.exists())
         self.assertFalse(self.mark.exists())
@@ -266,7 +256,7 @@ class TestPurgeHistoryMark(unittest.IsolatedAsyncioTestCase):
         """记录删不掉即留着记号，下次启动照着它补"""
         (self.root / "tg.g999.md").mkdir()
 
-        await _store._purge_history()
+        await _store._purge_history(self.root)
 
         self.assertTrue(self.mark.exists())
 
@@ -274,14 +264,14 @@ class TestPurgeHistoryMark(unittest.IsolatedAsyncioTestCase):
         """记号在即补一遍并撤掉它"""
         self.mark.touch()
 
-        await _store.purge_pending()
+        await _store.purge_pending(self.root)
 
         self.assertEqual(self.repo.deleted_all, 1)
         self.assertFalse(self.mark.exists())
 
     async def test_no_mark_clears_nothing(self) -> None:
         """没记号即什么都没断，库一次都不碰"""
-        await _store.purge_pending()
+        await _store.purge_pending(self.root)
 
         self.assertEqual(self.repo.deleted_all, 0)
 
@@ -301,7 +291,9 @@ class TestCleanupWakeup(unittest.IsolatedAsyncioTestCase):
         await asyncio.sleep(0.02)
 
         call = CapabilityCall(say=AsyncMock())
-        await _cleanup.wake_cleanup(MomentEvent(Moment.CONFIG_APPLIED, call))
+        await _cleanup.wake_cleanup(
+            SimpleNamespace(), MomentEvent(Moment.CONFIG_APPLIED, call)
+        )
 
         await asyncio.wait_for(waiter, timeout=2.0)
 

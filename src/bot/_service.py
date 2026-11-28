@@ -6,9 +6,10 @@
 
 import asyncio
 import threading
+from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING
 
-from finshin_sdk.contracts import BackgroundLoop, Moment, MomentEvent, MomentRun
+from finshin_sdk.contracts import BackgroundLoop
 from skin.messages import EngineMessage
 from utils.lifecycle import register_lifecycle, unregister_lifecycle
 from utils.logger import get_logger
@@ -38,12 +39,12 @@ class AdapterRuntime:
         adapter: "BaseAdapter",
         capability: "CapabilityCall",
         background_loops: tuple[BackgroundLoop, ...] = (),
-        before_run: tuple[MomentRun, ...] = (),
+        dispatch_start: Callable[["CapabilityCall"], Awaitable[bool]] | None = None,
     ) -> None:
         self._adapter = adapter
         self._capability = capability
         self._background_loops = background_loops
-        self._before_run = before_run
+        self._dispatch_start = dispatch_start
         self._loop: asyncio.AbstractEventLoop | None = None
         self._thread: threading.Thread | None = None
         self._stop_event = threading.Event()
@@ -58,11 +59,6 @@ class AdapterRuntime:
     def is_running(self) -> bool:
         """服务线程是否存活"""
         return self._thread is not None and self._thread.is_alive()
-
-    @property
-    def is_stopping(self) -> bool:
-        """是否收到停止指令"""
-        return self._stop_event.is_set()
 
     def start(self) -> None:
         """启动服务线程"""
@@ -142,8 +138,8 @@ class AdapterRuntime:
             self._adapter.close, f"{self._adapter.platform} session", "hook_async"
         )
 
-        # 引擎开跑前交代的话要落在新回答前面
-        await self._run_before_run()
+        if self._dispatch_start is not None:
+            await self._dispatch_start(self._capability)
         tasks = [asyncio.create_task(hook()) for hook in self._background_loops]
 
         try:
@@ -161,15 +157,6 @@ class AdapterRuntime:
             unregister_lifecycle(self._adapter.close, "hook_async")
             unregister_lifecycle(self._thread, "thread")
             self._idle_event.set()
-
-    async def _run_before_run(self) -> None:
-        """开跑前钩子
-
-        - 订阅了它的件逐个跑
-        """
-        event = MomentEvent(Moment.ENGINE_STARTING, self._capability)
-        for hook in self._before_run:
-            await hook(event)
 
     async def _stop_background_loops(self, tasks: list[asyncio.Task]) -> None:
         """收掉插件常驻协程

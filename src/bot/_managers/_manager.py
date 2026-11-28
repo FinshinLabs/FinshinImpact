@@ -6,13 +6,13 @@
 
 import asyncio
 
-from skin.messages import MiscMessage
-from ui import gui_bridge
+from finshin_sdk.domain.config import ConfigRef
 from utils.config import ProbeRecord, SourceSaveRequest
 from utils.logger import get_logger
 
 from ..error_guard import error_guard
 from ._apply import ConfigApplier, get_token_func
+from ._config_sources import config_sources
 from ._initialization import InitializationManager
 from ._service import ServiceManager
 from ._settings import SettingsManager
@@ -28,7 +28,7 @@ class BotManager:
         self._is_initialized = True
         self._logger = get_logger("Manager")
         self._loop = loop
-        self._initializer = InitializationManager()
+        self._initializer = InitializationManager(config_sources)
 
         # asyncio 线程私有状态
         self._shutdown = False
@@ -43,20 +43,24 @@ class BotManager:
     async def start(self) -> None:
         """启动服务"""
         await self._initializer.execute()
+        await self._settings_manager.execute()
         await self._applier.apply_config()
 
-        # 先拍「文件这份要不要生效」，再问「文件本身要不要换成新版模板」
         self._initializer.detect_external_persona()
+        for source, item, text in self._initializer.sync_persona():
+            await self._applier.commit_persona(text, "内置模板", source, item)
 
-        # 勾选态已进内存，人设对账据此决定要不要打扰用户
-        if self._initializer.sync_persona() and await self._applier.reset_identity():
-            gui_bridge.request_notice.emit(MiscMessage.PERSONA_AUTO_APPLIED, False)
-
-    def on_persona_committed(self, text: str, source: str) -> None:
+    def on_persona_committed(
+        self, text: str, label: str, source: str, item: ConfigRef
+    ) -> None:
         """人设正文定稿回调"""
         self._loop.call_soon_threadsafe(
-            self._signals.handle_persona_committed, text, source
+            self._signals.handle_persona_committed, text, label, source, item
         )
+
+    def on_config_finish(self) -> None:
+        """关闭配置面板前应用待办"""
+        self._loop.call_soon_threadsafe(self._signals.handle_finish)
 
     def on_config_source(self, request: SourceSaveRequest) -> None:
         """单类配置待验回调"""

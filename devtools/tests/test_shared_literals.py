@@ -41,7 +41,7 @@ from system import (  # noqa: E402
     profile_env,
     tool_settings,
 )
-from utils import paths  # noqa: E402
+from system.profile_env import _OWNER_PLACEHOLDER  # noqa: E402
 
 _WORKFLOW = ROOT / ".github" / "workflows" / "static.yml"
 
@@ -119,8 +119,10 @@ class TestSameValuePairs(unittest.TestCase):
 
     def test_persona_placeholder_is_in_the_template(self) -> None:
         """人设模板里写的那个占位符与注入读的那份同串"""
-        text = paths.PERSONA_TEMPLATE.read_text(encoding="utf-8")
-        self.assertIn(profile_env.OWNER_PLACEHOLDER, text)
+        text = (ROOT / "src" / "bundled" / "ai" / "persona.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn(_OWNER_PLACEHOLDER, text)
 
 
 class TestEndpoints(unittest.TestCase):

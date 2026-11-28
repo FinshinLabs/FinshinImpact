@@ -3,9 +3,34 @@
 - 新旧配置的逐项差异
 """
 
-from .models import AppConfigData, AppSchema, ConfigValue
+from finshin_sdk.domain.config import ConfigRef
+
+from .models import AppConfigData, AppSchema, ConfigValue, FieldSchema, TabSchema
 
 _LType = list[tuple[str, ConfigValue, ConfigValue]]
+
+
+def _value(tab: TabSchema, field: FieldSchema, data: AppConfigData) -> ConfigValue:
+    """取本项现值，缺键按声明默认值"""
+    return data.get(tab.full_section, {}).get(field.key, field.default)
+
+
+def changed_items(
+    schema: AppSchema,
+    original: AppConfigData,
+    modified: AppConfigData,
+    *,
+    source: str | None = None,
+) -> frozenset[ConfigRef]:
+    """列出表单现值与磁盘现值不同的配置项"""
+    return frozenset(
+        tab.ref_of(field)
+        for tab in schema
+        if source is None or tab.source == source
+        for field in tab.fields
+        if not field.template
+        if _value(tab, field, original) != _value(tab, field, modified)
+    )
 
 
 def compare_configs(
@@ -13,7 +38,7 @@ def compare_configs(
     original: AppConfigData,
     modified: AppConfigData,
     *,
-    group: str | None = None,
+    source: str | None = None,
 ) -> tuple[AppConfigData, _LType]:
     """提取配置变更
 
@@ -23,13 +48,15 @@ def compare_configs(
     changes: AppConfigData = {}
     logs: _LType = []
     for tab in schema:
-        if group is not None and tab.group != group:
+        if source is not None and tab.source != source:
             continue
-        section = tab.section
+        section = tab.full_section
         section_changes = {}
         for field in tab.fields:
-            ori = original.get(section, {}).get(field.key, field.default)
-            mod = modified.get(section, {}).get(field.key, field.default)
+            if field.template:
+                continue
+            ori = _value(tab, field, original)
+            mod = _value(tab, field, modified)
             if ori != mod:
                 section_changes[field.key] = mod
                 logs.append((field.label, ori, mod))

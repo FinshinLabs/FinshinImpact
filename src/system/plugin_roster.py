@@ -15,11 +15,11 @@ INSTALLED_PLUGINS_DIR = "finshin/plugin"  # 外部插件挂载点
 INSTALLED_PLUGINS_PKG = "plugin"  # 外部插件的顶层包名，导入前缀与挂载共用同值
 
 # 随包名单与档位
-BUNDLED_PLUGINS: frozenset[str] = frozenset({"help", "grant", "AI"})
+BUNDLED_PLUGINS: frozenset[str] = frozenset({"help", "grant", "ai"})
 
 BUNDLED_PRIORITY_TABLE: dict[str, PluginPriority] = {
     "help": PluginPriority.FIRST,
-    "AI": PluginPriority.LAST,
+    "ai": PluginPriority.LAST,
 }
 
 

@@ -46,7 +46,7 @@ _WEB = _manifest(
     ("markdown==3.10.2", "playwright==1.62.0"),
     ("playwright chromium-headless-shell",),
 )
-_AI = _manifest("AI")
+_AI = _manifest("ai")
 
 _PATCHED = {
     _startup: (

@@ -27,7 +27,14 @@ from finshin_sdk.contracts import (
 from finshin_sdk.domain.config import ConfigPath
 from utils.logger import get_logger
 
-from .config import SOURCE, PluginKeys, PluginSections
+from .config import (
+    KEY_ITEM,
+    MODEL_ITEM,
+    SOURCE,
+    URL_ITEM,
+    PluginKeys,
+    PluginSections,
+)
 from .core import AIClient
 
 _logger = get_logger("Plg.AI.Probe")
@@ -59,14 +66,21 @@ _TIMEOUT_NOTE = "请求超时，请检查地址"
 _CONNECT_NOTE = "连不上接口，请检查地址"
 
 
+_ITEMS = {
+    PluginKeys.URL: URL_ITEM,
+    PluginKeys.KEY: KEY_ITEM,
+    PluginKeys.MODEL: MODEL_ITEM,
+}
+
+
 def _item(key: PluginKeys) -> ConfigPath:
     """本插件配置项的完整身份"""
-    return ConfigPath(source=SOURCE, section=PluginSections.MODEL, key=key)
+    return ConfigPath(SOURCE, _ITEMS[key].section, _ITEMS[key].key)
 
 
 def _text(values: ConfigValues, key: PluginKeys) -> str:
     """取表单里这一项的文本值"""
-    section = values.get(PluginSections.MODEL) or {}
+    section = values.get(PluginSections.API) or {}
     raw = section.get(key)
     return raw.strip() if isinstance(raw, str) else ""
 
@@ -98,8 +112,8 @@ def _unknown_failure(detail: str) -> ProbeResult:
         accepted=False,
         detail=detail,
         field_errors={
-            _item(PluginKeys.BASE_URL): note,
-            _item(PluginKeys.API_KEY): note,
+            _item(PluginKeys.URL): note,
+            _item(PluginKeys.KEY): note,
             _item(PluginKeys.MODEL): note,
         },
     )
@@ -131,17 +145,17 @@ async def _exclude_address_key(detail: str, base_url: str, api_key: str) -> Prob
         combined = f"{detail}\n{_raw(e.status_code, e.msg)}"
         if e.status_code in _KEY_CODES:
             return _field_failure(
-                PluginKeys.API_KEY, f"密钥被接口拒绝（{e.status_code}）", combined
+                PluginKeys.KEY, f"密钥被接口拒绝（{e.status_code}）", combined
             )
         if e.status_code == _MISSING_CODE:
             return _field_failure(
-                PluginKeys.BASE_URL, f"接口地址或路径不对（{e.status_code}）", combined
+                PluginKeys.URL, f"接口地址或路径不对（{e.status_code}）", combined
             )
         return _unknown_failure(combined)
     except RequestTimeoutError:
-        return _field_failure(PluginKeys.BASE_URL, _TIMEOUT_NOTE, detail)
+        return _field_failure(PluginKeys.URL, _TIMEOUT_NOTE, detail)
     except ConnectionFailedError:
-        return _field_failure(PluginKeys.BASE_URL, _CONNECT_NOTE, detail)
+        return _field_failure(PluginKeys.URL, _CONNECT_NOTE, detail)
     except HTTPBodyError as e:
         return _unknown_failure(f"{detail}\n{e.body}")
     except Exception as e:
@@ -160,11 +174,11 @@ async def _classify_http(
     detail = _raw(err.status_code, err.msg)
     if err.status_code in _KEY_CODES:
         return _field_failure(
-            PluginKeys.API_KEY, f"密钥被接口拒绝（{err.status_code}）", detail
+            PluginKeys.KEY, f"密钥被接口拒绝（{err.status_code}）", detail
         )
     if err.status_code == _MISSING_CODE:
         return _field_failure(
-            PluginKeys.BASE_URL, f"接口地址或路径不对（{err.status_code}）", detail
+            PluginKeys.URL, f"接口地址或路径不对（{err.status_code}）", detail
         )
     if err.status_code in _LIMIT_CODES:
         return ProbeResult(accepted=False, detail=detail)
@@ -189,13 +203,13 @@ async def _run(base_url: str, api_key: str, model: str) -> ProbeResult:
     except HTTPStatusError as e:
         return await _classify_http(e, base_url, api_key)
     except HTTPBodyError as e:
-        return _field_failure(PluginKeys.BASE_URL, _FORMAT_ERROR, e.body)
+        return _field_failure(PluginKeys.URL, _FORMAT_ERROR, e.body)
     except RequestTimeoutError:
         return _field_failure(
-            PluginKeys.BASE_URL, _TIMEOUT_NOTE, describe_error(RequestTimeoutError())
+            PluginKeys.URL, _TIMEOUT_NOTE, describe_error(RequestTimeoutError())
         )
     except ConnectionFailedError:
-        return _field_failure(PluginKeys.BASE_URL, _CONNECT_NOTE, "连不上接口")
+        return _field_failure(PluginKeys.URL, _CONNECT_NOTE, "连不上接口")
     except Exception as e:
         _logger.debug(f"接口探测抛出表外的错：{type(e).__name__}")
         return ProbeResult(accepted=False, detail="请求失败")
@@ -231,8 +245,8 @@ def build_probe(values: ConfigValues) -> ConnectionPlan:
     - 一行一通道，预算 20 秒
     - 请求值与免测键都取表单里那三项
     """
-    base_url = _text(values, PluginKeys.BASE_URL)
-    api_key = _text(values, PluginKeys.API_KEY)
+    base_url = _text(values, PluginKeys.URL)
+    api_key = _text(values, PluginKeys.KEY)
     model = _text(values, PluginKeys.MODEL)
     return ConnectionPlan(
         rows=(ProbeRow(row_id=_ROW_ID, title=_ROW_TITLE),),

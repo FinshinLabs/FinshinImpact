@@ -19,10 +19,9 @@ from system.profile_env import set_profile  # noqa: E402
 set_profile("tg.000000")
 
 from finshin_sdk.contracts import FieldCondition, FieldSpec, SectionSpec  # noqa: E402
-from finshin_sdk.domain.config import ConfigPath  # noqa: E402
+from finshin_sdk.domain.config import ConfigPath, ConfigRef  # noqa: E402
 from finshin_sdk.domain.ids import PlatformCode  # noqa: E402
 from skin.messages import CheckMessage, ConfigMessage  # noqa: E402
-from utils._config_manager import _ConfigManager  # noqa: E402
 from utils.check import local_row  # noqa: E402
 from utils.config._validator import validate_types  # noqa: E402
 from utils.config.models import (  # noqa: E402
@@ -30,27 +29,27 @@ from utils.config.models import (  # noqa: E402
     TabSchema,
     is_blank,
 )
+from utils.config_state import SourceConfigView, _ConfigManager  # noqa: E402
 from utils.network import RowId, RowStatus  # noqa: E402
 
-_MODEL = "model"
-_CHORE = "chore"
+_API = "api"
+_CHAT = "chat"
 _TEMPERATURE = "temperature"
 _API_KEY = "api_key"
 _TRIGGERS = "triggers"
-_OWNER = "owner"
-_CONTEXT_K = "context_k"
-_CONTEXT_CUSTOM_K = "context_custom_k"
+_CONTEXT = "context"
+_CONTEXT_CUSTOM = "context_custom"
 
 
 def _declared_section() -> SectionSpec:
     """构造只含一只文本字段的段声明，供改写字段文案的用例取底"""
     return SectionSpec(
-        section=_CHORE,
+        section=_CHAT,
         title="段标题",
         fields=(
             FieldSpec(
-                section=_CHORE,
-                key=_OWNER,
+                section=_CHAT,
+                key=_TRIGGERS,
                 value_type=str,
                 default="",
                 label="",
@@ -60,14 +59,14 @@ def _declared_section() -> SectionSpec:
     )
 
 
-_GROUP = "plugin.AI"
-_MODEL_SECTION = "plugin.AI.model"
-_CHORE_SECTION = "plugin.AI.chore"
+_SOURCE = "plugin.ai"
+_API_SECTION = "plugin.ai.api"
+_CHAT_SECTION = "plugin.ai.chat"
 
 
-def _item(key: str, section: str = _MODEL) -> ConfigPath:
+def _item(key: str, section: str = _API) -> ConfigPath:
     """本组用例的配置项身份"""
-    return ConfigPath(source=_GROUP, section=section, key=key)
+    return ConfigPath(source=_SOURCE, section=section, key=key)
 
 
 def _schema() -> list[TabSchema]:
@@ -75,13 +74,12 @@ def _schema() -> list[TabSchema]:
     return [
         TabSchema(
             title="AI",
-            section=_MODEL_SECTION,
-            group=_GROUP,
-            group_title="AI 设置",
-            section_id=_MODEL,
+            section=_API,
+            source=_SOURCE,
+            source_title="AI 设置",
             fields=[
                 FieldSchema(_TEMPERATURE, "温度", "", 0.7, float),
-                FieldSchema(_API_KEY, "模型", "", "gpt", str),
+                FieldSchema(_API_KEY, "密钥", "", "gpt", str),
                 FieldSchema(_TRIGGERS, "标签", "", ["a"], list),
             ],
         )
@@ -97,7 +95,7 @@ class TestValidateTypes(unittest.TestCase):
     def test_float_field_rejects_str(self) -> None:
         """数值型字段填字符串必须检出"""
         data = {
-            _MODEL_SECTION: {"temperature": "abc", "api_key": "gpt", "triggers": ["a"]}
+            _API_SECTION: {"temperature": "abc", "api_key": "gpt", "triggers": ["a"]}
         }
         errors = validate_types(_schema(), data)
         self.assertIn(_item(_TEMPERATURE), errors)
@@ -107,7 +105,7 @@ class TestValidateTypes(unittest.TestCase):
         for temperature in (1, 0.5):
             with self.subTest(temperature=temperature):
                 data = {
-                    _MODEL_SECTION: {
+                    _API_SECTION: {
                         "temperature": temperature,
                         "api_key": "gpt",
                         "triggers": ["a"],
@@ -118,16 +116,35 @@ class TestValidateTypes(unittest.TestCase):
     def test_bool_rejected_for_float_field(self) -> None:
         """布尔值不算浮点"""
         data = {
-            _MODEL_SECTION: {"temperature": True, "api_key": "gpt", "triggers": ["a"]}
+            _API_SECTION: {"temperature": True, "api_key": "gpt", "triggers": ["a"]}
         }
         self.assertIn(_item(_TEMPERATURE), validate_types(_schema(), data))
 
     def test_list_requires_str_items(self) -> None:
         """列表字段元素必须为字符串"""
         data = {
-            _MODEL_SECTION: {"temperature": 0.5, "api_key": "gpt", "triggers": [1, 2]}
+            _API_SECTION: {"temperature": 0.5, "api_key": "gpt", "triggers": [1, 2]}
         }
         self.assertIn(_item(_TRIGGERS), validate_types(_schema(), data))
+
+    def test_file_field_skips_value_validation(self) -> None:
+        """文件型字段不取配置值，缺键与错类型都不报"""
+        schema = [
+            TabSchema(
+                title="人设",
+                section="data",
+                source=_SOURCE,
+                source_title="AI 设置",
+                fields=[
+                    FieldSchema(
+                        "persona", "人设正文", "", "", str, template="persona.md"
+                    )
+                ],
+            )
+        ]
+        for data in ({}, {"plugin.ai.data": {"persona": 123}}):
+            with self.subTest(data=data):
+                self.assertEqual(validate_types(schema, data), {})
 
     def test_missing_optional_keys_pass(self) -> None:
         """非必填键缺失放行
@@ -149,10 +166,9 @@ class TestRequiredValidation(unittest.TestCase):
         return [
             TabSchema(
                 title="AI",
-                section=_MODEL_SECTION,
-                group=_GROUP,
-                group_title="AI 设置",
-                section_id=_MODEL,
+                section=_API,
+                source=_SOURCE,
+                source_title="AI 设置",
                 fields=[
                     FieldSchema(_API_KEY, "密钥", "", "", str, required=True),
                     FieldSchema(_TEMPERATURE, "温度", "", 0.7, float),
@@ -161,10 +177,9 @@ class TestRequiredValidation(unittest.TestCase):
             ),
             TabSchema(
                 title="触发",
-                section=_CHORE_SECTION,
-                group=_GROUP,
-                group_title="AI 设置",
-                section_id=_CHORE,
+                section=_CHAT,
+                source=_SOURCE,
+                source_title="AI 设置",
                 fields=[
                     FieldSchema(_TRIGGERS, "触发词", "", ["a"], list, required=True)
                 ],
@@ -173,7 +188,7 @@ class TestRequiredValidation(unittest.TestCase):
 
     def test_missing_required_key_flagged(self) -> None:
         """必填键缺失报必填文案"""
-        data = {_MODEL_SECTION: {"temperature": 0.5, "triggers": ["a"]}}
+        data = {_API_SECTION: {"temperature": 0.5, "triggers": ["a"]}}
         errors = validate_types(self._schema(), data)
         self.assertIn(_item(_API_KEY), errors)
         self.assertEqual(errors[_item(_API_KEY)], ConfigMessage.REQUIRED_MARK)
@@ -181,13 +196,13 @@ class TestRequiredValidation(unittest.TestCase):
     def test_blank_required_value_flagged(self) -> None:
         """必填键空白字符串与空列表都算未填写"""
         data = {
-            _MODEL_SECTION: {"api_key": "  ", "temperature": 0.5, "triggers": ["a"]},
-            _CHORE_SECTION: {"triggers": []},
+            _API_SECTION: {"api_key": "  ", "temperature": 0.5, "triggers": ["a"]},
+            _CHAT_SECTION: {"triggers": []},
         }
         errors = validate_types(self._schema(), data)
         self.assertEqual(errors[_item(_API_KEY)], ConfigMessage.REQUIRED_MARK)
         self.assertEqual(
-            errors[_item(_TRIGGERS, _CHORE)],
+            errors[_item(_TRIGGERS, _CHAT)],
             ConfigMessage.REQUIRED_MARK,
         )
 
@@ -202,7 +217,7 @@ class TestRequiredValidation(unittest.TestCase):
 
         - 不占必填语义
         """
-        data = {_MODEL_SECTION: {"api_key": 123, "temperature": 0.5, "triggers": ["a"]}}
+        data = {_API_SECTION: {"api_key": 123, "temperature": 0.5, "triggers": ["a"]}}
         errors = validate_types(self._schema(), data)
         self.assertIn("类型应为 str", errors[_item(_API_KEY)])
 
@@ -214,16 +229,17 @@ class TestRequiredValidation(unittest.TestCase):
         schema = [
             TabSchema(
                 title="AI",
-                section=_MODEL_SECTION,
-                group=_GROUP,
-                group_title="AI 设置",
-                section_id=_MODEL,
+                section=_API,
+                source=_SOURCE,
+                source_title="AI 设置",
                 fields=[
-                    FieldSchema(_MODEL, "模型", "", "qwen3.7-flash", str, required=True)
+                    FieldSchema(
+                        "model", "模型", "", "qwen3.7-flash", str, required=True
+                    )
                 ],
             )
         ]
-        errors = validate_types(schema, {_MODEL_SECTION: {}})
+        errors = validate_types(schema, {_API_SECTION: {}})
         self.assertEqual(errors, {})
 
     def test_hidden_field_not_validated(self) -> None:
@@ -231,13 +247,12 @@ class TestRequiredValidation(unittest.TestCase):
         schema = [
             TabSchema(
                 title="AI",
-                section=_MODEL_SECTION,
-                group=_GROUP,
-                group_title="AI 设置",
-                section_id=_MODEL,
+                section=_API,
+                source=_SOURCE,
+                source_title="AI 设置",
                 fields=[
                     FieldSchema(
-                        _CONTEXT_K,
+                        _CONTEXT,
                         "上下文上限",
                         "",
                         "16",
@@ -245,18 +260,18 @@ class TestRequiredValidation(unittest.TestCase):
                         options=(("16", "16K"), ("custom", "自定义")),
                     ),
                     FieldSchema(
-                        _CONTEXT_CUSTOM_K,
+                        _CONTEXT_CUSTOM,
                         "自定义上限（K）",
                         "",
                         16.0,
                         float,
                         required=True,
-                        visible_when=(FieldCondition(_CONTEXT_K, ("custom",)),),
+                        visible_when=(FieldCondition(_CONTEXT, ("custom",)),),
                     ),
                 ],
             )
         ]
-        data = {_MODEL_SECTION: {_CONTEXT_K: "16", _CONTEXT_CUSTOM_K: "abc"}}
+        data = {_API_SECTION: {_CONTEXT: "16", _CONTEXT_CUSTOM: "abc"}}
         self.assertEqual(validate_types(schema, data), {})
 
 
@@ -269,9 +284,16 @@ class TestConfigManagerFallback(unittest.TestCase):
 
     def _manager(self) -> _ConfigManager:
         """预置 schema 的干净管理器"""
+        from utils.config.sources import current_plan
+
         manager = _ConfigManager()
         manager._schema = _schema()
+        manager._schema_plan = current_plan()
         return manager
+
+    def _view(self) -> SourceConfigView:
+        """按同一份 schema 造来源视图"""
+        return SourceConfigView(self._manager(), _SOURCE)
 
     def test_optional_missing_falls_back(self) -> None:
         """缺键非必填
@@ -279,9 +301,10 @@ class TestConfigManagerFallback(unittest.TestCase):
         - 取 schema 默认值
         """
 
-        manager = self._manager()
-        manager.load({_MODEL_SECTION: {"temperature": 0.5}})
-        self.assertEqual(manager.get(_item(_API_KEY), str), "gpt")
+        view = self._view()
+        manager = view._manager
+        manager.load({_API_SECTION: {"temperature": 0.5}})
+        self.assertEqual(view.get(ConfigRef(_API, _API_KEY), str), "gpt")
 
     def test_missing_section_falls_back(self) -> None:
         """整段缺失
@@ -289,18 +312,18 @@ class TestConfigManagerFallback(unittest.TestCase):
         - 非必填仍可回退
         """
 
-        manager = self._manager()
-        manager.load({})
-        self.assertEqual(manager.get(_item(_TRIGGERS), list), ["a"])
+        view = self._view()
+        view._manager.load({})
+        self.assertEqual(view.get(ConfigRef(_API, _TRIGGERS), list), ["a"])
 
     def test_required_missing_still_raises(self) -> None:
         """schema 里没有的项照抛缺键"""
         from exceptions import ConfigPathMissingError
 
-        manager = self._manager()
-        manager.load({_MODEL_SECTION: {"api_key": "", "temperature": 0.5}})
+        view = self._view()
+        view._manager.load({_API_SECTION: {"api_key": "", "temperature": 0.5}})
         with self.assertRaises(ConfigPathMissingError):
-            manager.get(_item(_OWNER, _CHORE), str)
+            view.get(ConfigRef(_CHAT, "unknown"), str)
 
     def test_schema_default_isolated(self) -> None:
         """回退值与 schema 默认对象隔离
@@ -308,11 +331,11 @@ class TestConfigManagerFallback(unittest.TestCase):
         - 防调用方就地改写污染默认值
         """
 
-        manager = self._manager()
-        manager.load({})
-        first = cast("list[str]", manager._schema_default(_item(_TRIGGERS)))
+        view = self._view()
+        view._manager.load({})
+        first = cast("list[str]", view.get(ConfigRef(_API, _TRIGGERS), list))
         first.append("mutated")
-        self.assertEqual(manager._schema_default(_item(_TRIGGERS)), ["a"])
+        self.assertEqual(view.get(ConfigRef(_API, _TRIGGERS), list), ["a"])
 
     def test_get_all_isolated(self) -> None:
         """整表读出与内存配置隔离
@@ -320,11 +343,12 @@ class TestConfigManagerFallback(unittest.TestCase):
         - 就地改写交出去的那份不回渗内存
         """
 
-        manager = self._manager()
-        manager.load({_MODEL_SECTION: {"temperature": 0.5}})
+        view = self._view()
+        manager = view._manager
+        manager.load({_API_SECTION: {"temperature": 0.5}})
         snapshot = manager.get_all()
-        snapshot[_MODEL_SECTION]["temperature"] = 9.9
-        self.assertEqual(manager.get(_item(_TEMPERATURE), float), 0.5)
+        snapshot[_API_SECTION]["temperature"] = 9.9
+        self.assertEqual(view.get(ConfigRef(_API, _TEMPERATURE), float), 0.5)
 
 
 class TestLocalRow(unittest.TestCase):
@@ -340,7 +364,7 @@ class TestLocalRow(unittest.TestCase):
         """
 
         data = {
-            _MODEL_SECTION: {"temperature": "abc", "api_key": "gpt", "triggers": ["a"]}
+            _API_SECTION: {"temperature": "abc", "api_key": "gpt", "triggers": ["a"]}
         }
         _, errors = local_row(_schema(), data)
         self.assertEqual(errors, validate_types(_schema(), data))
@@ -351,7 +375,7 @@ class TestLocalRow(unittest.TestCase):
         - 计数进详情
         """
         data = {
-            _MODEL_SECTION: {"temperature": "abc", "api_key": "gpt", "triggers": ["a"]}
+            _API_SECTION: {"temperature": "abc", "api_key": "gpt", "triggers": ["a"]}
         }
         frame, _ = local_row(_schema(), data)
         self.assertEqual(frame["id"], RowId.LOCAL)
@@ -361,9 +385,7 @@ class TestLocalRow(unittest.TestCase):
 
     def test_ok_frame_when_valid(self) -> None:
         """全合法时帧为 OK 且错误为空 dict"""
-        data = {
-            _MODEL_SECTION: {"temperature": 0.5, "api_key": "gpt", "triggers": ["a"]}
-        }
+        data = {_API_SECTION: {"temperature": 0.5, "api_key": "gpt", "triggers": ["a"]}}
         frame, errors = local_row(_schema(), data)
         self.assertEqual(frame["title"], CheckMessage.ROW_LOCAL)
         self.assertEqual(frame["status"], RowStatus.OK)
@@ -385,9 +407,9 @@ class TestRequiredKeysReconcile(unittest.TestCase):
         from utils.config.sources import assemble
 
         with fake_adapter_parts():
-            schema = build_schema(assemble(config_sources()).sections)
+            schema = build_schema(assemble(config_sources()))
         paths = {
-            f"{tab.section}.{fld.key}"
+            str(tab.path_of(fld).dotted)
             for tab in schema
             for fld in tab.fields
             if fld.required
@@ -395,11 +417,10 @@ class TestRequiredKeysReconcile(unittest.TestCase):
         self.assertEqual(
             paths,
             {
-                "plugin.AI.model.base_url",
-                "plugin.AI.model.api_key",
-                "plugin.AI.model.model",
-                "plugin.AI.chore.owner",
-                "plugin.AI.chore.triggers",
+                "plugin.ai.api.url",
+                "plugin.ai.api.key",
+                "plugin.ai.api.model",
+                "plugin.ai.chat.triggers",
             },
         )
 
@@ -436,10 +457,10 @@ class TestPlatformSchema(unittest.TestCase):
                     patch("bot._managers._config_sources.PLATFORM", PlatformCode("qq")),
                     fake_adapter_parts("大类标题", (section,)),
                 ):
-                    tab = build_schema(assemble(config_sources()).sections)[0]
+                    tab = build_schema(assemble(config_sources()))[0]
                 self.assertEqual(tab.title, "页签标题")
-                self.assertEqual(tab.group, "adapter.qq")
-                self.assertEqual(tab.group_title, "大类标题")
+                self.assertEqual(tab.source, "adapter.qq")
+                self.assertEqual(tab.source_title, "大类标题")
                 self.assertEqual(tab.fields[0].label, "字段标题")
                 self.assertEqual(tab.fields[0].desc, "字段说明")
                 self.assertEqual(
@@ -474,9 +495,9 @@ class TestPlatformSchema(unittest.TestCase):
             fake_adapter_parts(sections=(only,)),
         ):
             plan = assemble(config_sources())
-        sections = {tab.section for tab in build_schema(plan.sections)}
-        self.assertIn("adapter.qq.chore", sections)
-        self.assertNotIn("adapter.qq.proxy", sections)
+        sections = {tab.section for tab in build_schema(plan)}
+        self.assertIn(_CHAT, sections)
+        self.assertNotIn("proxy", sections)
 
     def test_rendered_config_roundtrips(self) -> None:
         """装配写出的初值文件能被读回，段名带来源前缀"""
@@ -494,8 +515,8 @@ class TestPlatformSchema(unittest.TestCase):
         with patch("utils.config.CONFIG_FILE", path), fake_adapter_parts():
             ensure_config(config_sources())
         data = ConfigIO(path).load()
-        self.assertIn("plugin.AI.chore", data)
-        self.assertEqual(data["plugin.AI.data"]["record_keep"], 30.0)
+        self.assertIn("plugin.ai.chat", data)
+        self.assertEqual(data["plugin.ai.data"]["record_keep"], 30.0)
 
 
 if __name__ == "__main__":

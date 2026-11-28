@@ -36,7 +36,7 @@ def show_popup(
 ) -> None:
     """模态提示窗
 
-    - 只给一颗「知道了」
+    - 只给一颗「确认」
     """
     icon = QMessageBox.Icon.Warning if icon_warning else QMessageBox.Icon.Information
     box = _box(title_text, body, icon, parent)

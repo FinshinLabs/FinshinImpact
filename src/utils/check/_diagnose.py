@@ -12,13 +12,13 @@ from finshin_sdk.contracts import AdapterParts, ConnectionPlan, ProbeContext
 from finshin_sdk.domain.ids import SourceCode
 from skin.messages import CheckMessage
 
-from .._config_manager import config_manager
-from ..config.sources import SourceKind, source_identity, source_values
+from ..config.models import source_values
+from ..config.sources import SourceKind, source_identity
+from ..config_state import config_manager
 from ..logger import get_logger
 from ..network import (
     FrameKey,
-    RowId,
-    RowStatus,
+    advice_frame,
     detect_system_proxy,
     opening_rows,
 )
@@ -49,11 +49,8 @@ def bind_diagnose(parts: AdapterParts) -> Callable[..., Coroutine[Any, Any, None
         stop_check: Callable[[], bool] | None = None,
     ) -> None:
         identity = source_identity(SourceKind.ADAPTER, str(PLATFORM))
-        values = source_values(
-            identity,
-            parts.source.sections,
-            config_manager.get_all(),
-        )
+        tabs = tuple(tab for tab in config_manager.schema if tab.source == identity)
+        values = source_values(tabs, config_manager.get_all())
         plan = parts.source.probes[0].run(
             ProbeContext(
                 data=values,
@@ -107,21 +104,12 @@ async def diagnose_flow(
         return
 
     if outcome.accepted is not None:
-        frame(
-            {
-                "id": RowId.ADVICE,
-                "status": RowStatus.OK,
-                "detail": CheckMessage.ADVICE_OK,
-            }
-        )
+        frame(advice_frame(True, CheckMessage.ADVICE_OK))
         return
 
     verdict = plan.finish(outcome)
-    frame(
-        {
-            "id": RowId.ADVICE,
-            "status": RowStatus.FAIL,
-            "detail": failure_note(verdict.failure_detail, verdict.field_errors),
-            FrameKey.BROKEN: verdict.field_errors,
-        }
+    conclusion = advice_frame(
+        False, failure_note(verdict.failure_detail, verdict.field_errors)
     )
+    conclusion[FrameKey.BROKEN] = verdict.field_errors
+    frame(conclusion)

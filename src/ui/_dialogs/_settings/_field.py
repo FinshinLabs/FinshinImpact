@@ -79,7 +79,7 @@ class FieldBuilder:
         layout.setSpacing(SETTINGS_DIALOG.desc_spacing)
         set_margins(layout, SETTINGS_DIALOG.margin, bottom=SETTINGS_DIALOG.tab_spacing)
         current_value, restore_target, required = self._resolve_value(
-            field, tab.section
+            field, tab.full_section
         )
         item = tab.path_of(field)
         layout.addWidget(self._build_label(item, field, errors))
@@ -104,8 +104,10 @@ class FieldBuilder:
         for tab in schema:
             tab_data: TabData = {}
             for field in tab.fields:
+                if field.template:
+                    continue
                 tab_data[field.key] = self.value_of(tab.path_of(field))
-            modified[tab.section] = tab_data
+            modified[tab.full_section] = tab_data
         return modified
 
     def watch(self, on_change: Callable[[], None]) -> None:
@@ -116,7 +118,7 @@ class FieldBuilder:
     def restore(self, schema: AppSchema, data: AppConfigData) -> None:
         """把整表输入退回给定值"""
         for tab in schema:
-            section_data = data.get(tab.section) or {}
+            section_data = data.get(tab.full_section) or {}
             for field in tab.fields:
                 item = tab.path_of(field)
                 input_item = self.inputs.get(item)

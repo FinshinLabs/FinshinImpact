@@ -1,10 +1,11 @@
 """通用提示弹窗
 
 - 一行正文配一颗确认按钮
+- must_confirm 为真时只认确认，标题栏关闭、Esc 与 Alt+F4 都不放行
 """
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QFont
+from PySide6.QtGui import QCloseEvent, QFont
 from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
 from skin.qss import build_notice_dialog_qss
@@ -31,13 +32,17 @@ class NoticeDialog(BaseDialog):
         *,
         title: str | None = None,
         bold: bool = False,
+        must_confirm: bool = False,
     ) -> None:
+        self._must_confirm = must_confirm
         super().__init__(
             parent=parent,
             title=title
             or (NOTICE_DIALOG.fatal_title if critical else NOTICE_DIALOG.title),
         )
         self.setStyleSheet(build_notice_dialog_qss())
+        if must_confirm:
+            self.set_closable(False)
 
         layout = QVBoxLayout(self)
         set_margins(layout, NOTICE_DIALOG.pad)
@@ -68,6 +73,17 @@ class NoticeDialog(BaseDialog):
         height = max(NOTICE_DIALOG.height, layout.sizeHint().height())
         self.setFixedHeight(height)
 
+    def reject(self) -> None:
+        if self._must_confirm:
+            return
+        super().reject()
+
+    def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
+        if self._must_confirm:
+            event.ignore()
+            return
+        super().closeEvent(event)
+
     @staticmethod
     def notify(
         text: str,
@@ -78,3 +94,16 @@ class NoticeDialog(BaseDialog):
     ) -> None:
         """模态展示一行提示"""
         NoticeDialog(text, parent=parent, title=title, bold=bold).exec()
+
+    @staticmethod
+    def require(
+        text: str,
+        parent: QWidget | None = None,
+        *,
+        title: str | None = None,
+        bold: bool = False,
+    ) -> None:
+        """模态展示一行提示，只认确认按钮"""
+        NoticeDialog(
+            text, parent=parent, title=title, bold=bold, must_confirm=True
+        ).exec()

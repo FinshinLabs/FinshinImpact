@@ -4,23 +4,10 @@
 - 表头与键按原层级展开，字符串与控制符统一转义
 """
 
-import re
 from datetime import date, datetime, time
 from typing import Any
 
-# TOML bare key 字符集，集外的键名与表头段名一律加双引号
-_BARE_KEY = re.compile(r"[A-Za-z0-9_-]+")
-
-# basic string 的单字符转义，表外控制符走 \u00XX
-_STRING_ESCAPES = {
-    '"': '\\"',
-    "\\": "\\\\",
-    "\b": "\\b",
-    "\t": "\\t",
-    "\n": "\\n",
-    "\f": "\\f",
-    "\r": "\\r",
-}
+from ..toml_syntax import BARE_KEY, STRING_ESCAPES
 
 
 def render(document: dict[str, Any]) -> str:
@@ -97,13 +84,13 @@ def _value(value: Any) -> str:
 
 
 def _key(key: str) -> str:
-    return key if _BARE_KEY.fullmatch(key) else _str(key)
+    return key if BARE_KEY.fullmatch(key) else _str(key)
 
 
 def _str(value: str) -> str:
     parts: list[str] = []
     for char in value:
-        escape = _STRING_ESCAPES.get(char)
+        escape = STRING_ESCAPES.get(char)
         if escape:
             parts.append(escape)
         elif char < " " or char == "\x7f":

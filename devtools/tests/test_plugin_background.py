@@ -42,7 +42,6 @@ from finshin_sdk.contracts import (  # noqa: E402
     FieldSpec,
     MessageRoute,
     Moment,
-    MomentEvent,
     PluginContract,
     QueuedAction,
     SectionSpec,
@@ -89,6 +88,7 @@ def _register_modules(modules: dict[str, object], names: list[str]):
             raise found
         return found
 
+    _register._LOADED.clear()
     dispatcher = _FakeDispatcher()
     manifests = [
         SimpleNamespace(
@@ -190,7 +190,7 @@ class TestCollectBackgrounds(unittest.TestCase):
     def test_declared_hooks_returned_with_report(self) -> None:
         """声明了常驻协程与时机订阅的插件一并交出，并进成功报告"""
         modules = {
-            "AI": _plugin(
+            "ai": _plugin(
                 loops=(_noop,),
                 subscriptions=(
                     EventSubscription(
@@ -202,11 +202,11 @@ class TestCollectBackgrounds(unittest.TestCase):
             )
         }
 
-        (report, hooks, _, subscriptions), routers = _register_modules(modules, ["AI"])
+        (report, hooks, _, subscriptions), routers = _register_modules(modules, ["ai"])
 
         self.assertEqual(hooks, (_noop,))
         self.assertEqual(_names(subscriptions), {Moment.CONFIG_APPLIED: ["_noop"]})
-        self.assertEqual([(m.name, e) for m, e in report], [("AI", None)])
+        self.assertEqual([(m.name, e) for m, e in report], [("ai", None)])
         self.assertEqual(len(routers), 1)
         self.assertEqual(len(routers[0].compiled), 1)
 
@@ -256,9 +256,9 @@ class TestCollectBackgrounds(unittest.TestCase):
 
     def test_non_callable_member_dropped(self) -> None:
         """声明里混进非 callable 只丢该成员"""
-        modules = {"AI": _plugin(loops=(_noop, "拼错了"))}
+        modules = {"ai": _plugin(loops=(_noop, "拼错了"))}
 
-        (_, hooks, _, subscriptions), _ = _register_modules(modules, ["AI"])
+        (_, hooks, _, subscriptions), _ = _register_modules(modules, ["ai"])
 
         self.assertEqual(hooks, (_noop,))
         self.assertEqual(subscriptions, ())
@@ -296,10 +296,10 @@ class TestCollectBackgrounds(unittest.TestCase):
 
     def test_declared_queued_actions_returned(self) -> None:
         """回归点 8：声明了任务处理的插件交出处理清单"""
-        declared = QueuedAction(kind="AI.chat", run=_handle)
-        modules = {"AI": _plugin(actions=(declared,)), "help": _plugin()}
+        declared = QueuedAction(kind="ai.chat", run=_handle)
+        modules = {"ai": _plugin(actions=(declared,)), "help": _plugin()}
 
-        (_, _, handlers, _), _ = _register_modules(modules, ["AI", "help"])
+        (_, _, handlers, _), _ = _register_modules(modules, ["ai", "help"])
 
         self.assertEqual(handlers, (declared,))
 
@@ -316,7 +316,7 @@ class TestCollectBackgrounds(unittest.TestCase):
         )
         modules = {
             "bad": _plugin(subscriptions=_noop),
-            "AI": _plugin(
+            "ai": _plugin(
                 subscriptions=(
                     EventSubscription(
                         Moment.CONFIG_APPLIED, (ConfigRef("sample", "value"),), _noop
@@ -327,7 +327,7 @@ class TestCollectBackgrounds(unittest.TestCase):
         }
 
         (report, _, _, subscriptions), _ = _register_modules(
-            modules, ["AI", "other", "bad"]
+            modules, ["ai", "other", "bad"]
         )
 
         self.assertEqual(_names(subscriptions)[Moment.CONFIG_APPLIED], ["_noop"])
@@ -384,7 +384,9 @@ class TestServiceRunsHooks(unittest.IsolatedAsyncioTestCase):
                 seen["cancelled"] = True
                 raise
 
-        service = AdapterRuntime(_FakeAdapter(), _CAPABILITY, (hook,))  # type: ignore[arg-type]
+        service = AdapterRuntime(
+            _FakeAdapter(), _CAPABILITY, (hook,), dispatch_start=None
+        )
         await service._polling_task()
 
         self.assertEqual(seen["ran"], 1, "常驻协程未随轮询启动")
@@ -400,7 +402,9 @@ class TestServiceRunsHooks(unittest.IsolatedAsyncioTestCase):
         async def boom() -> None:
             raise ValueError("boom")
 
-        service = AdapterRuntime(_FakeAdapter(), _CAPABILITY, (boom,))  # type: ignore[arg-type]
+        service = AdapterRuntime(
+            _FakeAdapter(), _CAPABILITY, (boom,), dispatch_start=None
+        )
         with patch.object(service_module._logger, "send_error", new=_send_error):
             await service._polling_task()
 
@@ -416,10 +420,10 @@ class TestServiceRunsHooks(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(adapter.closed, 1)
 
 
-class TestServiceRunsBeforeRun(unittest.IsolatedAsyncioTestCase):
+class TestServiceDispatchesStart(unittest.IsolatedAsyncioTestCase):
     """回归点 10"""
 
-    async def test_before_run_hooks_run_before_polling(self) -> None:
+    async def test_start_dispatch_runs_before_polling(self) -> None:
         """引擎开跑前逐个跑订阅了它的件，交出的只有那份交代"""
         seen: list[object] = []
 
@@ -427,41 +431,28 @@ class TestServiceRunsBeforeRun(unittest.IsolatedAsyncioTestCase):
             async def start(self) -> None:
                 seen.append("轮询开跑")
 
-        async def before_run(event: MomentEvent) -> None:
-            seen.append(event.capability)
+        async def dispatch_start(capability: CapabilityCall) -> bool:
+            seen.append(capability)
+            return True
 
         adapter = _OrderedAdapter()
-        service = AdapterRuntime(adapter, _CAPABILITY, (), (before_run,))  # type: ignore[arg-type]
+        service = AdapterRuntime(
+            adapter, _CAPABILITY, (), dispatch_start=dispatch_start
+        )
         await service._polling_task()
 
         self.assertEqual(seen, [_CAPABILITY, "轮询开跑"])
 
-    async def test_before_run_crash_is_logged_and_polling_runs(self) -> None:
-        """订阅的件抛错只落日志，轮询照常开跑、收尾照常释放连接
-
-        - 兜底在装载侧那一层，日志带上插件名与时机名
-        """
-        sent: list[tuple[str, BaseException]] = []
-
-        def _send_error(desc: str, exc: BaseException) -> None:
-            sent.append((desc, exc))
-
-        async def boom(event: MomentEvent) -> None:
-            raise ValueError("交代失败")
-
-        (_, _, _, subscriptions), _ = _register_modules(
-            {"AI": _plugin(subscriptions=(_sub(boom),))}, ["AI"]
-        )
-        guarded = subscriptions[0].run
-
+    async def test_start_dispatch_failure_does_not_stop_polling(self) -> None:
+        """启动派发回报失败时轮询照常开跑、收尾照常释放连接"""
         adapter = _FakeAdapter()
-        service = AdapterRuntime(adapter, _CAPABILITY, (), (guarded,))  # type: ignore[arg-type]
-        with patch.object(_register._logger, "send_error", new=_send_error):
-            await service._polling_task()
 
-        self.assertEqual(len(sent), 1, "订阅的件异常应记录一次")
-        self.assertIsInstance(sent[0][1], ValueError)
-        self.assertIn("AI", sent[0][0], "日志要点名是哪只插件的件")
+        async def dispatch_start(capability: CapabilityCall) -> bool:
+            return False
+
+        service = AdapterRuntime(adapter, _CAPABILITY, (), dispatch_start)
+        await service._polling_task()
+
         self.assertEqual(adapter.closed, 1)
 
     def test_two_entry_classes_are_refused(self) -> None:
@@ -490,40 +481,44 @@ class TestAIPluginDeclares(unittest.TestCase):
     """回归点 6"""
 
     def test_cleanup_loop_is_declared(self) -> None:
-        """AI 插件把过期清理循环、问答动作与三条订阅交进契约：启动报失、主人项变清历史、保留项变唤醒清理"""
-        from bundled.AI import AIPlugin
-        from bundled.AI.config import PluginKeys, PluginSections
-        from bundled.AI.core import purge_on_identity_changed
-        from bundled.AI.services import (
-            chat_task_handler,
-            cleanup_loop,
-            report_lost_tasks,
-            wake_cleanup,
-        )
+        """AI 插件把清理循环、问答动作与配置订阅交进契约"""
+        from bundled.ai import AIPlugin
+        from bundled.ai.config import MODEL_ITEM, PluginKeys, PluginSections
+        from bundled.ai.core import purge_on_persona_changed
+        from bundled.ai.services import cleanup_loop, wake_cleanup
 
         plugin = AIPlugin()
+        plugin.bind_config(SimpleNamespace())
         contract = plugin.contract()
-        self.assertEqual(contract.loops, (cleanup_loop,))
-        self.assertEqual(contract.actions, (chat_task_handler,))
+        config = plugin._config
+        self.assertEqual(len(contract.loops), 1)
+        self.assertIs(contract.loops[0].func, cleanup_loop)
+        self.assertEqual(contract.loops[0].args, (config,))
+        self.assertEqual(len(contract.actions), 1)
         self.assertEqual(
-            contract.subscriptions,
-            (
-                EventSubscription(Moment.ENGINE_STARTING, (), report_lost_tasks),
-                EventSubscription(
+            [(item.moment, item.covers) for item in contract.subscriptions],
+            [
+                (Moment.ENGINE_STARTING, ()),
+                (
                     Moment.CONFIG_APPLIED,
-                    (ConfigRef(PluginSections.CHORE, PluginKeys.OWNER),),
-                    purge_on_identity_changed,
+                    (ConfigRef(PluginSections.CHAT, PluginKeys.PERSONA),),
                 ),
-                EventSubscription(
+                (
                     Moment.CONFIG_APPLIED,
                     (
+                        MODEL_ITEM,
                         ConfigRef(PluginSections.DATA, PluginKeys.RECORD_KEEP),
-                        ConfigRef(PluginSections.DATA, PluginKeys.WAITING),
+                        ConfigRef(PluginSections.DATA, PluginKeys.CHECK_INTERVAL),
                     ),
-                    wake_cleanup,
                 ),
-            ),
+            ],
         )
+        self.assertIs(contract.subscriptions[1].run.func, purge_on_persona_changed)
+        self.assertEqual(contract.subscriptions[1].run.args, (config,))
+        self.assertIs(contract.subscriptions[2].run.func, wake_cleanup)
+        self.assertEqual(contract.subscriptions[2].run.args, (config,))
+        self.assertEqual(contract.actions[0].kind, "ai.chat")
+        self.assertEqual(contract.actions[0].run.args, (config,))
 
 
 class TestHelpPluginDeclares(unittest.TestCase):

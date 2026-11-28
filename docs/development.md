@@ -11,31 +11,32 @@
 4. 安装依赖与开发工具：`uv sync --all-packages`，镜像源可自行配置。
 5. 启动：`python -m bootstrap`，先弹"选择机器人"，选定或新建实例后出现管理面板。
 6. 首次运行点"新建"，平台下拉只列本机装着适配器包的平台，装新的走下拉右侧"管理平台组件"，按提示填凭证即生成 `instances/<身份码>/`，启动后按配置向导填写。
-7. 实例目录含 `config.toml`、`profile.json`（凭证、插件启用集与目录指纹）、`persona/`（`persona.md`、`template.sha256`、`applied.cache`）、`records/`、`db/`（`bot.db` 与 `backups/`）、`logs/`，整体不进版本库。
+7. 实例目录含 `config/`（`config.toml`、迁移前备份 `.bak`、文件型配置项目录与 `pending.json`）、`profile.json`（凭证、主人 id、插件启用集与目录指纹）、`records/`、`db/`（`bot.db` 与 `backups/`）、`logs/`，整体不进版本库。
 8. 凭证存 `profile.json`，不进配置面板，改凭证走选实例窗的编辑入口。
 9. 身份码经环境变量 `FINSHINIMPACT_PROFILE` 传递，选窗在任何业务模块 import 前写入，发布包手动运行 `runtime\python.exe main.py` 也会先弹选择窗。
-10. `config.toml` 住在实例目录，根目录那份不读取，老配置自己备份后重填 API Key 与人设。
+10. `config/config.toml` 由本体按来源与配置项身份读写。文件型配置项的主文件、生效存档与模板戳放在 `config/<来源.段.键>/`。旧实例位置由迁移脚本读取，运行期不回落旧位置。
 
 ## 新增插件（代码声明流程）
 
 ### 插件目录与基类
 
 - 建目录 `src/bundled/<Name>/`，`__init__.py` 里写一只 `BasePlugin` 子类，一只模块只准有一只。
-- 插件与适配器契约从 `finshin_sdk.contracts` 取，配置与标识类型从 `finshin_sdk.domain` 取，处理上下文与平台能力从 `finshin_sdk` 顶层取。
+- 插件与适配器契约从 `finshin_sdk.contracts` 取，配置类型从 `finshin_sdk.domain.config` 取，标识类型从 `finshin_sdk.domain.ids` 取。
 - 入口类写一只 `contract()`，交一份 `PluginContract`：来源声明必交，路由、常驻循环、可排队动作与时机订阅都可以不交，不交即没有那一类能力，交出的清单按交出顺序生效。
+- `bind_config(view)` 在实例创建后与来源保存成功后接收当前视图。视图按 `ConfigRef` 读值，并交出 `source`、`owner_id` 与文件型正文读写方法。
 - `routes` 交按顺序判定的路由，谓词只吃归一后的处理上下文，`loops` 交无参常驻协程，`actions` 交可排队动作。
 - 动作名写成 `插件名.动作`，前段不等于自己的插件名整只拒装，循环随 Bot 服务起停，异常日志等停服收拢时落，循环本身不重跑。
-- `BasePlugin`、`PluginContract`、`MessageRoute`、`QueuedAction`、`EventSubscription` 从 `finshin_sdk.contracts` 取，`HandlerContext` 从 `finshin_sdk` 顶层取，共用守卫、谓词与话术放 `src/bundled/_shared/`。
+- `BasePlugin`、`PluginContract`、`MessageRoute`、`QueuedAction`、`EventSubscription` 与 `HandlerContext` 从 `finshin_sdk.contracts` 取，共用守卫、谓词与话术放 `src/bundled/_shared/`。
 
 ### 时机订阅
 
 - `PluginContract.subscriptions` 交 `EventSubscription(时机, 覆盖项, 协程)`，同一时机按交出顺序跑。
-- 时机只有 `Moment.ENGINE_STARTING` 与 `Moment.CONFIG_APPLIED`：启动时机在轮询开跑前召，覆盖项交空元组、不看变化。应用时机在配置应用后召，覆盖项写要响应本次改动的配置项，必须逐项在本插件来源声明里，宿主只把覆盖到的变化交给它。
+- 时机只有 `Moment.ENGINE_STARTING` 与 `Moment.CONFIG_APPLIED`：启动时机在轮询开跑前召，覆盖项交空元组、不看变化。应用时机在配置应用后召，覆盖项写要响应本次改动的配置项，必须逐项在本插件来源声明里，宿主只在本次改动命中覆盖项时召它。
 - 协程收 `MomentEvent`，要说话从它的 `capability.say` 拿，异常由装载侧兜住并记插件名与时机名，平台接着跑。
 
 ### 插件声明
 
-- 目录内放 `_declaration.py`，交一个 `PluginDeclaration`：
+- 目录内放 `declaration.py`，交一个 `PluginDeclaration`：
 
 ```python
 from finshin_sdk.contracts import CommandHelp, PluginDeclaration, SectionHelp
@@ -94,11 +95,11 @@ DECLARATION = PluginDeclaration(
 ## 从 dev4 及更早的写法改过来
 
 1. 模块属性 `spec` 那套改在 `__init__.py` 里写一只 `BasePlugin` 子类，一只模块只准有一只。
-2. 领域词表从 `core.domain` 搬进 `finshin_sdk.domain`，归一快照从 `core.dto` 搬进 `finshin_sdk.dto`，`HandlerContext` 与 `CapabilityCall` 从 `finshin_sdk` 顶层取。
+2. 领域词表从 `core.domain` 搬进 `finshin_sdk.domain`，归一快照从 `core.dto` 搬进 `finshin_sdk.dto`，`HandlerContext` 与 `CapabilityCall` 从 `finshin_sdk.contracts` 取。
 3. `PluginRoute` → `MessageRoute`、`PluginPredicate` → `RouteMatcher`、`PluginBackground` → `BackgroundLoop`、`TaskHandler` → `QueuedAction`、`timings` → `subscriptions`（`EventSubscription(时机, 覆盖项, 协程)`）、`PluginTimingRun` → `MomentRun`，`PluginSpec` 删除。
-4. 内置对话动作名由 `chat` 改成 `AI.chat`。
+4. 内置对话动作名由 `chat` 改成 `ai.chat`。
 5. 接口包撤掉 `ContentDTO` 的 `file_token` 与 `origin_ref`、`AdapterFieldSpec.default`、`BoundCommand.value_of`、`PrincipalRepository.find_by_key`，用到哪改哪。
-6. 适配器声明从 `adapter.toml` 搬进 `pyproject.toml`，旧 TOML 插件标题、说明、资源与帮助搬进 `_declaration.py`，依赖搬进同目录 `pyproject.toml`。
+6. 适配器声明从 `adapter.toml` 搬进 `pyproject.toml`，旧 TOML 插件标题、说明、资源与帮助搬进 `declaration.py`，依赖搬进同目录 `pyproject.toml`。
 7. 外部插件名从同目录 `pyproject.toml` 的 `[project].name` 读取，必须写成 `finshin-plugin-<目录名>`，`dependencies` 写明 `finshin-sdk` 区间，缺行或本机不在区间即不加载。
 
 ## 新增平台适配器

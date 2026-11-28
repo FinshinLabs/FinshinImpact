@@ -1,5 +1,7 @@
 """检查进度窗文案"""
 
+from ._dialog import DialogMessage
+
 
 class CheckMessage:
     """检查进度窗文案
@@ -80,6 +82,11 @@ class CheckMessage:
 
     # 用：落盘失败的面板日志与提示（面板与日志同一句）
     WRITE_FAILED = "配置写入失败: {err}"
+
+    # 用：配置已写盘但订阅应用失败，留待关闭面板重试
+    CONFIG_APPLY_FAILED = (
+        f"配置已写入，但应用失败，「{DialogMessage.BTN_CLOSE_PANEL}」时会重试"
+    )
 
     # 用：配置与诊断入口未就绪时的门控提示
     NOT_READY = "配置尚未就绪，稍后再试"

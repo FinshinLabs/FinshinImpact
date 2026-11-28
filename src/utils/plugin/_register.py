@@ -37,11 +37,13 @@ from finshin_sdk.domain import CommandRole, PluginMark, is_own_action
 from system.plugin_roster import BUNDLED_PLUGINS, BUNDLED_PLUGINS_PKG
 from system.profile_env import INSTANCE_PROFILE_NAME
 
+from ..config.sources import SourceKind, source_identity
+from ..config_state import config_view
 from ..error_guard import guard
 from ..external_scope import check_external_imports
 from ..logger import get_logger
 from ..paths import PROFILE_DIR
-from ._manifest import enabled_manifests
+from ._manifest import enabled_manifests, plugin_code_dir
 
 _logger = get_logger("Plugin")
 
@@ -55,6 +57,8 @@ _RegisterResult = tuple[
     tuple[QueuedAction, ...],
     tuple[EventSubscription, ...],
 ]
+
+_LOADED: dict[str, BasePlugin] = {}
 
 
 def register_plugins(
@@ -77,7 +81,11 @@ def register_plugins(
     for manifest in _resolve_plugins():
         bundled = manifest.name in BUNDLED_PLUGINS
         try:
-            plugin = load_plugin(manifest)
+            plugin = _LOADED.get(manifest.name)
+            if plugin is None:
+                plugin = load_plugin(manifest)
+                _LOADED[manifest.name] = plugin
+            bind_plugin_config(manifest, plugin)
             contract = _collect(plugin)
             routes = _checked_routes(contract.routes)
             loops = _checked_hooks(contract.loops, "loops")
@@ -119,6 +127,19 @@ def register_plugins(
         raise PluginsMissingError() from None
 
     return report, tuple(backgrounds), tuple(handlers), tuple(subscriptions)
+
+
+def bind_plugin_config(
+    manifest: PluginManifestDTO, plugin: BasePlugin | None = None
+) -> BasePlugin:
+    """把当前来源视图交给运行中的插件实例"""
+    bound = plugin or _LOADED.get(manifest.name)
+    if bound is None:
+        bound = load_plugin(manifest)
+    identity = source_identity(SourceKind.PLUGIN, manifest.name)
+    bound.bind_config(config_view(identity, plugin_code_dir(manifest)))
+    _LOADED[manifest.name] = bound
+    return bound
 
 
 def load_plugin(manifest: PluginManifestDTO) -> BasePlugin:
@@ -242,6 +263,7 @@ def _guarded_subscription(
         f"插件 {plugin} 在时机 {subscription.moment}",
         _report_moment,
         catch_all=True,
+        reraise=True,
     )(subscription.run)
     return replace(subscription, run=cast("MomentRun", guarded))
 

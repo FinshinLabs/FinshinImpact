@@ -63,7 +63,7 @@ class SettingsDialogTheme:
     cancel_text: str = DialogMessage.BTN_CANCEL
     confirm_text: str = DialogMessage.BTN_CONFIRM
     exit_text: str = DialogMessage.BTN_EXIT
-    finish_text: str = DialogMessage.BTN_DONE
+    finish_text: str = DialogMessage.BTN_CLOSE_PANEL
     discard_text: str = DialogMessage.SETUP_DISCARD
     validating_text: str = DialogMessage.BTN_VALIDATING
     reset_text: str = DialogMessage.SETUP_RESET
@@ -75,10 +75,13 @@ class SettingsDialogTheme:
     persona_title: str = DialogMessage.SETUP_PERSONA_TITLE
     persona_label: str = DialogMessage.SETUP_PERSONA_LABEL
     persona_preview_text: str = DialogMessage.SETUP_PERSONA_PREVIEW
-    persona_reload_text: str = DialogMessage.SETUP_PERSONA_RELOAD
-    persona_file_read_fail: str = DialogMessage.SETUP_PERSONA_FILE_READ_FAIL
-    persona_close_text: str = DialogMessage.BTN_CLOSE
     persona_edit_text: str = DialogMessage.SETUP_PERSONA_EDIT
+    persona_open_file_text: str = DialogMessage.SETUP_PERSONA_OPEN_FILE
+    persona_open_file_tip: str = DialogMessage.SETUP_PERSONA_OPEN_FILE_TIP
+    persona_open_dir_fail: str = DialogMessage.SETUP_PERSONA_OPEN_DIR_FAIL
+    persona_file_read_fail: str = DialogMessage.SETUP_PERSONA_FILE_READ_FAIL
+    persona_file_missing: str = DialogMessage.SETUP_PERSONA_FILE_MISSING
+    persona_close_text: str = DialogMessage.BTN_CLOSE
     persona_editor_title: str = DialogMessage.SETUP_PERSONA_EDITOR_TITLE
     persona_editor_tip: str = DialogMessage.SETUP_PERSONA_EDITOR_TIP
     persona_use_template: str = DialogMessage.SETUP_PERSONA_USE_TEMPLATE

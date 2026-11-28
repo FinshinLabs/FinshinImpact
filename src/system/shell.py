@@ -2,6 +2,7 @@
 
 - open_path 用系统默认程序打开文件或目录
 - activate_explorer 按标题寻找既有资源管理器窗口并置前
+- open_directory 先置前同名窗口，没有再打开目录
 """
 
 import ctypes
@@ -21,6 +22,12 @@ def open_path(target: Path) -> None:
     if sys.platform != "win32":
         return
     os.startfile(target)
+
+
+def open_directory(target: Path) -> None:
+    """先置前同名资源管理器窗口，没有再交给系统打开目录"""
+    if not activate_explorer(target.name):
+        open_path(target)
 
 
 def activate_explorer(title: str) -> bool:

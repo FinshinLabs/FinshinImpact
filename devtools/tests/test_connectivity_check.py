@@ -23,18 +23,20 @@ set_profile("tg.000000")
 from adapter_presence import adapter_present  # noqa: E402
 from config_plan import (  # noqa: E402
     TG_SOURCE,
+    adapter_sections,
     assemble_for_case,
     fake_adapter_parts,
     token_item,
 )
 
-from finshin_sdk.contracts import ProbeContext, ProbeResult  # noqa: E402
+from finshin_sdk.contracts import ProbeContext, ProbeResult, ProbeSpec  # noqa: E402
 from finshin_sdk.domain.config import ConfigPath  # noqa: E402
 from finshin_sdk.domain.ids import SourceCode  # noqa: E402
 from finshin_sdk.exceptions import ProbeTimeoutError  # noqa: E402
 from skin.messages import CheckMessage  # noqa: E402
 from utils.check import _verify as verify_mod  # noqa: E402
 from utils.config import ProbeRecord  # noqa: E402
+from utils.config.sources import SourceEntry, SourceKind  # noqa: E402
 from utils.network import CHECKING  # noqa: E402
 
 _ADAPTER_LOADED = adapter_present()
@@ -71,9 +73,26 @@ def _mode_item():
     return _probe_mod().mode_item(TG_SOURCE)
 
 
-_TYPE_ITEM = ConfigPath(source="plugin.ai", section="model", key="temperature")
+_TYPE_ITEM = ConfigPath(source="plugin.ai", section="api", key="url")
 _CFG_DEAD = "http://127.0.0.1:9999"
 _CFG_ALIVE = "http://127.0.0.1:7890"
+
+
+def _manager(get_token=lambda: "tok"):
+    """装好一份带连通计划的 Telegram 来源"""
+    from bot._managers._settings import SettingsManager
+
+    manager = SettingsManager(get_token)
+    manager.sources = (
+        SourceEntry(
+            SourceKind.ADAPTER,
+            "tg",
+            "Telegram",
+            adapter_sections(),
+            probes=(ProbeSpec(_plan_mod().build_connection_plan, ()),),
+        ),
+    )
+    return manager
 
 
 @contextmanager
@@ -120,6 +139,7 @@ def _patched(
         patch.object(mod, "local_row", return_value=local),
         patch.object(mod, "detect_system_proxy", detected),
         patch.object(mod, "link_report", report),
+        patch.object(mod, "validate_types", return_value=types or {}),
         patch.object(mod.config_manager, "get_all", return_value=values),
         patch.object(verify_mod, "_RETRY_WARMUP", 0.0),
     ):
@@ -134,10 +154,12 @@ class TestVerifyConnectivityAggregation(unittest.IsolatedAsyncioTestCase):
     - 免测判据由连通结论、引擎断线与计划输入共同把关
     """
 
+    def setUp(self) -> None:
+        """装配一次段表，通道计划按装配后的段名取输入"""
+        assemble_for_case(self)
+
     async def test_source_save_reruns_same_record(self) -> None:
         """单类保存不拿启动指纹跳过本类检测"""
-        from bot._managers._settings import SettingsManager
-
         calls = 0
 
         async def good(_token: str, _proxy: str) -> dict:
@@ -145,12 +167,12 @@ class TestVerifyConnectivityAggregation(unittest.IsolatedAsyncioTestCase):
             calls += 1
             return {}
 
-        manager = SettingsManager(lambda: "tok")
-        record = ProbeRecord(("auto", "", ""), "http://proxy")
+        manager = _manager()
+        record = ProbeRecord((("auto", "", ""),), "http://proxy")
         mod = sys.modules["bot._managers._settings"]
         with _patched(mod, good):
             passed = await manager.verify_connectivity(
-                group="adapter.tg", probes={"adapter.tg": record}
+                source="adapter.tg", probes={"adapter.tg": record}
             )
         self.assertTrue(passed)
         self.assertEqual(calls, 1)
@@ -159,8 +181,6 @@ class TestVerifyConnectivityAggregation(unittest.IsolatedAsyncioTestCase):
 
     async def test_startup_reuses_record_without_network(self) -> None:
         """向导完成交来的同指纹记录只恢复通道，不发探测"""
-        from bot._managers._settings import SettingsManager
-
         calls = 0
 
         async def dead(_token: str, _proxy: str) -> dict:
@@ -170,8 +190,8 @@ class TestVerifyConnectivityAggregation(unittest.IsolatedAsyncioTestCase):
                 _proxy_item(): _errors().ProxyConnectionRefusedError(proxy=_CFG_DEAD)
             }
 
-        manager = SettingsManager(lambda: "tok")
-        record = ProbeRecord(("auto", "", ""), "http://proxy")
+        manager = _manager()
+        record = ProbeRecord((("auto", "", ""),), "http://proxy")
         mod = sys.modules["bot._managers._settings"]
         with _patched(mod, dead):
             passed = await manager.verify_connectivity(probes={"adapter.tg": record})
@@ -181,20 +201,19 @@ class TestVerifyConnectivityAggregation(unittest.IsolatedAsyncioTestCase):
 
     async def test_startup_checks_all_local_fields(self) -> None:
         """普通启动的本地校验覆盖全部来源"""
-        from bot._managers._settings import SettingsManager
 
         async def good(_token: str, _proxy: str) -> dict:
             return {}
 
-        manager = SettingsManager(lambda: "tok")
+        manager = _manager()
         mod = sys.modules["bot._managers._settings"]
         errors = {_TYPE_ITEM: "类型错误"}
         with _patched(mod, good, types=errors):
             passed = await manager.verify_connectivity()
-            group = mod.local_row.call_args.kwargs["group"]
+            source = mod.local_row.call_args.kwargs["source"]
         self.assertFalse(passed)
         self.assertEqual(manager.last_errors, errors)
-        self.assertIsNone(group)
+        self.assertEqual(source, "adapter.tg")
 
     async def test_all_channels_fail_aggregates(self) -> None:
         """自动档三路全不通
@@ -202,9 +221,7 @@ class TestVerifyConnectivityAggregation(unittest.IsolatedAsyncioTestCase):
         - 聚合为一句跨路汇总
         - 尾句指向代理软件自查
         """
-        from bot._managers._settings import SettingsManager
-
-        mgr = SettingsManager(lambda: "tok")
+        mgr = _manager()
 
         async def dead(token: str, proxy: str) -> dict:
             return {
@@ -226,9 +243,7 @@ class TestVerifyConnectivityAggregation(unittest.IsolatedAsyncioTestCase):
 
         - 生效通道=直连，net 残留清零
         """
-        from bot._managers._settings import SettingsManager
-
-        mgr = SettingsManager(lambda: "tok")
+        mgr = _manager()
 
         async def only_direct(token: str, proxy: str) -> dict:
             return (
@@ -254,9 +269,7 @@ class TestVerifyConnectivityAggregation(unittest.IsolatedAsyncioTestCase):
 
         - 不换道不聚合，原样上报
         """
-        from bot._managers._settings import SettingsManager
-
-        mgr = SettingsManager(lambda: "tok")
+        mgr = _manager()
 
         async def token_bad(token: str, proxy: str) -> dict:
             return {token_item(): _errors().TokenError()}
@@ -275,9 +288,7 @@ class TestVerifyConnectivityAggregation(unittest.IsolatedAsyncioTestCase):
         - 代理留空且无系统代理
         - 保留原始网络错误文案，不跨路聚合
         """
-        from bot._managers._settings import SettingsManager
-
-        mgr = SettingsManager(lambda: "tok")
+        mgr = _manager()
 
         async def dead_direct(token: str, proxy: str) -> dict:
             return {_proxy_item(): _errors().DirectTimeoutError()}
@@ -297,9 +308,7 @@ class TestVerifyConnectivityAggregation(unittest.IsolatedAsyncioTestCase):
 
         - 网络项在前、类型项在后
         """
-        from bot._managers._settings import SettingsManager
-
-        mgr = SettingsManager(lambda: "tok")
+        mgr = _manager()
 
         async def net_fail(token: str, proxy: str) -> dict:
             return {_proxy_item(): _errors().ProxySchemeError(scheme="https")}
@@ -322,10 +331,9 @@ class TestVerifyConnectivityAggregation(unittest.IsolatedAsyncioTestCase):
         """
         from unittest.mock import MagicMock
 
-        from bot._managers._settings import SettingsManager
         from utils.network import FrameKey
 
-        mgr = SettingsManager(lambda: "tok")
+        mgr = _manager()
         probes: list[str] = []
 
         async def alive(token: str, proxy: str) -> dict:
@@ -360,10 +368,8 @@ class TestVerifyConnectivityAggregation(unittest.IsolatedAsyncioTestCase):
 
         - token 不进计划输入，未变即免测
         """
-        from bot._managers._settings import SettingsManager
-
         getter = {"token": "tok1"}
-        mgr = SettingsManager(lambda: getter["token"])
+        mgr = _manager(lambda: getter["token"])
         probes: list[str] = []
 
         async def alive(token: str, proxy: str) -> dict:
@@ -384,9 +390,7 @@ class TestVerifyConnectivityAggregation(unittest.IsolatedAsyncioTestCase):
 
         - 计划输入没变且连通已过，类型错走免测轮复查
         """
-        from bot._managers._settings import SettingsManager
-
-        mgr = SettingsManager(lambda: "tok")
+        mgr = _manager()
         probes: list[str] = []
 
         async def alive(token: str, proxy: str) -> dict:
@@ -409,9 +413,7 @@ class TestVerifyConnectivityAggregation(unittest.IsolatedAsyncioTestCase):
 
         - 连通判据没立起，计划输入没变也要重探
         """
-        from bot._managers._settings import SettingsManager
-
-        mgr = SettingsManager(lambda: "tok")
+        mgr = _manager()
         probes: list[str] = []
         reach = {"ok": False}
 
@@ -444,9 +446,7 @@ class TestVerifyConnectivityAggregation(unittest.IsolatedAsyncioTestCase):
 
         - 计划输入一字未改、上轮连通也过了，仍要重探一轮
         """
-        from bot._managers._settings import SettingsManager
-
-        mgr = SettingsManager(lambda: "tok")
+        mgr = _manager()
         probes: list[str] = []
 
         async def alive(token: str, proxy: str) -> dict:
@@ -468,9 +468,7 @@ class TestVerifyConnectivityAggregation(unittest.IsolatedAsyncioTestCase):
 
         - 自动档用得到注册表那一项，开关一拨旧结论就不作数
         """
-        from bot._managers._settings import SettingsManager
-
-        mgr = SettingsManager(lambda: "tok")
+        mgr = _manager()
         sys_box = {"value": _CFG_ALIVE}
         probes: list[str] = []
 
@@ -506,9 +504,7 @@ class TestProxyModeFlow(unittest.IsolatedAsyncioTestCase):
 
     async def test_single_cfg_probes_only_config(self) -> None:
         """仅配置代理档不探直连"""
-        from bot._managers._settings import SettingsManager
-
-        mgr = SettingsManager(lambda: "tok")
+        mgr = _manager()
         seen: list[str] = []
 
         async def probe(token: str, proxy: str) -> dict:
@@ -525,9 +521,7 @@ class TestProxyModeFlow(unittest.IsolatedAsyncioTestCase):
 
     async def test_single_cfg_fail_reports_own_error(self) -> None:
         """单路失败只回本路错，不跨路聚合"""
-        from bot._managers._settings import SettingsManager
-
-        mgr = SettingsManager(lambda: "tok")
+        mgr = _manager()
         calls = {"n": 0}
 
         async def dead(token: str, proxy: str) -> dict:
@@ -550,11 +544,9 @@ class TestProxyModeFlow(unittest.IsolatedAsyncioTestCase):
 
         - 仅系统代理与仅直连两档用不到代理项，面板把那一行整行藏掉
         """
-        from bot._managers._settings import SettingsManager
-
         for mode, sys_proxy in (("direct", None), ("sys", _CFG_ALIVE)):
             with self.subTest(mode=mode):
-                mgr = SettingsManager(lambda: "tok")
+                mgr = _manager()
 
                 async def dead(token: str, proxy: str) -> dict:
                     return {
@@ -578,9 +570,7 @@ class TestProxyModeFlow(unittest.IsolatedAsyncioTestCase):
 
         - TUN 内核冷启动可能只卡住首探
         """
-        from bot._managers._settings import SettingsManager
-
-        mgr = SettingsManager(lambda: "tok")
+        mgr = _manager()
         calls = {"n": 0}
 
         async def cold_start(token: str, proxy: str) -> dict:
@@ -599,9 +589,7 @@ class TestProxyModeFlow(unittest.IsolatedAsyncioTestCase):
 
     async def test_direct_mode_probes_empty_proxy(self) -> None:
         """仅直连档以空 proxy 探测且不误报降级"""
-        from bot._managers._settings import SettingsManager
-
-        mgr = SettingsManager(lambda: "tok")
+        mgr = _manager()
         seen: list[str] = []
 
         async def probe(token: str, proxy: str) -> dict:
@@ -618,9 +606,7 @@ class TestProxyModeFlow(unittest.IsolatedAsyncioTestCase):
 
     async def test_sys_mode_absent_no_probe(self) -> None:
         """选系统代理但注册表无地址，缺席不发探测"""
-        from bot._managers._settings import SettingsManager
-
-        mgr = SettingsManager(lambda: "tok")
+        mgr = _manager()
         calls = {"n": 0}
 
         async def probe(token: str, proxy: str) -> dict:
@@ -640,9 +626,7 @@ class TestProxyModeFlow(unittest.IsolatedAsyncioTestCase):
 
         - 这一档代理行不隐藏，缺席句该标在用户能改的那一格
         """
-        from bot._managers._settings import SettingsManager
-
-        mgr = SettingsManager(lambda: "tok")
+        mgr = _manager()
         calls = {"n": 0}
 
         async def probe(token: str, proxy: str) -> dict:
@@ -662,9 +646,7 @@ class TestProxyModeFlow(unittest.IsolatedAsyncioTestCase):
 
         - 这一档探不到系统通道，注册表开关一拨与本路无关
         """
-        from bot._managers._settings import SettingsManager
-
-        mgr = SettingsManager(lambda: "tok")
+        mgr = _manager()
         sys_box = {"value": _CFG_ALIVE}
         seen: list[str] = []
 
@@ -683,9 +665,7 @@ class TestProxyModeFlow(unittest.IsolatedAsyncioTestCase):
 
     async def test_auto_fail_then_retry_passes(self) -> None:
         """自动档首轮全挂，重检轮通过即算数"""
-        from bot._managers._settings import SettingsManager
-
-        mgr = SettingsManager(lambda: "tok")
+        mgr = _manager()
         cfg_calls = {"n": 0}
 
         async def flaky(token: str, proxy: str) -> dict:
@@ -703,9 +683,7 @@ class TestProxyModeFlow(unittest.IsolatedAsyncioTestCase):
 
     async def test_auto_retry_both_fail(self) -> None:
         """自动档两轮皆败才定性失败"""
-        from bot._managers._settings import SettingsManager
-
-        mgr = SettingsManager(lambda: "tok")
+        mgr = _manager()
         calls = {"n": 0}
 
         async def dead(token: str, proxy: str) -> dict:
@@ -726,11 +704,10 @@ class TestProxyModeFlow(unittest.IsolatedAsyncioTestCase):
         """重检轮重发整表刷掉首轮红行，头部带重测提示"""
         from unittest.mock import MagicMock
 
-        from bot._managers._settings import SettingsManager
         from skin.messages import CheckMessage
         from utils.network import FrameKey
 
-        mgr = SettingsManager(lambda: "tok")
+        mgr = _manager()
         cfg_calls = {"n": 0}
 
         async def flaky(token: str, proxy: str) -> dict:
@@ -833,8 +810,8 @@ class TestEnumFieldValidation(unittest.TestCase):
         from utils.config.sources import assemble
 
         with fake_adapter_parts():
-            sections = assemble(config_sources()).sections
-        proxy_tab = build_schema(sections)[0]
+            table = assemble(config_sources())
+        proxy_tab = build_schema(table)[0]
         mode_field = next(f for f in proxy_tab.fields if f.key == "mode")
         schema = [replace(proxy_tab, fields=[mode_field])]
         values = {"adapter.tg.proxy": {"mode": "tun"}}

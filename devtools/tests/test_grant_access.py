@@ -23,7 +23,7 @@ set_profile("tg.000000")
 
 from bundled._shared import access, grants  # noqa: E402
 from bundled._shared.messages import BotMessage  # noqa: E402
-from bundled.AI.handlers import _ai_chat, _history  # noqa: E402
+from bundled.ai.handlers import _ai_chat, _history  # noqa: E402
 from bundled.grant import _commands  # noqa: E402
 from finshin_sdk.contracts import HandlerContext  # noqa: E402
 from finshin_sdk.domain import (  # noqa: E402
@@ -31,7 +31,6 @@ from finshin_sdk.domain import (  # noqa: E402
     CommandRole,
     ContentKind,
 )
-from finshin_sdk.domain.config import ConfigPath  # noqa: E402
 from finshin_sdk.domain.ids import (  # noqa: E402
     ContainerCode,
     MessageId,
@@ -163,16 +162,7 @@ class AccessCase(unittest.TestCase):
 
         for target, name, value in (
             (grants, "_repo", _fake_repo),
-            (
-                access,
-                "config_manager",
-                SimpleNamespace(get=lambda _p, _t: f" {self.owner} "),
-            ),
-            (
-                access,
-                "owner_item",
-                lambda: ConfigPath(source="plugin.AI", section="chore", key="owner"),
-            ),
+            (access, "_owner_id", lambda: self.owner),
             (_commands, "_pending", self.pending),
         ):
             patcher = patch.object(target, name, new=value)
@@ -213,7 +203,7 @@ class TestCommandGate(AccessCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-        async def _no_stale_check(_persona: str, _key: str) -> None:
+        async def _no_stale_check(_persona: str, _key: str, _dir: Path) -> None:
             """门禁用例只验权限，人设版本检查按不过期处理"""
 
         patcher1 = patch.object(_history, "purge_stale", _no_stale_check)
@@ -221,19 +211,15 @@ class TestCommandGate(AccessCase):
         self.addCleanup(patcher1.stop)
 
         self.records = Path(tempfile.mkdtemp())
-        patcher2 = patch.object(
-            _history,
-            "ai_config",
-            SimpleNamespace(record_dir=self.records, init=({"content": "人设"},)),
-        )
-        patcher2.start()
-        self.addCleanup(patcher2.stop)
+        self.cfg = SimpleNamespace(record_dir=self.records, init=({"content": "人设"},))
 
     def test_owner_clears_db_and_record(self) -> None:
         """主人清记忆把库内上下文与记录文件一起删掉"""
         (self.records / "tg.g100123.md").write_text("正文", encoding="utf8")
         ctx, port = _ctx("456")
-        asyncio.run(_history._clear_history(platform_raw=None, ctx=ctx))
+        asyncio.run(
+            _history._clear_history(platform_raw=None, ctx=ctx, config=self.cfg)
+        )
 
         self.assertEqual(port.sent, [BotMessage.HISTORY_MEMORY_CLEARED])
         self.assertEqual(self.cleared, ["tg.g100123"])
@@ -242,7 +228,9 @@ class TestCommandGate(AccessCase):
     def test_member_is_denied(self) -> None:
         """普通用户只收到无权限"""
         ctx, port = _ctx("999")
-        asyncio.run(_history._clear_history(platform_raw=None, ctx=ctx))
+        asyncio.run(
+            _history._clear_history(platform_raw=None, ctx=ctx, config=self.cfg)
+        )
 
         self.assertEqual(port.sent, [BotMessage.CMD_NO_PERMISSION])
         self.assertEqual(self.cleared, [])
@@ -253,14 +241,14 @@ class TestCommandGate(AccessCase):
         (self.records / "tg.g100123.md").write_text("正文", encoding="utf8")
 
         ctx, port = _ctx("999")
-        asyncio.run(_history._show_history(platform_raw=None, ctx=ctx))
+        asyncio.run(_history._show_history(platform_raw=None, ctx=ctx, config=self.cfg))
 
         self.assertEqual(port.sent[0], BotMessage.HISTORY_CAPTION)
 
     def test_member_cannot_read_history(self) -> None:
         """普通用户看不到记录文件"""
         ctx, port = _ctx("999")
-        asyncio.run(_history._show_history(platform_raw=None, ctx=ctx))
+        asyncio.run(_history._show_history(platform_raw=None, ctx=ctx, config=self.cfg))
 
         self.assertEqual(port.sent, [BotMessage.CMD_NO_PERMISSION])
 

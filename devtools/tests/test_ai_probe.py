@@ -19,8 +19,8 @@ from system.profile_env import set_profile  # noqa: E402
 
 set_profile("tg.000000")
 
-from bundled.AI import probe  # noqa: E402
-from bundled.AI.config import SOURCE, PluginKeys, PluginSections  # noqa: E402
+from bundled.ai import probe  # noqa: E402
+from bundled.ai.config import SOURCE, PluginKeys, PluginSections  # noqa: E402
 from exceptions import (  # noqa: E402
     ConnectionFailedError,
     HTTPBodyError,
@@ -43,9 +43,9 @@ _MISSING_404 = "接口地址或路径不对（404）"
 
 # 直接按字段分的状态码：状态码、正文、后段中文、指认的配置项，None 即不指认
 _STATUS_CASES = (
-    (401, '{"error":"Invalid key"}', _KEY_401, PluginKeys.API_KEY),
-    (403, '{"error":"Forbidden"}', _KEY_403, PluginKeys.API_KEY),
-    (404, '{"error":"Not Found"}', _MISSING_404, PluginKeys.BASE_URL),
+    (401, '{"error":"Invalid key"}', _KEY_401, PluginKeys.KEY),
+    (403, '{"error":"Forbidden"}', _KEY_403, PluginKeys.KEY),
+    (404, '{"error":"Not Found"}', _MISSING_404, PluginKeys.URL),
     (402, '{"error":"quota"}', None, None),
     (429, '{"error":"too many"}', None, None),
 )
@@ -53,7 +53,7 @@ _STATUS_CASES = (
 
 def _item(key: PluginKeys) -> ConfigPath:
     """本插件配置项的完整身份"""
-    return ConfigPath(source=SOURCE, section=PluginSections.MODEL, key=key)
+    return ConfigPath(source=SOURCE, section=PluginSections.API, key=key)
 
 
 def _raising(error: Exception):
@@ -148,9 +148,7 @@ class ProbeDirectFieldCase(unittest.TestCase):
 
                 self.assertFalse(result.accepted)
                 self.assertEqual(result.detail, detail)
-                self.assertEqual(
-                    result.field_errors, {_item(PluginKeys.BASE_URL): note}
-                )
+                self.assertEqual(result.field_errors, {_item(PluginKeys.URL): note})
                 self.assertEqual(calls, 0)
 
     def test_non_json_marks_address_with_raw_body(self) -> None:
@@ -159,9 +157,7 @@ class ProbeDirectFieldCase(unittest.TestCase):
 
         self.assertFalse(result.accepted)
         self.assertEqual(result.detail, "<html>登录页</html>")
-        self.assertEqual(
-            result.field_errors, {_item(PluginKeys.BASE_URL): _FORMAT_ERROR}
-        )
+        self.assertEqual(result.field_errors, {_item(PluginKeys.URL): _FORMAT_ERROR})
         self.assertEqual(calls, 0)
 
     def test_unknown_exception_log_hides_body(self) -> None:
@@ -203,7 +199,7 @@ class ProbeExclusionCase(unittest.TestCase):
             result.detail,
             'HTTP 500 {"error":"server"}\nHTTP 401 {"error":"Invalid key"}',
         )
-        self.assertEqual(result.field_errors, {_item(PluginKeys.API_KEY): _KEY_401})
+        self.assertEqual(result.field_errors, {_item(PluginKeys.KEY): _KEY_401})
 
     def test_models_address_missing(self) -> None:
         """模型列表报 404：指认地址"""
@@ -212,9 +208,7 @@ class ProbeExclusionCase(unittest.TestCase):
             _raising(HTTPStatusError(404, '{"error":"Not Found"}')),
         )
 
-        self.assertEqual(
-            result.field_errors, {_item(PluginKeys.BASE_URL): _MISSING_404}
-        )
+        self.assertEqual(result.field_errors, {_item(PluginKeys.URL): _MISSING_404})
 
     def test_models_timeout_and_connect_mark_address(self) -> None:
         """模型列表超时、连不上：地址字段错"""
@@ -229,9 +223,7 @@ class ProbeExclusionCase(unittest.TestCase):
                     _raising(error),
                 )
 
-                self.assertEqual(
-                    result.field_errors, {_item(PluginKeys.BASE_URL): note}
-                )
+                self.assertEqual(result.field_errors, {_item(PluginKeys.URL): note})
 
     def test_models_unclear_marks_all_three(self) -> None:
         """模型列表也说不清：三项一起标红"""
@@ -255,8 +247,8 @@ class ProbeExclusionCase(unittest.TestCase):
                 self.assertEqual(
                     result.field_errors,
                     {
-                        _item(PluginKeys.BASE_URL): _UNKNOWN_FIELD,
-                        _item(PluginKeys.API_KEY): _UNKNOWN_FIELD,
+                        _item(PluginKeys.URL): _UNKNOWN_FIELD,
+                        _item(PluginKeys.KEY): _UNKNOWN_FIELD,
                         _item(PluginKeys.MODEL): _UNKNOWN_FIELD,
                     },
                 )
@@ -291,7 +283,7 @@ class ProbeFinishCase(unittest.TestCase):
 
     def test_field_error_kept_without_detail(self) -> None:
         """有字段错：只交字段错，结论句留空归本体出"""
-        errors = {_item(PluginKeys.API_KEY): _KEY_401}
+        errors = {_item(PluginKeys.KEY): _KEY_401}
         result = ProbeResult(accepted=False, detail="HTTP 401 x", field_errors=errors)
         verdict = probe._finish(_outcome(result))
         self.assertEqual(verdict.failure_detail, "")
@@ -300,8 +292,8 @@ class ProbeFinishCase(unittest.TestCase):
     def test_all_fields_red_uses_unknown_note(self) -> None:
         """三项全红：结论句换不知道是哪项错"""
         errors = {
-            _item(PluginKeys.BASE_URL): _UNKNOWN_FIELD,
-            _item(PluginKeys.API_KEY): _UNKNOWN_FIELD,
+            _item(PluginKeys.URL): _UNKNOWN_FIELD,
+            _item(PluginKeys.KEY): _UNKNOWN_FIELD,
             _item(PluginKeys.MODEL): _UNKNOWN_FIELD,
         }
         result = ProbeResult(accepted=False, detail="x", field_errors=errors)

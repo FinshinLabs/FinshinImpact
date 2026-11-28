@@ -25,6 +25,7 @@ class DialogMessage:
 
     # 用：保存与关闭流程直读的提示
     SETTINGS_SIGNAL_SOURCE_DONE = "单类保存结果"
+    SETTINGS_SIGNAL_FINISH = "配置待办完成"
     SETUP_NO_CHANGE = "这一类没有改动"
     SETUP_DISCARDED = "已放弃改动，配置已恢复为上次保存的值"
     SETUP_UNSAVED = "还有 {n} 类改了没存：\n{groups}"
@@ -37,16 +38,24 @@ class DialogMessage:
     SETUP_PERSONA_TITLE = "人设预览"
     SETUP_PERSONA_LABEL = "人设正文"
     SETUP_PERSONA_PREVIEW = "预览人设"
-    SETUP_PERSONA_RELOAD = "从文件重新加载"
-    SETUP_PERSONA_FILE_CREATE_FAIL = "人设文件无法创建，检查目录是否可写"
-    SETUP_PERSONA_FILE_READ_FAIL = "人设文件无法读取，检查目录与权限"
     SETUP_PERSONA_EDIT = "编辑人设"
+    SETUP_PERSONA_OPEN_FILE = "打开本地文件"
+    SETUP_PERSONA_OPEN_FILE_TIP = (
+        "已打开人设文件所在目录。请修改其中的 {name}，改完回到这里点「{button}」读入新内容。"
+        "不点也会在下一轮对话按盘上正文生效"
+    )
+    SETUP_PERSONA_OPEN_DIR_FAIL = "打开人设目录失败"
+    SETUP_PERSONA_FILE_CREATE_FAIL = "人设文件无法创建，检查目录是否可写"
+    SETUP_PERSONA_FILE_READ_FAIL = "人设文件为空或无法读取，检查内容与权限"
+    SETUP_PERSONA_FILE_MISSING = (
+        "本地文件读不到或内容为空，可能已被改名或删除；请先恢复该文件再试"
+    )
     SETUP_PERSONA_EDITOR_TITLE = "人设正文编辑"
     SETUP_PERSONA_EDITOR_TIP = (
         "正文里的 {OWNER_ID} 是主人 id 占位符，运行时自动填入，请勿改动\n"
         "选定即生效，正文变了会清空对话历史与记录文件"
     )
-    SETUP_PERSONA_USE_TEMPLATE = "用内置模板覆盖"
+    SETUP_PERSONA_USE_TEMPLATE = "从模板读取"
     SETUP_PERSONA_NO_TEMPLATE = "内置模板无法读取"
 
     # 用：人设正文拍板窗
@@ -77,6 +86,7 @@ class DialogMessage:
     BTN_SAVE = "保存"
     BTN_EXIT = "退出程序"
     BTN_DONE = "完成"
+    BTN_CLOSE_PANEL = "关闭面板"
     BTN_CONFIRM = "确认"
     BTN_VALIDATING = "校验中..."
 
@@ -86,7 +96,7 @@ class DialogMessage:
 
     # 用：通知弹窗的文案字段，主题令牌与引导期弹窗两侧都取这一份
     NOTICE_TITLE = "提示"
-    NOTICE_OK = "知道了"
+    NOTICE_OK = BTN_CONFIRM
     NOTICE_FATAL_TITLE = "致命错误"
     NOTICE_FATAL_HEAD = "程序遇到无法恢复的错误，即将退出"
     NOTICE_FATAL_OK = "确认并退出"

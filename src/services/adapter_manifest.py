@@ -195,8 +195,8 @@ def _from_installed() -> list[AdapterManifestDTO]:
     return [
         AdapterManifestDTO(
             platform=item.platform,
-            deps=item.requires,
-            requires_sdk=requires_of(item.requires, SDK_DISTRIBUTION),
+            deps=item.deps,
+            requires_sdk=requires_of(item.deps, SDK_DISTRIBUTION),
             entry=item.entry,
         )
         for item in installed_adapters()
@@ -213,7 +213,7 @@ class InstalledAdapter:
     platform: PlatformCode
     distribution: str
     version: str
-    requires: tuple[str, ...]
+    deps: tuple[str, ...]
     entry: str
 
 
@@ -233,7 +233,7 @@ def installed_adapters() -> tuple[InstalledAdapter, ...]:
                 platform=platform,
                 distribution=str(dist.name),
                 version=str(dist.version),
-                requires=tuple(str(pin) for pin in dist.requires or []),
+                deps=tuple(str(pin) for pin in dist.requires or []),
                 entry=point.module,
             )
         )

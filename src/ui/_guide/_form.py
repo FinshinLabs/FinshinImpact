@@ -21,7 +21,7 @@ from services.profile_store import create_profile, update_profile
 from skin.messages import PickerMessage, PluginMessage
 from skin.qss import build_bootstrap_qss
 from skin.theme import FORM, ButtonStyle
-from system.profile_env import read_token
+from system.profile_env import read_owner, read_token
 
 from .._primitives import BaseDialog, fill_combo, make_button, make_combo
 from ._platform import open_platform_dialog
@@ -97,6 +97,10 @@ class _ProfileFormDialog(BaseDialog):
         box.addWidget(QLabel(PickerMessage.FORM_REMARK_LABEL))
         self._remark = QLineEdit()
         box.addWidget(self._remark)
+
+        box.addWidget(QLabel(PickerMessage.FORM_OWNER_LABEL))
+        self._owner = QLineEdit()
+        box.addWidget(self._owner)
 
         form.addWidget(self._credential_box)
 
@@ -234,7 +238,7 @@ class NewProfileDialog(_ProfileFormDialog):
             return
 
         try:
-            create_profile(code, credential, self._remark.text())
+            create_profile(code, credential, self._remark.text(), self._owner.text())
         except OSError:
             self._warn(PickerMessage.FORM_SAVE_FAIL)
             return
@@ -255,6 +259,7 @@ class EditProfileDialog(_ProfileFormDialog):
         super().__init__(PickerMessage.EDIT_TITLE, parent)
         self._remark.setText(remark)
         self._credential.setText(read_token(code))
+        self._owner.setText(read_owner(code))
 
         platform = platform_of_key(ProfileKey(code))
         spec = credential_of(platform) if platform is not None else None
@@ -289,7 +294,12 @@ class EditProfileDialog(_ProfileFormDialog):
             return
 
         try:
-            update_profile(self._code, credential, self._remark.text())
+            update_profile(
+                self._code,
+                credential,
+                self._remark.text(),
+                self._owner.text(),
+            )
         except OSError:
             self._warn(PickerMessage.FORM_SAVE_FAIL)
             return

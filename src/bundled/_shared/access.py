@@ -1,6 +1,6 @@
 """命令权限守卫
 
-- 主人档认配置里的主人，管理员档认授权名单
+- 主人档认实例身份，管理员档认授权名单
 - 装饰器按档位拦住无权限的命令
 """
 
@@ -12,8 +12,7 @@ from bot.error_guard import error_guard
 from finshin_sdk.contracts import HandlerContext
 from finshin_sdk.domain import CommandRole, PluginMark
 from finshin_sdk.dto import PrincipalDTO
-from utils import config_manager
-from utils.config import owner_item
+from system.profile_env import get_profile, read_owner
 from utils.logger import get_logger
 
 from .grants import is_admin
@@ -25,14 +24,10 @@ _logger = get_logger("Plg.Access")
 P = ParamSpec("P")
 
 
-@error_guard("主人配置读取", reraise=True)
+@error_guard("主人身份读取", reraise=True)
 def _owner_id() -> str:
-    """取主人 id
-
-    - 主人配置值去空白后交出
-    """
-    item = owner_item()
-    return config_manager.get(item, str).strip() if item is not None else ""
+    """取实例主人 id"""
+    return read_owner(get_profile())
 
 
 async def role_of(principal: PrincipalDTO) -> CommandRole:

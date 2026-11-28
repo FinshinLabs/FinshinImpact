@@ -10,6 +10,7 @@ import asyncio
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
@@ -20,8 +21,8 @@ set_profile("tg.000000")
 
 from config_plan import assemble_for_case  # noqa: E402
 
-from bundled.AI.services import _ai_chat, _cleanup  # noqa: E402
-from bundled.AI.utils import make_session_key  # noqa: E402
+from bundled.ai.services import _ai_chat, _cleanup  # noqa: E402
+from bundled.ai.utils import make_session_key  # noqa: E402
 from finshin_sdk.contracts import QueuedAction  # noqa: E402
 from finshin_sdk.domain import ChatScope  # noqa: E402
 from finshin_sdk.domain.ids import (  # noqa: E402
@@ -144,7 +145,7 @@ class TestEnqueueThroughService(unittest.TestCase):
 
         async def _run() -> int:
             configure_task_service(
-                [QueuedAction(kind="AI.chat", run=run)],
+                [QueuedAction(kind="ai.chat", run=run)],
                 ledger=_StubLedger(),
                 on_fault=_fault,
             )
@@ -181,14 +182,22 @@ class TestShutdownRelease(unittest.TestCase):
 
         async def _run() -> int:
             configure_task_service(
-                [QueuedAction(kind="AI.chat", run=_hold)],
+                [QueuedAction(kind="ai.chat", run=_hold)],
                 ledger=ledger,
                 on_fault=_fault,
             )
             await _enqueue(ctx=_Ctx(_event("111", ChatScope.GROUP)))
             await _enqueue(ctx=_Ctx(_event("222", ChatScope.GROUP)))
 
-            cleaner = asyncio.create_task(_cleanup.cleanup_loop())
+            cleaner = asyncio.create_task(
+                _cleanup.cleanup_loop(
+                    SimpleNamespace(
+                        record_dir=Path("unused"),
+                        keep_seconds=86400.0,
+                        waiting_time=0.0,
+                    )
+                )
+            )
             await asyncio.sleep(0)
             cleaner.cancel()
             await asyncio.gather(cleaner, return_exceptions=True)
@@ -196,7 +205,7 @@ class TestShutdownRelease(unittest.TestCase):
             return get_task_service().size(_GROUP_KEY)
 
         with (
-            patch.object(_cleanup, "_purge_records", lambda _deadline: ()),
+            patch.object(_cleanup, "_purge_records", lambda _deadline, _record_dir: ()),
             patch.object(_cleanup, "purge_sessions", _no_purge),
             patch.object(_cleanup, "purge_idle_sessions", _no_purge),
         ):

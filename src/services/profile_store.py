@@ -1,7 +1,7 @@
 """实例仓储
 
 - 扫描身份文件夹枚举已有实例
-- 收身份码把凭证串与备注名落盘
+- 收身份码把凭证串、备注名与主人 id 落盘
 """
 
 import shutil
@@ -10,14 +10,10 @@ from typing import Any
 
 from finshin_sdk.domain import platform_of_key
 from finshin_sdk.domain.ids import ProfileKey
-from system.atomic_write import write_bytes_atomic
 from system.profile_env import (
-    ASSET_PERSONA_EXAMPLE_NAME,
-    ASSETS_DIR,
-    INSTANCE_PERSONA_DIR_NAME,
-    INSTANCE_PERSONA_NAME,
     INSTANCE_PROFILE_NAME,
     INSTANCES_DIR,
+    OWNER_KEY,
     TOKEN_KEY,
     profile_dir,
     read_profile_data,
@@ -25,9 +21,6 @@ from system.profile_env import (
 )
 
 from .adapter_manifest import load_adapter_manifests
-
-# 引导期身份码未定，路径常量所在的通用包一导入即按空身份码冻结，故模板路径就地拼
-_PERSONA_TEMPLATE = ASSETS_DIR / ASSET_PERSONA_EXAMPLE_NAME
 
 # 实例判定只认自描述文件，引导期必写，新建实例此刻还没有 config.toml
 _INSTANCE_MARK = INSTANCE_PROFILE_NAME
@@ -88,40 +81,37 @@ def remark_of(code: str) -> str:
     return _remark_of(read_profile_data(code))
 
 
-def create_profile(code: str, credential: str, remark: str) -> None:
+def create_profile(code: str, credential: str, remark: str, owner: str) -> None:
     """新建实例文件夹
 
-    - 只建目录、人设与自描述文件
-    - 凭证串与备注名写进自描述文件
+    - 只建目录与自描述文件
+    - 凭证串、备注名与主人 id 写进自描述文件
     - 创建即计入最近使用，新实例在选窗置顶
     """
     target = profile_dir(code)
     target.mkdir(parents=True, exist_ok=True)
-
-    if _PERSONA_TEMPLATE.exists():
-        persona = target / INSTANCE_PERSONA_DIR_NAME / INSTANCE_PERSONA_NAME
-        persona.parent.mkdir(parents=True, exist_ok=True)
-        write_bytes_atomic(persona, _PERSONA_TEMPLATE.read_bytes())
 
     write_profile_data(
         code,
         {
             TOKEN_KEY: credential.strip(),
             _REMARK_KEY: remark.strip(),
+            OWNER_KEY: owner.strip(),
             _LAST_USED_KEY: time.time(),
         },
     )
 
 
-def update_profile(code: str, credential: str, remark: str) -> None:
+def update_profile(code: str, credential: str, remark: str, owner: str) -> None:
     """就地改写已有实例
 
-    - 只覆盖自描述文件的凭证串与备注名，目录与配置原样保留
+    - 只覆盖自描述文件的凭证串、备注名与主人 id
     - 合并改写，保留最近使用时间等既有字段
     """
     data = read_profile_data(code)
     data[TOKEN_KEY] = credential.strip()
     data[_REMARK_KEY] = remark.strip()
+    data[OWNER_KEY] = owner.strip()
     write_profile_data(code, data)
 
 

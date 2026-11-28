@@ -11,8 +11,6 @@ from core import PrincipalRepository
 from finshin_sdk.domain.ids import ContainerCode, PlatformCode, UserId
 from finshin_sdk.dto import PrincipalDTO
 
-_SELECT_COLUMNS = "platform, container, user"
-
 
 class SqlitePrincipalRepository(PrincipalRepository):
     """主体仓储的 SQLite 实装"""

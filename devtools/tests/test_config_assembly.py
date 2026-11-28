@@ -6,6 +6,7 @@
 - assemble：同一身份码被两份认领时拒后交的那份并点名，同一来源段内重键只留先出现的
   那一项，跨来源同名段各留各的
 - config_sources：各来源自己交标题与段，装载不成的插件那一只不进配置
+- 文件型字段不进默认配置、说明与探测取值
 """
 
 import sys
@@ -23,15 +24,16 @@ set_profile("tg.000000")
 from config_plan import adapter_sections, fake_adapter_parts  # noqa: E402
 
 from bot._managers._config_sources import config_sources  # noqa: E402
-from bundled.AI.config import CONFIG_SOURCE, ai_config  # noqa: E402
-from finshin_sdk.contracts import FieldSpec, SectionSpec  # noqa: E402
-from finshin_sdk.domain.config import ConfigPath  # noqa: E402
-from utils._config_manager import _ConfigManager  # noqa: E402
+from bundled.ai.config import CONFIG_SOURCE, AIConfig  # noqa: E402
+from finshin_sdk.contracts import FieldSpec, ProbeContext, SectionSpec  # noqa: E402
+from finshin_sdk.domain.config import ConfigPath, ConfigRef  # noqa: E402
+from finshin_sdk.domain.ids import SourceCode  # noqa: E402
 from utils.config import ensure_config  # noqa: E402
 from utils.config._io import ConfigIO  # noqa: E402
 from utils.config._schema import build_schema  # noqa: E402
-from utils.config.models import FieldSchema, TabSchema  # noqa: E402
-from utils.config.sources import ConfigSource, SourceKind, assemble  # noqa: E402
+from utils.config.models import FieldSchema, TabSchema, source_values  # noqa: E402
+from utils.config.sources import SourceEntry, SourceKind, assemble  # noqa: E402
+from utils.config_state import SourceConfigView, _ConfigManager  # noqa: E402
 
 _PROXY_VALUE = "http://127.0.0.1:7890"
 
@@ -72,21 +74,24 @@ class TestDottedSectionRoundtrip(unittest.TestCase):
 
     def test_manager_reads_assembled_section(self) -> None:
         """取值入口按来源身份与段名拼出的段名读值"""
+        from utils.config.sources import current_plan
+
         mgr = _ConfigManager()
         mgr._schema = [
             TabSchema(
                 title="连接",
-                section="adapter.tg.proxy",
-                group="adapter.tg",
-                group_title="Telegram",
-                section_id="proxy",
-                fields=[FieldSchema("proxy", "代理", "", "", str)],
+                section="proxy",
+                source="adapter.tg",
+                source_title="Telegram",
+                fields=[FieldSchema("proxy", "代理", "", _PROXY_VALUE, str)],
             )
         ]
+        mgr._schema_plan = current_plan()
         mgr.load({"adapter.tg.proxy": {"proxy": _PROXY_VALUE}})
 
         item = ConfigPath(source="adapter.tg", section="proxy", key="proxy")
-        self.assertEqual(mgr.get(item, str), _PROXY_VALUE)
+        view = SourceConfigView(mgr, "adapter.tg")
+        self.assertEqual(view.get(ConfigRef(item.section, item.key), str), _PROXY_VALUE)
 
     def test_notes_subtable_stays_out_of_memory(self) -> None:
         """notes 子表属文件说明，读盘不并进配置"""
@@ -99,7 +104,7 @@ class TestDottedSectionRoundtrip(unittest.TestCase):
             "[source.proxy.notes]\n"
             'proxy = "自动与仅配置代理两档使用该项"\n'
             "[[source]]\n"
-            'id = "plugin.AI"\n'
+            'id = "plugin.ai"\n'
             "[source.data]\n"
             "record_keep = 30.0\n"
             "[source.data.notes]\n"
@@ -113,7 +118,7 @@ class TestDottedSectionRoundtrip(unittest.TestCase):
             data,
             {
                 "adapter.tg.proxy": {"proxy": _PROXY_VALUE},
-                "plugin.AI.data": {"record_keep": 30.0},
+                "plugin.ai.data": {"record_keep": 30.0},
             },
         )
 
@@ -145,16 +150,16 @@ class TestSourceBlockShape(unittest.TestCase):
             'id = "adapter.tg"\n'
             'proxy = "本该写成 [source.proxy]"\n'
             "[[source]]\n"
-            'id = "plugin.AI"\n'
-            "[source.model]\n"
-            'api_key = "sk-真"\n',
+            'id = "plugin.ai"\n'
+            "[source.api]\n"
+            'key = "sk-真"\n',
             encoding="utf-8",
         )
 
         with self.assertLogs("Bot.Config", level="ERROR") as logs:
             data = ConfigIO(path).load()
 
-        self.assertEqual(set(data), {"adapter.tg", "plugin.AI.model"})
+        self.assertEqual(set(data), {"adapter.tg", "plugin.ai.api"})
         self.assertEqual(data["adapter.tg"]["proxy"], "本该写成 [source.proxy]")
         self.assertTrue(any("整块不进配置" in line for line in logs.output))
 
@@ -163,11 +168,11 @@ class TestSourceBlockShape(unittest.TestCase):
         path = _temp_file()
         path.write_text(
             "[[source]]\n"
-            'id = "plugin.AI"\n'
+            'id = "plugin.ai"\n'
             "[source.data]\n"
             "record_keep = 12.0\n"
             "[[source]]\n"
-            'id = "plugin.AI"\n'
+            'id = "plugin.ai"\n'
             "[source.data]\n"
             "record_keep = 99.0\n",
             encoding="utf-8",
@@ -176,7 +181,7 @@ class TestSourceBlockShape(unittest.TestCase):
         with self.assertLogs("Bot.Config", level="ERROR") as logs:
             data = ConfigIO(path).load()
 
-        self.assertEqual(data["plugin.AI.data"]["record_keep"], 12.0)
+        self.assertEqual(data["plugin.ai.data"]["record_keep"], 12.0)
         named = [line for line in logs.output if "重复" in line]
         self.assertEqual(len(named), 1, logs.output)
         self.assertIn("第 2 块", named[0])
@@ -202,40 +207,69 @@ class TestSourceAssembly(unittest.TestCase):
             list(data),
             [
                 "adapter.tg.proxy",
-                "plugin.AI.model",
-                "plugin.AI.chore",
-                "plugin.AI.data",
+                "plugin.ai.api",
+                "plugin.ai.chat",
+                "plugin.ai.data",
             ],
         )
-        self.assertEqual(data["plugin.AI.data"]["record_keep"], 30.0)
-        self.assertEqual(data["plugin.AI.data"]["waiting"], 0.5)
+        self.assertEqual(
+            data["plugin.ai.data"], {"record_keep": 30.0, "check_interval": 0.5}
+        )
         self.assertEqual(data["adapter.tg.proxy"]["mode"], "auto")
         text = path.read_text(encoding="utf-8")
-        self.assertIn("[source.chore.notes]", text)
+        self.assertIn("[source.chat.notes]", text)
+        self.assertNotIn("persona", text)
+
+    def test_file_field_stays_out_of_probe_values(self) -> None:
+        """探测取值不夹带人设文件正文"""
+        with fake_adapter_parts():
+            schema = build_schema(assemble(config_sources()))
+        tabs = tuple(tab for tab in schema if tab.source == "plugin.ai")
+        values = source_values(
+            tabs,
+            {"plugin.ai.chat": {"persona": "old.md"}},
+        )
+
+        self.assertEqual(values["chat"], {})
+
+    def test_local_plan_ignores_persona(self) -> None:
+        """本地检查的复用键与覆盖范围只含记录与运维配置"""
+        probe = CONFIG_SOURCE.probes[1]
+        context = ProbeContext(
+            data={"data": {"record_keep": 2.0, "check_interval": 3.0}},
+            source=SourceCode("plugin.ai"),
+            credential="",
+            system_proxy=None,
+        )
+
+        self.assertEqual(probe.run(context).reuse_key, (2.0, 3.0))
+        self.assertNotIn(ConfigRef("chat", "persona"), probe.covers)
 
     def test_left_column_takes_source_identity_and_title(self) -> None:
         """面板左列按来源出行，标题取交出者给的那一份"""
         with fake_adapter_parts("Telegram"):
-            schema = build_schema(assemble(config_sources()).sections)
+            schema = build_schema(assemble(config_sources()))
 
         self.assertEqual(
-            [(tab.group, tab.group_title) for tab in schema],
+            [(tab.source, tab.source_title) for tab in schema],
             [
                 ("adapter.tg", "Telegram"),
-                ("plugin.AI", "AI 设置"),
-                ("plugin.AI", "AI 设置"),
-                ("plugin.AI", "AI 设置"),
+                ("plugin.ai", "AI 设置"),
+                ("plugin.ai", "AI 设置"),
+                ("plugin.ai", "AI 设置"),
             ],
         )
 
     def test_record_settings_render_under_ai(self) -> None:
         """记录与运维挂在 AI 设置下，间隔名称与说明按新文案显示"""
         with fake_adapter_parts():
-            schema = build_schema(assemble(config_sources()).sections)
+            schema = build_schema(assemble(config_sources()))
 
-        record = next(tab for tab in schema if tab.section == "plugin.AI.data")
-        self.assertEqual(record.group, "plugin.AI")
-        self.assertEqual(record.group_title, "AI 设置")
+        record = next(
+            tab for tab in schema if tab.source == "plugin.ai" and tab.section == "data"
+        )
+        self.assertEqual(record.source, "plugin.ai")
+        self.assertEqual(record.source_title, "AI 设置")
         self.assertEqual(record.title, "记录与运维")
         self.assertEqual(record.fields[0].label, "记录保留（天）")
         self.assertEqual(record.fields[1].label, "过期检测间隔（小时）")
@@ -244,22 +278,36 @@ class TestSourceAssembly(unittest.TestCase):
             "取值范围 0.1~720，每隔多久检查一次过期记录并清理",
         )
 
+    def test_persona_renders_under_chat(self) -> None:
+        """人设行挂在「对话」段，不落记录与运维"""
+        with fake_adapter_parts():
+            schema = build_schema(assemble(config_sources()))
+
+        chat = next(
+            tab for tab in schema if tab.source == "plugin.ai" and tab.section == "chat"
+        )
+        data = next(
+            tab for tab in schema if tab.source == "plugin.ai" and tab.section == "data"
+        )
+        self.assertIn("persona", [field.key for field in chat.fields])
+        self.assertNotIn("persona", [field.key for field in data.fields])
+
     def test_ai_reads_record_settings_from_own_source(self) -> None:
         """AI 按自己声明的数据段取保留天数与检测间隔"""
         with fake_adapter_parts():
             plan = assemble(config_sources())
         manager = _ConfigManager()
-        manager._schema = build_schema(plan.sections)
-        manager.load({"plugin.AI.data": {"record_keep": 2.0, "waiting": 3.0}})
+        manager._schema = build_schema(plan)
+        manager.load({"plugin.ai.data": {"record_keep": 2.0, "check_interval": 3.0}})
+        config = AIConfig(SourceConfigView(manager, "plugin.ai"))
 
-        with patch("bundled.AI.config.config_manager", manager):
-            self.assertEqual(ai_config.keep_seconds, 2 * 24 * 60 * 60)
-            self.assertEqual(ai_config.waiting_time, 3 * 60 * 60)
+        self.assertEqual(config.keep_seconds, 2 * 24 * 60 * 60)
+        self.assertEqual(config.waiting_time, 3 * 60 * 60)
 
     def test_same_identity_rejects_the_later_source(self) -> None:
         """同一身份码被两份认领时后交的那份整份不进，并点名一句"""
-        first = ConfigSource(SourceKind.PLUGIN, "AI", "先交的来源", _AI)
-        later = ConfigSource(SourceKind.PLUGIN, "AI", "后交的来源", adapter_sections())
+        first = SourceEntry(SourceKind.PLUGIN, "ai", "先交的来源", _AI)
+        later = SourceEntry(SourceKind.PLUGIN, "ai", "后交的来源", adapter_sections())
         path = _temp_file()
         with (
             patch("utils.config.CONFIG_FILE", path),
@@ -269,7 +317,7 @@ class TestSourceAssembly(unittest.TestCase):
 
         self.assertEqual(
             list(ConfigIO(path).load()),
-            ["plugin.AI.model", "plugin.AI.chore", "plugin.AI.data"],
+            ["plugin.ai.api", "plugin.ai.chat", "plugin.ai.data"],
         )
         named = [line for line in logs.output if "被两份认领" in line]
         self.assertEqual(len(named), 1, logs.output)
@@ -278,12 +326,12 @@ class TestSourceAssembly(unittest.TestCase):
     def test_duplicate_key_in_one_section_is_refused_and_named(self) -> None:
         """同一来源同一段里键重复时只留先出现的一项，日志点名来源、段与键"""
         section = SectionSpec(
-            section="model",
-            title="模型",
+            section="api",
+            title="接口",
             fields=(
                 FieldSpec(
-                    section="model",
-                    key="api_key",
+                    section="api",
+                    key="key",
                     value_type=str,
                     default="sk-先",
                     label="API Key",
@@ -291,7 +339,7 @@ class TestSourceAssembly(unittest.TestCase):
                 ),
                 FieldSpec(
                     section="model",
-                    key="api_key",
+                    key="key",
                     value_type=str,
                     default="sk-后",
                     label="API Key",
@@ -299,16 +347,16 @@ class TestSourceAssembly(unittest.TestCase):
                 ),
             ),
         )
-        source = ConfigSource(SourceKind.PLUGIN, "AI", "AI 设置", (section,))
+        source = SourceEntry(SourceKind.PLUGIN, "ai", "AI 设置", (section,))
 
         with self.assertLogs("Bot.Config", level="ERROR") as logs:
             plan = assemble((source,))
 
-        self.assertEqual(len(plan.sections[0].spec.fields), 1)
-        self.assertEqual(plan.defaults()["plugin.AI.model"], {"api_key": "sk-先"})
+        self.assertEqual(len(plan.entries[0].sections[0].fields), 1)
+        self.assertEqual(plan.defaults()["plugin.ai.api"], {"key": "sk-先"})
         named = [line for line in logs.output if "重复" in line]
         self.assertEqual(len(named), 1, logs.output)
-        for part in ("plugin.AI", "model", "api_key"):
+        for part in ("plugin.ai", "api", "key"):
             self.assertIn(part, named[0])
 
     def test_same_section_name_from_two_sources_both_kept(self) -> None:
@@ -327,19 +375,17 @@ class TestSourceAssembly(unittest.TestCase):
                 ),
             ),
         )
-        telegram = ConfigSource(
-            SourceKind.ADAPTER, "tg", "Telegram", adapter_sections()
-        )
-        plugin = ConfigSource(SourceKind.PLUGIN, "AI", "AI 设置", (plugin_proxy,))
+        telegram = SourceEntry(SourceKind.ADAPTER, "tg", "Telegram", adapter_sections())
+        plugin = SourceEntry(SourceKind.PLUGIN, "ai", "AI 设置", (plugin_proxy,))
         path = _temp_file()
         with patch("utils.config.CONFIG_FILE", path):
             ensure_config((telegram, plugin))
 
         data = ConfigIO(path).load()
-        self.assertEqual(set(data), {"adapter.tg.proxy", "plugin.AI.proxy"})
+        self.assertEqual(set(data), {"adapter.tg.proxy", "plugin.ai.proxy"})
         self.assertEqual(data["adapter.tg.proxy"]["mode"], "auto")
         self.assertEqual(data["adapter.tg.proxy"]["url"], "")
-        self.assertEqual(data["plugin.AI.proxy"], {"proxy": "http://2.2.2.2:1080"})
+        self.assertEqual(data["plugin.ai.proxy"], {"proxy": "http://2.2.2.2:1080"})
 
     def test_plugin_that_fails_to_load_is_skipped(self) -> None:
         """装载不成的插件那一只不进配置，日志点名它"""
@@ -348,14 +394,15 @@ class TestSourceAssembly(unittest.TestCase):
             patch("utils.config.CONFIG_FILE", path),
             fake_adapter_parts(),
             patch(
-                "bot._managers._config_sources.load_plugin", side_effect=RuntimeError
+                "bot._managers._config_sources.bind_plugin_config",
+                side_effect=RuntimeError,
             ),
             self.assertLogs("Bot.Config", level="ERROR") as logs,
         ):
             ensure_config(config_sources())
 
         self.assertEqual(list(ConfigIO(path).load()), ["adapter.tg.proxy"])
-        self.assertTrue(any("AI" in line for line in logs.output))
+        self.assertTrue(any("ai" in line for line in logs.output))
 
 
 class TestUnknownTopLevel(unittest.TestCase):
@@ -385,7 +432,7 @@ class TestExistingFileUntouched(unittest.TestCase):
     def test_existing_file_is_not_rewritten(self) -> None:
         """已填过的值照留，模板里的其它键不进文件"""
         path = _temp_file()
-        ConfigIO(path).save({"plugin.AI.model": {"api_key": "sk-已填"}}, notes={})
+        ConfigIO(path).save({"plugin.ai.api": {"key": "sk-已填"}}, notes={})
         before = path.read_bytes()
 
         with patch("utils.config.CONFIG_FILE", path), fake_adapter_parts():
@@ -393,7 +440,7 @@ class TestExistingFileUntouched(unittest.TestCase):
 
         self.assertEqual(path.read_bytes(), before)
         data = ConfigIO(path).load()
-        self.assertEqual(data, {"plugin.AI.model": {"api_key": "sk-已填"}})
+        self.assertEqual(data, {"plugin.ai.api": {"key": "sk-已填"}})
 
 
 if __name__ == "__main__":

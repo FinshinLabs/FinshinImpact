@@ -36,6 +36,7 @@ class PickerMessage:
 
     # 用：ui._guide._form 新建与编辑共用的表单
     FORM_REMARK_LABEL = "备注名（可选）"
+    FORM_OWNER_LABEL = "主人 id（可选）"
     FORM_CREDENTIAL_MISSING = (
         "取不到该平台的凭证说明\n先打开平台组件确认适配器装好，再重新打开本窗"
     )

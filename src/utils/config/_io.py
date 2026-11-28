@@ -4,7 +4,6 @@
 - 全量原子保存与说明子表落盘
 """
 
-import re
 import tomllib
 from collections.abc import Iterable, Mapping
 from datetime import date, datetime, time
@@ -13,6 +12,7 @@ from typing import Any
 
 from exceptions import ConfigInputError, ConfigMissingError, ConfigOutputError
 from system.atomic_write import write_text_atomic
+from system.toml_syntax import BARE_KEY, STRING_ESCAPES
 
 from ..logger import get_logger
 from .models import AppConfigData, NotesBySection, SectionNotes, TabData
@@ -25,20 +25,6 @@ _NOTES_TABLE = "notes"
 # 来源块的表名与块头里的身份码键名
 _SOURCE_TABLE = "source"
 _IDENTITY_KEY = "id"
-
-# TOML bare key 字符集，集外的键名与表头段名一律加双引号
-_BARE_KEY = re.compile(r"[A-Za-z0-9_-]+")
-
-# basic string 的单字符转义，表外控制符走 \u00XX
-_STRING_ESCAPES = {
-    '"': '\\"',
-    "\\": "\\\\",
-    "\b": "\\b",
-    "\t": "\\t",
-    "\n": "\\n",
-    "\f": "\\f",
-    "\r": "\\r",
-}
 
 
 class ConfigIO:
@@ -176,7 +162,7 @@ def _render_value(value: Any) -> str:
 
 def _quoted_key(key: str) -> str:
     """bare 字符集外的键名与表头段名加双引号"""
-    return key if _BARE_KEY.fullmatch(key) else _quoted_str(key)
+    return key if BARE_KEY.fullmatch(key) else _quoted_str(key)
 
 
 def _quoted_str(value: str) -> str:
@@ -187,7 +173,7 @@ def _quoted_str(value: str) -> str:
     """
     parts: list[str] = []
     for char in value:
-        escape = _STRING_ESCAPES.get(char)
+        escape = STRING_ESCAPES.get(char)
         if escape:
             parts.append(escape)
         elif char < " " or char == "\x7f":

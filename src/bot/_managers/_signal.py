@@ -7,9 +7,10 @@
 import asyncio
 from typing import TYPE_CHECKING
 
+from finshin_sdk.domain.config import ConfigRef
 from ui import gui_bridge
-from utils import config_manager
 from utils.config import ProbeRecord, SourceSaveRequest, load_config
+from utils.config_state import config_manager
 
 if TYPE_CHECKING:
     from ._manager import BotManager
@@ -53,6 +54,16 @@ class SignalHandler:
             host._applier.apply_config(probes, force_restart=True)
         )
 
+    def handle_finish(self) -> None:
+        """关面板前应用待办"""
+        host = self._host
+        if host._shutdown or (
+            self._apply_task is not None and not self._apply_task.done()
+        ):
+            gui_bridge.config_finished.emit(False)
+            return
+        self._apply_task = host._loop.create_task(host._applier.finish_config())
+
     def handle_abort(self) -> None:
         """取消校验
 
@@ -70,7 +81,9 @@ class SignalHandler:
             host._logger.info("关闭已取消，恢复配置事件响应")
             host._shutdown = False
 
-    def handle_persona_committed(self, text: str, source: str) -> None:
+    def handle_persona_committed(
+        self, text: str, label: str, source: str, item: ConfigRef
+    ) -> None:
         """人设正文定稿
 
         - 关闭流程中不落盘
@@ -80,7 +93,7 @@ class SignalHandler:
             host._logger.info("关闭流程中忽略人设定稿请求")
             return
         self._commit_task = host._loop.create_task(
-            host._applier.commit_persona(text, source)
+            host._applier.commit_persona(text, label, source, item)
         )
 
     def handle_shutdown(self) -> None:

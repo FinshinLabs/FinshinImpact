@@ -168,6 +168,17 @@ def _declared_commands(manifest: PluginManifestDTO) -> tuple[str, ...]:
     )
 
 
+def plugin_code_dir(manifest: PluginManifestDTO) -> Path | None:
+    """定位插件包目录，供宿主读取随包模板"""
+    for root, pkg in _plugins_roots():
+        candidate = root / manifest.name
+        if (
+            candidate / PLUGIN_DECLARATION_FILE
+        ).is_file() and manifest.module.startswith(f"{pkg}."):
+            return _code_dir(candidate)
+    return None
+
+
 def enabled_manifests(state_path: Path) -> list[PluginManifestDTO]:
     """读取启用插件的加载记录序列
 

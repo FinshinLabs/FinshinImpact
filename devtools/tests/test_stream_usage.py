@@ -22,9 +22,9 @@ from system.profile_env import set_profile  # noqa: E402
 
 set_profile("tg.000000")
 
-from bundled.AI.core import _client  # noqa: E402
-from bundled.AI.core._client import AIClient, StreamUsage  # noqa: E402
-from bundled.AI.services import worker  # noqa: E402
+from bundled.ai.core import _client  # noqa: E402
+from bundled.ai.core._client import AIClient, StreamUsage  # noqa: E402
+from bundled.ai.services import worker  # noqa: E402
 from exceptions import HTTPStatusError  # noqa: E402
 from finshin_sdk.domain.ids import SessionKey  # noqa: E402
 
@@ -65,12 +65,12 @@ def _config() -> SimpleNamespace:
 
 async def _stream_text(lines: list[str], usage: StreamUsage) -> str:
     """按给定的 SSE 行跑一遍流式请求，交出拼全的正文"""
+    cfg = _config()
     parts: list[str] = []
     with (
-        patch.object(_client, "ai_config", _config()),
         patch.object(_client.BaseClient, "stream_post", _lines(lines)),
     ):
-        async for delta in AIClient.stream_chat(_TURN, usage):
+        async for delta in AIClient.stream_chat(cfg, _TURN, usage):
             parts.append(delta.get("content", ""))
     return "".join(parts)
 
@@ -81,7 +81,7 @@ async def _collect_with_reading(
     """按给定的端点读数收全一轮应答，连同记下的日志一起交出"""
     logged: list[str] = []
 
-    async def _fake_stream(_msg: object, sink: StreamUsage):
+    async def _fake_stream(config: object, _msg: object, sink: StreamUsage):
         sink.prompt_tokens = reading
         yield {"content": "回话"}
 
@@ -90,7 +90,7 @@ async def _collect_with_reading(
         patch.object(worker, "_logger", SimpleNamespace(debug=logged.append)),
     ):
         final_msg, has_error = await worker._collect_reply(
-            _TURN, SessionKey("tg.000000"), 3
+            _TURN, SessionKey("tg.000000"), 3, _config()
         )
     return final_msg, has_error, logged
 
@@ -152,10 +152,15 @@ class TestReasoningRetry(unittest.IsolatedAsyncioTestCase):
             return {}
 
         with (
-            patch.object(_client, "ai_config", _config()),
             patch.object(_client.BaseClient, "post_json", _fake),
         ):
-            await AIClient.probe(_TURN, 1)
+            await AIClient.probe(
+                _TURN,
+                1,
+                base_url=_config().base_url,
+                api_key=_config().api_key,
+                model=_config().model_name,
+            )
         return calls
 
     async def test_drops_field_and_remembers_after_success(self) -> None:
@@ -194,12 +199,11 @@ class TestStreamErrorLog(unittest.IsolatedAsyncioTestCase):
             yield {}
 
         with (
-            patch.object(_client, "ai_config", _config()),
             patch.object(_client.BaseClient, "stream_post", _fail),
             patch.object(_client, "_logger", SimpleNamespace(error=logged.append)),
         ):
             with self.assertRaises(HTTPStatusError):
-                async for _ in AIClient.stream_chat(_TURN):
+                async for _ in AIClient.stream_chat(_config(), _TURN):
                     pass
 
         self.assertEqual(logged, ['流式请求失败：HTTP 401 {"error": "bad key"}'])

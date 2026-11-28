@@ -34,7 +34,7 @@ def _adapter(version: str) -> InstalledAdapter:
         platform=PlatformCode("tg"),
         distribution=_ADAPTER,
         version=version,
-        requires=("aiogram==3.29.1", "finshin-sdk>=0.1.0"),
+        deps=("aiogram==3.29.1", "finshin-sdk>=0.1.0"),
         entry="finshin_adapter_tg.entry",
     )
 

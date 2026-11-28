@@ -3,14 +3,15 @@
 - 文本输入按单行和多行选控件并保持取值回填语义
 - 下拉与列表输入遵守统一取值回填协议
 - 文件入口行按参数建标题和动作按钮
-- 人设入口绑定文本输入，字段装配统一创建控件
+- 人设入口绑定来源视图，字段装配统一创建控件
 """
 
 import os
 import sys
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -30,14 +31,19 @@ from PySide6.QtWidgets import (  # noqa: E402
     QTextEdit,
 )
 
+from finshin_sdk.contracts import ProbeSpec  # noqa: E402
+from finshin_sdk.domain.config import ConfigRef  # noqa: E402
 from skin.theme import (  # noqa: E402
+    NOTICE_DIALOG,
     SETTINGS_DIALOG,
     ButtonSize,
     ButtonStyle,
     button_object_name,
 )
+from ui._dialogs import _settings as settings_mod  # noqa: E402
 from ui._dialogs._file_row import ConfigFileRow  # noqa: E402
 from ui._dialogs._persona import PersonaPreviewRow  # noqa: E402
+from ui._dialogs._persona import _edit as persona_edit  # noqa: E402
 from ui._dialogs._persona import _panel as persona_panel  # noqa: E402
 from ui._dialogs._settings import _list_widget as list_widget  # noqa: E402
 from ui._dialogs._settings._field import FieldBuilder  # noqa: E402
@@ -48,6 +54,7 @@ from ui._dialogs._settings._inputs import (  # noqa: E402
 from ui._dialogs._settings._list_widget import ConfigListRow  # noqa: E402
 from ui._primitives import ButtonSpec  # noqa: E402
 from utils.config.models import FieldSchema, TabSchema  # noqa: E402
+from utils.config.sources import SectionTable  # noqa: E402
 
 
 def _field(
@@ -57,10 +64,18 @@ def _field(
     *,
     options: tuple[tuple[str, str], ...] = (),
     required: bool = False,
+    template: str = "",
 ) -> FieldSchema:
     """造最小字段声明"""
     return FieldSchema(
-        key, "字段", "", default, value_type, options=options, required=required
+        key=key,
+        label="",
+        desc="",
+        default=default,
+        value_type=value_type,
+        options=options,
+        required=required,
+        template=template,
     )
 
 
@@ -194,15 +209,204 @@ class ConfigInputsTest(unittest.TestCase):
         buttons[1].click()
         self.assertEqual(calls, ["预览", "编辑"])
 
-    def test_persona_row_uses_owner_input_value(self) -> None:
-        owner = TextInput(_field("value", "", str), " owner-id ")
+    def test_persona_row_injects_owner_only_in_preview(self) -> None:
+        view = SimpleNamespace(
+            owner_id="owner-id", read_applied=lambda _item: "主人 {OWNER_ID}"
+        )
         row = PersonaPreviewRow()
         self.assertIsInstance(row, ConfigFileRow)
-        row.bind(owner)
+        row.bind(view, ConfigRef("chat", "persona"))
+        self.assertEqual(
+            [button.text() for button in row.findChildren(QPushButton)],
+            [
+                SETTINGS_DIALOG.persona_preview_text,
+                SETTINGS_DIALOG.persona_edit_text,
+                SETTINGS_DIALOG.persona_open_file_text,
+            ],
+        )
         with patch.object(persona_panel, "_PersonaPreviewDialog") as preview:
             row.findChildren(QPushButton)[0].click()
-        preview.assert_called_once_with("owner-id", parent=row.window())
+        preview.assert_called_once_with("主人 owner-id", parent=row.window())
         preview.return_value.exec.assert_called_once_with()
+
+    def test_persona_open_file_reveals_dir_and_resolves_disk(self) -> None:
+        target = Path("config") / "plugin.ai.chat.persona" / "main.md"
+        view = SimpleNamespace(
+            text_path=lambda _item: target,
+            read_text=lambda _item: "盘上正文",
+            read_applied=lambda _item: "上次生效",
+            template_text=lambda _item: "内置模板",
+        )
+        item = ConfigRef("chat", "persona")
+        row = PersonaPreviewRow()
+        row.bind(view, item)
+
+        with (
+            patch.object(persona_panel, "open_directory") as open_dir,
+            patch.object(persona_panel.NoticeDialog, "require") as require,
+            patch.object(persona_panel.PersonaResolveDialog, "resolve") as resolve,
+        ):
+            row.findChildren(QPushButton)[2].click()
+
+        open_dir.assert_called_once_with(target.parent)
+        require.assert_called_once_with(
+            SETTINGS_DIALOG.persona_open_file_tip.format(
+                name="main.md", button=NOTICE_DIALOG.ok_text
+            ),
+            parent=row.window(),
+        )
+        resolve.assert_called_once_with(
+            "上次生效",
+            "盘上正文",
+            SETTINGS_DIALOG.persona_label_active,
+            SETTINGS_DIALOG.persona_label_file,
+            parent=row.window(),
+            view=view,
+            item=item,
+        )
+
+    def test_persona_open_missing_file_reports_and_stops(self) -> None:
+        target = Path("config") / "plugin.ai.chat.persona" / "main.md"
+        view = SimpleNamespace(
+            text_path=lambda _item: target,
+            read_text=lambda _item: "",
+            read_applied=lambda _item: "上次生效",
+            template_text=lambda _item: "内置模板",
+        )
+        row = PersonaPreviewRow()
+        row.bind(view, ConfigRef("chat", "persona"))
+
+        with (
+            patch.object(persona_panel.NoticeDialog, "notify") as notify,
+            patch.object(persona_panel, "open_directory") as open_dir,
+            patch.object(persona_panel.PersonaResolveDialog, "resolve") as resolve,
+        ):
+            row.findChildren(QPushButton)[2].click()
+
+        notify.assert_called_once_with(
+            SETTINGS_DIALOG.persona_file_missing, parent=row.window()
+        )
+        open_dir.assert_not_called()
+        resolve.assert_not_called()
+
+    def test_persona_open_directory_failure_reports(self) -> None:
+        target = Path("config") / "plugin.ai.chat.persona" / "main.md"
+        view = SimpleNamespace(
+            text_path=lambda _item: target,
+            read_text=lambda _item: "盘上正文",
+            read_applied=lambda _item: "上次生效",
+            template_text=lambda _item: "内置模板",
+        )
+        row = PersonaPreviewRow()
+        row.bind(view, ConfigRef("chat", "persona"))
+
+        with (
+            patch.object(
+                persona_panel, "open_directory", side_effect=OSError("被占用")
+            ),
+            patch.object(persona_panel.NoticeDialog, "require") as require,
+            patch.object(persona_panel.NoticeDialog, "notify") as notify,
+            patch.object(persona_panel.PersonaResolveDialog, "resolve") as resolve,
+        ):
+            row.findChildren(QPushButton)[2].click()
+
+        notify.assert_called_once_with(
+            SETTINGS_DIALOG.persona_open_dir_fail, parent=row.window()
+        )
+        require.assert_not_called()
+        resolve.assert_not_called()
+
+    def test_persona_open_confirmed_unchanged_skips_resolve(self) -> None:
+        target = Path("config") / "plugin.ai.chat.persona" / "main.md"
+        view = SimpleNamespace(
+            text_path=lambda _item: target,
+            read_text=lambda _item: "上次生效",
+            read_applied=lambda _item: "上次生效",
+            template_text=lambda _item: "内置模板",
+        )
+        row = PersonaPreviewRow()
+        row.bind(view, ConfigRef("chat", "persona"))
+
+        with (
+            patch.object(persona_panel, "open_directory"),
+            patch.object(persona_panel.NoticeDialog, "require"),
+            patch.object(persona_panel.NoticeDialog, "notify") as notify,
+            patch.object(persona_panel.PersonaResolveDialog, "resolve") as resolve,
+        ):
+            row.findChildren(QPushButton)[2].click()
+
+        notify.assert_called_once_with(
+            SETTINGS_DIALOG.persona_resolve_same, parent=row.window()
+        )
+        resolve.assert_not_called()
+
+    def test_persona_open_confirmed_unreadable_reports(self) -> None:
+        target = Path("config") / "plugin.ai.chat.persona" / "main.md"
+        view = SimpleNamespace(
+            text_path=lambda _item: target,
+            read_text=lambda _item: "盘上正文",
+            read_applied=lambda _item: "上次生效",
+            template_text=lambda _item: "内置模板",
+        )
+        row = PersonaPreviewRow()
+        row.bind(view, ConfigRef("chat", "persona"))
+        view.read_text = MagicMock(side_effect=["盘上正文", ""])
+
+        with (
+            patch.object(persona_panel, "open_directory"),
+            patch.object(persona_panel.NoticeDialog, "require"),
+            patch.object(persona_panel.NoticeDialog, "notify") as notify,
+            patch.object(persona_panel.PersonaResolveDialog, "resolve") as resolve,
+        ):
+            row.findChildren(QPushButton)[2].click()
+
+        notify.assert_called_once_with(
+            SETTINGS_DIALOG.persona_file_read_fail, parent=row.window()
+        )
+        resolve.assert_not_called()
+
+    def test_persona_template_uses_passed_baseline(self) -> None:
+        view = SimpleNamespace(template_text=lambda _item: "内置模板")
+        item = ConfigRef("chat", "persona")
+        dialog = persona_edit.PersonaEditorDialog("编辑中", "当前基准", view, item)
+        self.addCleanup(dialog.deleteLater)
+
+        with patch.object(persona_edit.PersonaResolveDialog, "resolve") as resolve:
+            dialog._on_use_template()
+
+        resolve.assert_called_once_with(
+            "当前基准",
+            "内置模板",
+            SETTINGS_DIALOG.persona_label_active,
+            SETTINGS_DIALOG.persona_label_template,
+            parent=None,
+            view=view,
+            item=item,
+        )
+
+    def test_probe_plans_receives_source_section_values(self) -> None:
+        item = ConfigRef("api", "url")
+        seen: list[object] = []
+        spec = ProbeSpec(run=lambda ctx: seen.append(ctx) or "plan", covers=(item,))
+        plan = SectionTable((), {"plugin.ai": (spec,)})
+        values = {"plugin.ai.api": {"url": "endpoint"}}
+        tab = TabSchema("接口", "api", "plugin.ai", "AI", ())
+        dialog = SimpleNamespace(_schema=(tab,), get_modified_config=lambda: values)
+
+        with (
+            patch.object(settings_mod, "current_plan", return_value=plan),
+            patch.object(settings_mod, "read_token", return_value="token"),
+            patch.object(settings_mod, "detect_system_proxy", return_value="proxy"),
+        ):
+            plans = settings_mod.SettingsDialog.probe_plans(
+                dialog, "plugin.ai", frozenset((item,)), values
+            )
+
+        self.assertEqual(plans, ("plan",))
+        self.assertEqual(seen[0].data, {"api": values["plugin.ai.api"]})
+        self.assertEqual(str(seen[0].identity), "plugin.ai")
+        self.assertEqual(seen[0].credential, "token")
+        self.assertEqual(seen[0].system_proxy, "proxy")
 
     def test_field_builder_creates_each_input_kind(self) -> None:
         fields = [
@@ -212,8 +416,8 @@ class ConfigInputsTest(unittest.TestCase):
             _field("body", "", str),
         ]
         current_values = {"items": ["a"], "mode": "auto", "text": "abc", "body": "a\nb"}
-        current = {"plugin.AI.test": current_values}
-        tab = TabSchema("字段", "plugin.AI.test", "plugin.AI", "AI", "test", fields)
+        current = {"plugin.ai.test": current_values}
+        tab = TabSchema("字段", "test", "plugin.ai", "AI", fields)
         builder = FieldBuilder(current)
         blocks = []
         for field in fields:
@@ -231,14 +435,28 @@ class ConfigInputsTest(unittest.TestCase):
                 self.assertIsInstance(input_item.widget, widget_type)
 
         restored = {"items": ["b"], "mode": "manual", "text": "plain", "body": "x\ny"}
-        builder.restore([tab], {"plugin.AI.test": restored})
+        builder.restore([tab], {"plugin.ai.test": restored})
         for field in fields:
             self.assertEqual(builder.value_of(tab.path_of(field)), restored[field.key])
 
+    def test_field_builder_collect_skips_file_field(self) -> None:
+        file_field = _field("persona", "", str, template="persona.md")
+        value_field = _field("value", "default", str)
+        tab = TabSchema("字段", "data", "plugin.ai", "AI", (file_field, value_field))
+        builder = FieldBuilder(
+            {"plugin.ai.data": {"persona": "old.md", "value": "changed"}}
+        )
+        block = builder.build(tab, value_field, {})
+        self.addCleanup(block.deleteLater)
+
+        self.assertEqual(
+            builder.collect([tab]), {"plugin.ai.data": {"value": "changed"}}
+        )
+
     def test_field_builder_reset_uses_input_protocol(self) -> None:
         field = _field("value", "default", str)
-        tab = TabSchema("字段", "plugin.AI.test", "plugin.AI", "AI", "test", [field])
-        builder = FieldBuilder({"plugin.AI.test": {"value": "default"}})
+        tab = TabSchema("字段", "test", "plugin.ai", "AI", [field])
+        builder = FieldBuilder({"plugin.ai.test": {"value": "default"}})
         block = builder.build(tab, field, {})
         button = block.findChild(QPushButton)
         self.assertIsNotNone(button)
@@ -256,10 +474,8 @@ class ConfigInputsTest(unittest.TestCase):
         ]
         for field, value in cases:
             with self.subTest(key=field.key):
-                tab = TabSchema(
-                    "字段", "plugin.AI.test", "plugin.AI", "AI", "test", [field]
-                )
-                builder = FieldBuilder({"plugin.AI.test": {field.key: field.default}})
+                tab = TabSchema("字段", "test", "plugin.ai", "AI", [field])
+                builder = FieldBuilder({"plugin.ai.test": {field.key: field.default}})
                 block = builder.build(tab, field, {})
                 input_item = builder.inputs[tab.path_of(field)]
                 input_item.set_value(value)
@@ -277,8 +493,8 @@ class ConfigInputsTest(unittest.TestCase):
             str,
             options=(("auto", "自动"), ("manual", "手动")),
         )
-        tab = TabSchema("字段", "plugin.AI.test", "plugin.AI", "AI", "test", [field])
-        builder = FieldBuilder({"plugin.AI.test": {"mode": "auto"}})
+        tab = TabSchema("字段", "test", "plugin.ai", "AI", [field])
+        builder = FieldBuilder({"plugin.ai.test": {"mode": "auto"}})
         block = builder.build(tab, field, {})
         button = block.findChild(QPushButton)
         self.assertIsNotNone(button)

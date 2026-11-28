@@ -31,17 +31,18 @@ from finshin_sdk.contracts import (  # noqa: E402
     ProbeOutcome,
     ProbeResult,
     ProbeRow,
+    ProbeSpec,
 )
+from finshin_sdk.domain.config import ConfigRef  # noqa: E402
 from skin.messages import DialogMessage  # noqa: E402
 from skin.theme import ButtonSize, ButtonStyle, button_object_name  # noqa: E402
 from ui._bridge import gui_bridge  # noqa: E402
 from ui._dialogs import ConfigMode, Round, SettingsDialog  # noqa: E402
 from ui._windows._controllers import _save, _source_probe, _verify  # noqa: E402
-from utils import config_manager  # noqa: E402
 from utils.config import (  # noqa: E402
     ProbeRecord,
-    changed_groups,
     changed_sections,
+    changed_sources,
     validate_types,
 )
 from utils.config.models import (  # noqa: E402
@@ -49,11 +50,12 @@ from utils.config.models import (  # noqa: E402
     FieldSchema,
     TabSchema,
 )
+from utils.config_state import config_manager  # noqa: E402
 
-_GROUP = "plugin.AI"
+_SOURCE = "plugin.ai"
 _OTHER = "plugin.help"
 _TITLE = "AI 设置"
-_ITEM = "plugin.AI.model.url"
+_ITEM = "plugin.ai.api.url"
 
 
 class _Logger:
@@ -94,21 +96,35 @@ def _schema() -> list[TabSchema]:
     """AI 与帮助两类"""
     return [
         TabSchema(
-            "模型",
-            "plugin.AI.model",
-            _GROUP,
-            _TITLE,
-            "model",
-            [FieldSchema("url", "地址", "", "", str, required=True)],
-            probe=lambda _values: _plan(),
+            title="接口",
+            section="api",
+            source=_SOURCE,
+            source_title=_TITLE,
+            fields=[
+                FieldSchema(
+                    key="url",
+                    label="地址",
+                    desc="",
+                    default="",
+                    value_type=str,
+                    required=True,
+                )
+            ],
         ),
         TabSchema(
-            "帮助",
-            "plugin.help.basic",
-            _OTHER,
-            "帮助",
-            "basic",
-            [FieldSchema("mode", "模式", "", "off", str)],
+            title="帮助",
+            section="basic",
+            source=_OTHER,
+            source_title="帮助",
+            fields=[
+                FieldSchema(
+                    key="mode",
+                    label="模式",
+                    desc="",
+                    default="off",
+                    value_type=str,
+                )
+            ],
         ),
     ]
 
@@ -126,11 +142,11 @@ class _Dialog:
         self.failures: list[tuple[str, FieldErrors]] = []
 
     @property
-    def dirty_groups(self) -> list[str]:
-        return changed_groups(self._schema, self._disk, self.values)
+    def dirty_sources(self) -> list[str]:
+        return changed_sources(self._schema, self._disk, self.values)
 
     @property
-    def warning_groups(self) -> set[str]:
+    def warning_sources(self) -> set[str]:
         return set(self.warnings)
 
     def get_modified_config(self) -> dict:
@@ -139,13 +155,13 @@ class _Dialog:
     def disk_values(self) -> dict:
         return deepcopy(self._disk)
 
-    def probe_plan(self, group: str, data=None):
-        if group != _GROUP:
-            return None
-        return _plan((data or self.values)["plugin.AI.model"]["url"])
+    def probe_plans(self, source: str, changed, data=None):
+        if source != _SOURCE:
+            return ()
+        return (_plan((data or self.values)["plugin.ai.api"]["url"]),)
 
-    def group_title(self, group: str) -> str:
-        return _TITLE if group == _GROUP else "帮助"
+    def group_title(self, source: str) -> str:
+        return _TITLE if source == _SOURCE else "帮助"
 
     def set_busy(self, _busy: bool) -> None:
         pass
@@ -216,7 +232,7 @@ class SourceSaveTest(unittest.TestCase):
         self._old_config = config_manager._config
         config_manager._schema = _schema()
         self.disk = {
-            "plugin.AI.model": {"url": "http://a"},
+            "plugin.ai.api": {"url": "http://a"},
             "plugin.help.basic": {"mode": "off"},
         }
         config_manager._config = deepcopy(self.disk)
@@ -234,43 +250,43 @@ class SourceSaveTest(unittest.TestCase):
 
     def test_unchanged_without_warning_only_notifies(self) -> None:
         with patch.object(_save.NoticeDialog, "notify") as notify:
-            self.save.requested(self.dialog, _GROUP)
+            self.save.requested(self.dialog, _SOURCE)
         notify.assert_called_once()
         self.assertEqual(self.host._probe.started, [])
         self.assertEqual(self.requests, [])
 
     def test_cancel_change_does_nothing(self) -> None:
-        self.dialog.values["plugin.AI.model"]["url"] = "http://b"
+        self.dialog.values["plugin.ai.api"]["url"] = "http://b"
         with patch.object(_save.ChangeConfirmDialog, "confirm", return_value=False):
-            self.save.requested(self.dialog, _GROUP)
+            self.save.requested(self.dialog, _SOURCE)
         self.assertFalse(self.save.busy)
         self.assertEqual(self.host._probe.started, [])
         self.assertEqual(self.requests, [])
 
     def test_local_failure_never_starts_probe(self) -> None:
-        self.dialog.values["plugin.AI.model"]["url"] = ""
+        self.dialog.values["plugin.ai.api"]["url"] = ""
         with patch.object(_save.ChangeConfirmDialog, "confirm", return_value=True):
-            self.save.requested(self.dialog, _GROUP)
-        self.assertEqual(self.dialog.failures[0][0], _GROUP)
+            self.save.requested(self.dialog, _SOURCE)
+        self.assertEqual(self.dialog.failures[0][0], _SOURCE)
         self.assertEqual(self.host._probe.started, [])
         self.assertEqual(self.requests, [])
 
     def test_probe_then_manager_carries_record(self) -> None:
-        self.dialog.values["plugin.AI.model"]["url"] = "http://b"
+        self.dialog.values["plugin.ai.api"]["url"] = "http://b"
         with patch.object(_save.ChangeConfirmDialog, "confirm", return_value=True):
-            self.save.requested(self.dialog, _GROUP)
-        self.assertEqual(self.host._probe.started, [_GROUP])
+            self.save.requested(self.dialog, _SOURCE)
+        self.assertEqual(self.host._probe.started, [_SOURCE])
         record = ProbeRecord("http://b", "http://proxy")
         self.host._probe.complete(record, {})
         request = self.requests[0]
         self.assertTrue(request.write)
         self.assertFalse(hasattr(request, "restart"))
-        self.assertEqual(request.probes[_GROUP], record)
+        self.assertEqual(request.probes[_SOURCE], record)
 
     def test_warning_only_skips_confirmation_and_write(self) -> None:
-        self.dialog.warnings.add(_GROUP)
+        self.dialog.warnings.add(_SOURCE)
         with patch.object(_save.ChangeConfirmDialog, "confirm") as confirm:
-            self.save.requested(self.dialog, _GROUP)
+            self.save.requested(self.dialog, _SOURCE)
         confirm.assert_not_called()
         self.host._probe.complete(ProbeRecord("http://a", ""), {})
         self.assertFalse(self.requests[0].write)
@@ -290,7 +306,7 @@ class SourceSaveTest(unittest.TestCase):
         self.host._save = self.save
         self.host._verify = _verify.VerifyCoordinator(self.host)
         self.save._busy = True
-        self.save._pending_group = _GROUP
+        self.save._pending_source = _SOURCE
         self.host._verify.save_pending = True
         with patch.object(gui_bridge.config_abort, "emit"):
             self.host._verify.abort_pending()
@@ -299,58 +315,47 @@ class SourceSaveTest(unittest.TestCase):
 
     def test_finish_discards_all_drafts(self) -> None:
         self.dialog.is_setup = False
-        self.dialog.values["plugin.AI.model"]["url"] = "http://b"
-        with patch.object(_save.ChangeConfirmDialog, "confirm", return_value=True):
+        self.dialog.values["plugin.ai.api"]["url"] = "http://b"
+        with (
+            patch.object(_save.ChangeConfirmDialog, "confirm", return_value=True),
+            patch.object(gui_bridge.config_finish, "emit") as finish,
+        ):
             self.save.finish(self.dialog)
         self.assertEqual(self.dialog.values, self.disk)
-        self.assertTrue(self.dialog.accepted)
+        finish.assert_called_once_with()
+        self.assertFalse(self.dialog.accepted)
 
-    def test_finish_emits_verified_once_after_write(self) -> None:
-        self.dialog.warnings.add(_GROUP)
+    def test_finish_applies_pending_before_closing(self) -> None:
+        self.dialog.warnings.add(_SOURCE)
         self.save._busy = True
-        self.save._pending_group = _GROUP
+        self.save._pending_source = _SOURCE
         self.save._candidate = deepcopy(self.dialog.values)
         self.save.wrote = True
-        record = ProbeRecord("http://a", "http://proxy")
-        received: list[dict[str, ProbeRecord]] = []
-        signal = gui_bridge.config_sources_verified
-        signal.connect(received.append, f"source-verified-{self.id()}")
-        self.addCleanup(signal._instance.disconnect, received.append)
+        record = ProbeRecord(("http://a",), "http://proxy")
 
-        self.save.source_done(self.dialog, _GROUP, True, {}, record)
+        self.save.source_done(self.dialog, _SOURCE, True, {}, record)
 
         self.assertFalse(self.dialog.is_setup)
-        self.assertEqual(received, [], "转编辑态不得发送启动回执")
-        self.save.finish(self.dialog)
-        self.assertEqual(received, [{_GROUP: record}])
-        self.assertFalse(self.save._pending_apply)
+        with patch.object(gui_bridge.config_finish, "emit") as finish:
+            self.save.finish(self.dialog)
+        finish.assert_called_once_with()
+        self.save.finished(True)
         self.assertTrue(self.dialog.accepted)
 
-    def test_finish_without_write_does_not_emit_verified(self) -> None:
-        self.dialog.is_setup = False
-        received: list[dict[str, ProbeRecord]] = []
-        signal = gui_bridge.config_sources_verified
-        signal.connect(received.append, f"source-verified-{self.id()}")
-        self.addCleanup(signal._instance.disconnect, received.append)
-
-        self.save.finish(self.dialog)
-
-        self.assertEqual(received, [])
-        self.assertTrue(self.dialog.accepted)
+    def test_finish_failure_keeps_panel_open(self) -> None:
+        with patch.object(_save.NoticeDialog, "notify") as notify:
+            self.save.finished(False)
+        notify.assert_called_once()
+        self.assertFalse(self.dialog.accepted)
 
     def test_reset_pending_clears_previous_window_write(self) -> None:
         self.dialog.is_setup = False
-        self.save._pending_apply = True
+        self.save.wrote = True
         self.save.reset_pending()
-        received: list[dict[str, ProbeRecord]] = []
-        signal = gui_bridge.config_sources_verified
-        signal.connect(received.append, f"source-verified-{self.id()}")
-        self.addCleanup(signal._instance.disconnect, received.append)
-
-        self.save.finish(self.dialog)
-
-        self.assertEqual(received, [])
-        self.assertTrue(self.dialog.accepted)
+        with patch.object(gui_bridge.config_finish, "emit") as finish:
+            self.save.finish(self.dialog)
+        finish.assert_called_once_with()
+        self.assertFalse(self.save.wrote)
 
 
 class SourceDiffTest(unittest.TestCase):
@@ -359,43 +364,57 @@ class SourceDiffTest(unittest.TestCase):
     def test_missing_key_matching_default_is_not_dirty(self) -> None:
         schema = [
             TabSchema(
-                "模型",
-                "plugin.AI.model",
-                _GROUP,
-                _TITLE,
-                "model",
-                [FieldSchema("mode", "模式", "", "auto", str)],
+                title="接口",
+                section="api",
+                source=_SOURCE,
+                source_title=_TITLE,
+                fields=[
+                    FieldSchema(
+                        key="mode",
+                        label="模式",
+                        desc="",
+                        default="auto",
+                        value_type=str,
+                    )
+                ],
             )
         ]
-        values = {"plugin.AI.model": {"mode": "auto"}}
-        self.assertEqual(changed_groups(schema, {}, values), [])
-        values["plugin.AI.model"]["mode"] = "manual"
-        self.assertEqual(changed_groups(schema, {}, values), [_GROUP])
+        values = {"plugin.ai.api": {"mode": "auto"}}
+        self.assertEqual(changed_sources(schema, {}, values), [])
+        values["plugin.ai.api"]["mode"] = "manual"
+        self.assertEqual(changed_sources(schema, {}, values), [_SOURCE])
 
     def test_changed_sections_only_marks_changed_tabs(self) -> None:
         schema = [
             *_schema(),
             TabSchema(
-                "高级",
-                "plugin.AI.advanced",
-                _GROUP,
-                _TITLE,
-                "advanced",
-                [FieldSchema("mode", "模式", "", "auto", str)],
+                title="高级",
+                section="advanced",
+                source=_SOURCE,
+                source_title=_TITLE,
+                fields=[
+                    FieldSchema(
+                        key="mode",
+                        label="模式",
+                        desc="",
+                        default="auto",
+                        value_type=str,
+                    )
+                ],
             ),
         ]
         disk = {
-            "plugin.AI.model": {"url": "http://a"},
-            "plugin.AI.advanced": {"mode": "auto"},
+            "plugin.ai.api": {"url": "http://a"},
+            "plugin.ai.advanced": {"mode": "auto"},
             "plugin.help.basic": {"mode": "off"},
         }
         one = deepcopy(disk)
-        one["plugin.AI.model"]["url"] = "http://b"
+        one["plugin.ai.api"]["url"] = "http://b"
         two = deepcopy(one)
-        two["plugin.AI.advanced"]["mode"] = "manual"
+        two["plugin.ai.advanced"]["mode"] = "manual"
         cases = [
-            ("one", one, ["plugin.AI.model"]),
-            ("two", two, ["plugin.AI.model", "plugin.AI.advanced"]),
+            ("one", one, ["plugin.ai.api"]),
+            ("two", two, ["plugin.ai.api", "plugin.ai.advanced"]),
             ("none", deepcopy(disk), []),
         ]
         for name, values, expected in cases:
@@ -414,7 +433,7 @@ class SettingsDialogMarksTest(unittest.TestCase):
     def setUp(self) -> None:
         self.schema = _schema()
         self.disk = {
-            "plugin.AI.model": {"url": ""},
+            "plugin.ai.api": {"url": ""},
             "plugin.help.basic": {"mode": "off"},
         }
         errors = validate_types(self.schema, self.disk)
@@ -432,11 +451,11 @@ class SettingsDialogMarksTest(unittest.TestCase):
         self.app.processEvents()
 
     def test_initial_error_marks_whole_group(self) -> None:
-        self.assertIn(_GROUP, self.dialog.warning_groups)
-        tab = self.dialog._chrome._group_tabs[_GROUP]
+        self.assertIn(_SOURCE, self.dialog.warning_sources)
+        tab = self.dialog._chrome._source_tabs[_SOURCE]
         self.assertTrue(tab.tabText(0).startswith("⚠"))
 
-    def test_setup_bottom_has_discard_and_exit_and_source_save_is_primary(self) -> None:
+    def test_setup_bottom_has_discard_and_exit_and_source_save_is_outline(self) -> None:
         self.assertIsNone(self.dialog._chrome.save_btn)
         self.assertEqual(self.dialog._chrome.bottom_layout.count(), 2)
         bar = self.dialog._chrome.bottom_layout.itemAt(1).widget()
@@ -444,24 +463,24 @@ class SettingsDialogMarksTest(unittest.TestCase):
             [button.text() for button in bar.findChildren(QPushButton)],
             ["放弃改动", "退出程序"],
         )
-        source_button = self.dialog._chrome._group_tabs[_GROUP].cornerWidget(
+        source_button = self.dialog._chrome._source_tabs[_SOURCE].cornerWidget(
             Qt.Corner.TopRightCorner
         )
         self.assertEqual(
             source_button.objectName(),
-            button_object_name(ButtonStyle.PRIMARY, ButtonSize.SMALL),
+            button_object_name(ButtonStyle.OUTLINE, ButtonSize.SMALL),
         )
 
     def test_setup_busy_locks_navigation_and_source_save(self) -> None:
         self.dialog.set_busy(True)
         self.assertFalse(self.dialog._chrome._categories.isEnabled())
-        for tabs in self.dialog._chrome._group_tabs.values():
+        for tabs in self.dialog._chrome._source_tabs.values():
             self.assertFalse(tabs.isEnabled())
             self.assertFalse(tabs.cornerWidget(Qt.Corner.TopRightCorner).isEnabled())
 
         self.dialog.set_busy(False)
         self.assertTrue(self.dialog._chrome._categories.isEnabled())
-        for tabs in self.dialog._chrome._group_tabs.values():
+        for tabs in self.dialog._chrome._source_tabs.values():
             self.assertTrue(tabs.isEnabled())
             self.assertTrue(tabs.cornerWidget(Qt.Corner.TopRightCorner).isEnabled())
 
@@ -470,12 +489,12 @@ class SettingsDialogMarksTest(unittest.TestCase):
             next(tab.path_of(field) for tab in self.schema for field in tab.fields)
         ].widget.setText("http://b")
         self.app.processEvents()
-        self.assertIn(_GROUP, self.dialog.dirty_groups)
-        self.assertIn(_GROUP, self.dialog.warning_groups)
-        item = self.dialog._chrome._category_items[_GROUP][0]
-        tab = self.dialog._chrome._group_tabs[_GROUP]
+        self.assertIn(_SOURCE, self.dialog.dirty_sources)
+        self.assertIn(_SOURCE, self.dialog.warning_sources)
+        item = self.dialog._chrome._category_items[_SOURCE][0]
+        tab = self.dialog._chrome._source_tabs[_SOURCE]
         self.assertEqual(item.text(), "⚠ AI 设置 ✏️")
-        self.assertEqual(tab.tabText(0), "⚠ 模型 ✏️")
+        self.assertEqual(tab.tabText(0), "⚠ 接口 ✏️")
 
     def test_source_saved_clears_errors_and_returns_to_edit(self) -> None:
         tab_schema = self.schema[0]
@@ -485,22 +504,22 @@ class SettingsDialogMarksTest(unittest.TestCase):
         self.dialog._fields.inputs[item].widget.setText("http://b")
         self.app.processEvents()
 
-        self.dialog.source_saved(_GROUP, self.dialog.get_modified_config())
+        self.dialog.source_saved(_SOURCE, self.dialog.get_modified_config())
 
         self.assertFalse(self.dialog.is_setup)
-        self.assertNotIn(_GROUP, self.dialog.warning_groups)
+        self.assertNotIn(_SOURCE, self.dialog.warning_sources)
         self.assertNotIn(item, self.dialog._field_errors)
         self.assertEqual(label.styleSheet(), "")
         self.assertEqual(label.toolTip(), "")
-        self.assertEqual(self.dialog._chrome._group_tabs[_GROUP].tabText(0), "模型")
+        self.assertEqual(self.dialog._chrome._source_tabs[_SOURCE].tabText(0), "接口")
         self.assertEqual(
-            self.dialog._chrome._category_items[_GROUP][0].text(), "AI 设置"
+            self.dialog._chrome._category_items[_SOURCE][0].text(), "AI 设置"
         )
         self.assertEqual(self.dialog._chrome.bottom_layout.count(), 1)
         bar = self.dialog._chrome.bottom_layout.itemAt(0).widget()
         self.assertEqual(
             [button.text() for button in bar.findChildren(QPushButton)],
-            ["放弃改动", "完成"],
+            ["放弃改动", "关闭面板"],
         )
 
     def test_switched_setup_discards_back_to_disk(self) -> None:
@@ -524,7 +543,7 @@ class SettingsDialogMarksTest(unittest.TestCase):
         self.assertEqual(notify.call_args.args[0], DialogMessage.SETUP_DISCARDED)
         self.assertFalse(dialog.is_setup)
         self.assertEqual(dialog._fields.inputs[item].value(), "")
-        self.assertEqual(dialog.dirty_groups, [])
+        self.assertEqual(dialog.dirty_sources, [])
         dialog.deleteLater()
         self.app.processEvents()
 
@@ -534,18 +553,18 @@ class SettingsDialogMarksTest(unittest.TestCase):
         self.dialog.apply_errors(
             {**self.dialog._field_errors, other_item: "帮助未通过"}
         )
-        self.assertEqual(self.dialog.warning_groups, {_GROUP, _OTHER})
+        self.assertEqual(self.dialog.warning_sources, {_SOURCE, _OTHER})
 
         self.dialog._fields.inputs[
             self.schema[0].path_of(self.schema[0].fields[0])
         ].widget.setText("http://b")
         self.app.processEvents()
-        self.dialog.source_saved(_GROUP, self.dialog.get_modified_config())
+        self.dialog.source_saved(_SOURCE, self.dialog.get_modified_config())
 
         self.assertTrue(self.dialog.is_setup)
-        self.assertEqual(self.dialog.warning_groups, {_OTHER})
-        self.assertEqual(self.dialog._chrome._group_tabs[_GROUP].tabText(0), "模型")
-        self.assertEqual(self.dialog._chrome._group_tabs[_OTHER].tabText(0), "⚠ 帮助")
+        self.assertEqual(self.dialog.warning_sources, {_OTHER})
+        self.assertEqual(self.dialog._chrome._source_tabs[_SOURCE].tabText(0), "接口")
+        self.assertEqual(self.dialog._chrome._source_tabs[_OTHER].tabText(0), "⚠ 帮助")
         self.assertEqual(
             self.dialog._chrome._category_items[_OTHER][0].text(), "⚠ 帮助"
         )
@@ -554,59 +573,59 @@ class SettingsDialogMarksTest(unittest.TestCase):
         self.dialog.source_saved(_OTHER, self.dialog.get_modified_config())
 
         self.assertFalse(self.dialog.is_setup)
-        self.assertEqual(self.dialog.warning_groups, set())
+        self.assertEqual(self.dialog.warning_sources, set())
         self.assertEqual(self.dialog._field_errors, {})
-        self.assertEqual(self.dialog._chrome._group_tabs[_OTHER].tabText(0), "帮助")
+        self.assertEqual(self.dialog._chrome._source_tabs[_OTHER].tabText(0), "帮助")
         self.assertEqual(self.dialog._chrome._category_items[_OTHER][0].text(), "帮助")
 
     def test_mark_layouts_keep_warning_left_and_dirty_right(self) -> None:
-        section = self.schema[0].section
+        section = self.schema[0].full_section
         cases = [
             (
                 "both",
                 {section},
-                [_GROUP],
+                [_SOURCE],
                 [section],
-                {_GROUP},
+                {_SOURCE},
                 "⚠ AI 设置 ✏️",
-                "⚠ 模型 ✏️",
+                "⚠ 接口 ✏️",
             ),
             (
                 "dirty",
                 set(),
-                [_GROUP],
+                [_SOURCE],
                 [section],
                 set(),
                 "AI 设置 ✏️",
-                "模型 ✏️",
+                "接口 ✏️",
             ),
             (
                 "group",
                 set(),
-                [_GROUP],
+                [_SOURCE],
                 [],
                 set(),
                 "AI 设置 ✏️",
-                "模型",
+                "接口",
             ),
             (
                 "warning",
                 {section},
                 [],
                 [],
-                {_GROUP},
+                {_SOURCE},
                 "⚠ AI 设置",
-                "⚠ 模型",
+                "⚠ 接口",
             ),
-            ("clean", set(), [], [], set(), "AI 设置", "模型"),
+            ("clean", set(), [], [], set(), "AI 设置", "接口"),
         ]
         for name, errors, dirty, dirty_sections, warnings, category, tab in cases:
             with self.subTest(name=name):
                 self.dialog._chrome.set_error_marks(
                     errors, dirty, dirty_sections, warnings
                 )
-                item = self.dialog._chrome._category_items[_GROUP][0]
-                tabs = self.dialog._chrome._group_tabs[_GROUP]
+                item = self.dialog._chrome._category_items[_SOURCE][0]
+                tabs = self.dialog._chrome._source_tabs[_SOURCE]
                 self.assertEqual(item.text(), category)
                 self.assertEqual(tabs.tabText(0), tab)
 
@@ -633,17 +652,29 @@ class SettingsSourceValidationTest(unittest.IsolatedAsyncioTestCase):
 
         schema = deepcopy(_schema())
         other = schema[1]
-        other.fields = [FieldSchema("name", "名称", "", "", str, required=True)]
+        other.fields = [
+            FieldSchema(
+                key="name",
+                label="名称",
+                desc="",
+                default="",
+                value_type=str,
+                required=True,
+            )
+        ]
         values = {
-            "plugin.AI.model": {"url": "http://a"},
+            "plugin.ai.api": {"url": "http://a"},
             "plugin.help.basic": {"name": ""},
         }
         manager = mod.SettingsManager(lambda: "token")
+        manager.sources = (
+            SimpleNamespace(kind="plugin", code="ai", sections=(), probes=()),
+        )
         with (
             patch.object(mod, "get_schema", return_value=schema),
             patch.object(mod.config_manager, "get_all", return_value=values),
         ):
-            passed = await manager.verify_connectivity(group=_GROUP)
+            passed = await manager.verify_connectivity(source=_SOURCE)
         self.assertTrue(passed)
         self.assertEqual(manager.last_errors, {})
 
@@ -651,25 +682,129 @@ class SettingsSourceValidationTest(unittest.IsolatedAsyncioTestCase):
         from bot._managers import _settings as mod
 
         manager = mod.SettingsManager(lambda: "token")
+        manager.sources = (
+            SimpleNamespace(kind="plugin", code="ai", sections=(), probes=()),
+        )
         with (
             patch.object(mod, "get_schema", return_value=_schema()),
             patch.object(
                 mod.config_manager,
                 "get_all",
                 return_value={
-                    "plugin.AI.model": {"url": "http://a"},
+                    "plugin.ai.api": {"url": "http://a"},
                     "plugin.help.basic": {"mode": "off"},
                 },
             ),
             patch.object(mod, "run_probe_round") as run,
         ):
-            passed = await manager.verify_connectivity(group=_GROUP)
+            passed = await manager.verify_connectivity(source=_SOURCE)
+        self.assertTrue(passed)
+        run.assert_not_called()
+
+    @staticmethod
+    def _plugin_sources() -> tuple[SimpleNamespace, ...]:
+        """交两条计划、各认一项的插件来源"""
+        return (
+            SimpleNamespace(
+                kind="plugin",
+                code="ai",
+                sections=(),
+                probes=(
+                    ProbeSpec(
+                        lambda _context: _plan("url"),
+                        (ConfigRef("api", "url"),),
+                    ),
+                    ProbeSpec(
+                        lambda _context: _plan("mode"),
+                        (ConfigRef("basic", "mode"),),
+                    ),
+                ),
+            ),
+        )
+
+    async def test_save_runs_only_covered_plans(self) -> None:
+        from bot._managers import _settings as mod
+
+        calls: list[object] = []
+
+        async def fake_round(channels, _emit, _replay, _stop=None):
+            calls.append(channels)
+            return ProbeOutcome(accepted=ProbeResult(True))
+
+        manager = mod.SettingsManager(lambda: "token")
+        manager.sources = self._plugin_sources()
+        with (
+            patch.object(mod, "get_schema", return_value=_schema()),
+            patch.object(
+                mod.config_manager,
+                "get_all",
+                return_value={
+                    "plugin.ai.api": {"url": "http://a"},
+                    "plugin.help.basic": {"mode": "off"},
+                },
+            ),
+            patch.object(mod, "run_probe_round", fake_round),
+        ):
+            passed = await manager.verify_connectivity(
+                source=_SOURCE, changed=frozenset({ConfigRef("api", "url")})
+            )
+        self.assertTrue(passed)
+        self.assertEqual(len(calls), 1)
+
+    async def test_save_without_covered_change_does_not_run_network(self) -> None:
+        from bot._managers import _settings as mod
+
+        manager = mod.SettingsManager(lambda: "token")
+        manager.sources = self._plugin_sources()
+        with (
+            patch.object(mod, "get_schema", return_value=_schema()),
+            patch.object(
+                mod.config_manager,
+                "get_all",
+                return_value={
+                    "plugin.ai.api": {"url": "http://a"},
+                    "plugin.help.basic": {"mode": "off"},
+                },
+            ),
+            patch.object(mod, "run_probe_round") as run,
+        ):
+            passed = await manager.verify_connectivity(
+                source=_SOURCE, changed=frozenset()
+            )
+        self.assertTrue(passed)
+        run.assert_not_called()
+
+    async def test_startup_skips_plugin_plans(self) -> None:
+        from bot._managers import _settings as mod
+
+        manager = mod.SettingsManager(lambda: "token")
+        manager.sources = self._plugin_sources()
+        with (
+            patch.object(mod, "get_schema", return_value=_schema()),
+            patch.object(
+                mod.config_manager,
+                "get_all",
+                return_value={
+                    "plugin.ai.api": {"url": "http://a"},
+                    "plugin.help.basic": {"mode": "off"},
+                },
+            ),
+            patch.object(mod, "run_probe_round") as run,
+        ):
+            passed = await manager.verify_connectivity()
         self.assertTrue(passed)
         run.assert_not_called()
 
 
 class ProbeRecordTest(unittest.TestCase):
     """检测协调器的通过记录"""
+
+    def test_opening_rows_keep_one_conclusion(self) -> None:
+        from utils.network import RowId
+
+        rows = _source_probe._opening_rows((_plan(), _plan()))
+
+        self.assertEqual(sum(row["id"] == RowId.ADVICE for row in rows), 1)
 
     def _coordinator(self, verified=None):
         panel = SimpleNamespace(
@@ -681,8 +816,8 @@ class ProbeRecordTest(unittest.TestCase):
         coord = _source_probe.SourceProbeCoordinator(host)
         coord.verified.update(verified or {})
         coord._token = 3
-        coord._group = _GROUP
-        coord._plan = _plan()
+        coord._source = _SOURCE
+        coord._plans = (_plan(),)
         coord._done = lambda *_args: None
         return coord
 
@@ -690,15 +825,15 @@ class ProbeRecordTest(unittest.TestCase):
         coord = self._coordinator()
         outcome = ProbeOutcome(accepted=ProbeResult(True, effective="http://proxy"))
         with patch.object(_source_probe, "current_check_window", return_value=None):
-            coord._on_done(3, outcome)
+            coord._on_done(3, (outcome,))
         self.assertEqual(
-            coord.verified, {_GROUP: ProbeRecord("http://a", "http://proxy")}
+            coord.verified, {_SOURCE: ProbeRecord(("http://a",), "http://proxy")}
         )
 
     def test_fail_clears_record(self) -> None:
-        coord = self._coordinator({_GROUP: ProbeRecord("old", "")})
+        coord = self._coordinator({_SOURCE: ProbeRecord("old", "")})
         with patch.object(_source_probe, "current_check_window", return_value=None):
-            coord._on_done(3, ProbeOutcome())
+            coord._on_done(3, (ProbeOutcome(),))
         self.assertEqual(coord.verified, {})
 
     def test_pass_closes_check_window_without_result_frame(self) -> None:
@@ -711,7 +846,7 @@ class ProbeRecordTest(unittest.TestCase):
         )
         outcome = ProbeOutcome(accepted=ProbeResult(True, effective="http://proxy"))
         with patch.object(_source_probe, "current_check_window", return_value=win):
-            coord._on_done(3, outcome)
+            coord._on_done(3, (outcome,))
         win.settle_and_close.assert_called_once_with(True)
         win.apply.assert_not_called()
 
@@ -724,16 +859,16 @@ class ProbeRecordTest(unittest.TestCase):
             apply=Mock(),
         )
         with patch.object(_source_probe, "current_check_window", return_value=win):
-            coord._on_done(3, ProbeOutcome())
+            coord._on_done(3, (ProbeOutcome(),))
         win.settle_and_close.assert_not_called()
         win.apply.assert_called_once()
 
     def test_stale_token_ignored(self) -> None:
         coord = self._coordinator()
         with patch.object(_source_probe, "current_check_window", return_value=None):
-            coord._on_done(2, ProbeOutcome(accepted=ProbeResult(True)))
+            coord._on_done(2, (ProbeOutcome(accepted=ProbeResult(True)),))
         self.assertEqual(coord.verified, {})
-        self.assertIsNotNone(coord._plan)
+        self.assertIsNotNone(coord._plans)
 
 
 if __name__ == "__main__":

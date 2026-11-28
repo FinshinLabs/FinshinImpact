@@ -1,7 +1,9 @@
 """初始化管理器
 
-- 文件检查、人设对账与库结构迁移
+- 文件检查、文件型配置模板对账与库结构迁移
 """
+
+from collections.abc import Callable
 
 from data import (
     SUPPORTED_SCHEMA,
@@ -10,16 +12,16 @@ from data import (
     get_connection,
     run_migrations,
 )
+from finshin_sdk.domain.config import ConfigRef
 from skin.messages import DialogMessage
+from system.digest import text_digest
 from ui import gui_bridge
-from utils.init_files import (
-    PersonaSync,
-    init_project_files,
-    sync_persona_template,
-)
+from utils.config.files import stamp_path
+from utils.config.sources import SourceEntry, source_identity
+from utils.config_state import SourceConfigView, config_manager, config_view
+from utils.init_files import init_project_files
 from utils.lifecycle import register_lifecycle
 from utils.paths import DB_BACKUP_DIR, DB_FILE
-from utils.persona import applied_persona_text, load_persona_cache, read_persona_file
 
 from ._base import BaseManager
 
@@ -29,57 +31,87 @@ class InitializationManager(BaseManager):
 
     LOGGER_NAME = "Init"
 
+    def __init__(self, sources: Callable[[], tuple[SourceEntry, ...]]) -> None:
+        super().__init__()
+        self._sources = sources
+
     async def _execute(self) -> None:
         """建好路径再升库结构"""
         self._init_files()
         await self._migrate_database()
 
     def _init_files(self) -> None:
-        """建好路径并按磁盘正文装填生效正文
-
-        - 建好路径并按盘上正文装填生效正文
-        """
+        """建好运行目录"""
         self.logger.info("正在创建路径...")
         init_project_files()
-        load_persona_cache()
 
-    def sync_persona(self) -> bool:
-        """内置模板对账
+    def _file_views(
+        self,
+    ) -> tuple[tuple[SourceEntry, SourceConfigView, ConfigRef], ...]:
+        """列出本轮声明里的文件型配置项"""
+        items: list[tuple[SourceEntry, SourceConfigView, ConfigRef]] = []
+        for entry in self._sources():
+            source = source_identity(entry.kind, entry.code)
+            view = config_view(source, entry.template_root)
+            for tab in config_manager.schema:
+                if tab.source != source:
+                    continue
+                for field in tab.fields:
+                    if field.template:
+                        items.append((entry, view, ConfigRef(tab.section, field.key)))
+        return tuple(items)
 
-        - 返回正文是否自动换过新版
-        """
-        result = sync_persona_template()
-
-        # 对账可能补建过副本，按存档重装一遍才是最终正文
-        load_persona_cache()
-        if result == PersonaSync.NOTIFY:
-            gui_bridge.request_persona_update.emit()
-        return result == PersonaSync.UPDATED
+    def sync_persona(self) -> tuple[tuple[str, ConfigRef, str], ...]:
+        """按模板戳决定自动更新、提示或保持不变"""
+        updates: list[tuple[str, ConfigRef, str]] = []
+        for entry, view, item in self._file_views():
+            template = view.template_text(item)
+            target = view.text_path(item)
+            if not template or target is None:
+                continue
+            digest = text_digest(template)
+            try:
+                stamp = stamp_path(target).read_text(encoding="utf-8").strip()
+            except OSError:
+                stamp = ""
+            try:
+                disk = target.read_bytes().decode("utf-8")
+                normalized = disk.replace("\r\n", "\n")
+                disk_digest = text_digest(normalized)
+            except (OSError, UnicodeDecodeError):
+                continue
+            if normalized == template or stamp == digest:
+                view.stamp_template(item, digest)
+                continue
+            if disk_digest == stamp:
+                updates.append((str(view.source), item, template))
+                continue
+            source = str(view.source)
+            gui_bridge.request_persona_update.emit(source, item, entry.template_root)
+            return ()
+        return tuple(updates)
 
     def detect_external_persona(self) -> None:
-        """比对实例文件与上次生效存档
-
-        - 文件读不出即直接返回
-        - 两份不一致才发信号，由界面开合一拍板窗
-        """
-        disk = read_persona_file()
-        if disk is None:
-            return
-        applied = applied_persona_text()
-        if disk == applied:
-            return
-        gui_bridge.request_persona_resolve.emit(
-            applied,
-            disk,
-            DialogMessage.SETUP_PERSONA_LABEL_SAVED,
-            DialogMessage.SETUP_PERSONA_LABEL_FILE,
-        )
+        """外部正文与生效存档不同即开拍板窗"""
+        for entry, view, item in self._file_views():
+            disk = view.read_text(item)
+            if not disk:
+                continue
+            applied = view.read_applied(item) or view.template_text(item)
+            if disk == applied:
+                continue
+            gui_bridge.request_persona_resolve.emit(
+                applied,
+                disk,
+                DialogMessage.SETUP_PERSONA_LABEL_SAVED,
+                DialogMessage.SETUP_PERSONA_LABEL_FILE,
+                str(view.source),
+                item,
+                entry.template_root,
+            )
 
     async def _migrate_database(self) -> None:
-        """补做迁移并拒绝读不懂的库结构
-
-        - 库连接打开即挂上退出清理，进程退出时合并 WAL
-        """
+        """补做迁移并拒绝读不懂的库结构"""
         conn = await get_connection(DB_FILE)
         register_lifecycle(close_all, "SQLite 库连接", "hook_async")
         await run_migrations(conn, DB_FILE, DB_BACKUP_DIR)

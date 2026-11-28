@@ -4,13 +4,15 @@
 - 对话任务入队分发
 """
 
+from functools import partial
+
 from finshin_sdk.contracts import HandlerContext, MessageRoute
 from finshin_sdk.domain import ChatScope, CommandRole
 from utils.logger import get_logger
 
 from ..._shared.access import role_of
 from ..._shared.messages import BotMessage
-from ..config import ai_config
+from ..config import AIConfig
 from ..services import handle_ai_chat
 
 _logger = get_logger("Plg.AI.Chat")
@@ -33,7 +35,7 @@ async def _denied_private(ctx: HandlerContext) -> bool:
     return await role_of(event.principal) == CommandRole.MEMBER
 
 
-async def _triggers_chat(ctx: HandlerContext) -> bool:
+async def _triggers_chat(config: AIConfig, ctx: HandlerContext) -> bool:
     """判定这条消息要交给 AI 应答
 
     - 命令与非法形态一律让行，命令路由优先
@@ -60,7 +62,7 @@ async def _triggers_chat(ctx: HandlerContext) -> bool:
                 return True
             return any(
                 keyword.lower() in event.content.text.lower()
-                for keyword in ai_config.group_triggers
+                for keyword in config.group_triggers
             )
         case _:
             return False  # 其他类型一律忽略
@@ -77,7 +79,9 @@ async def _process_ai_chat(platform_raw: object, ctx: HandlerContext) -> None:
     await handle_ai_chat(ctx)
 
 
-routes = (
-    MessageRoute(_denied_private, _deny_private),
-    MessageRoute(_triggers_chat, _process_ai_chat),
-)
+def get_routes(config: AIConfig) -> tuple[MessageRoute, ...]:
+    """交本实例的有序路由"""
+    return (
+        MessageRoute(_denied_private, _deny_private),
+        MessageRoute(partial(_triggers_chat, config), _process_ai_chat),
+    )

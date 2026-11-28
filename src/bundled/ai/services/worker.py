@@ -1,12 +1,13 @@
 """对话工作循环
 
 - 流式接收、会话落库与记录持久化
-- 上下文超线从最旧一组问答丢起，丢空仍超即回一句不调模型
+- 上下文丢空仍超即回一句，不调模型
 """
 
 import asyncio
 import time
 from collections.abc import AsyncGenerator
+from pathlib import Path
 from typing import Any, Literal
 
 from finshin_sdk.contracts import HandlerContext
@@ -16,7 +17,7 @@ from finshin_sdk.exceptions import DomainError, MessageVanishedError
 from utils.logger import get_logger
 
 from ..._shared.messages import BotMessage
-from ..config import ai_config
+from ..config import AIConfig
 from ..core import AIClient, StreamUsage, purge_stale, save_session
 from ..markdown import strip_model_marks
 from ..utils import (
@@ -33,7 +34,7 @@ _logger = get_logger("Plg.AI.Worker")
 
 
 def _save_conversation_record(
-    key: SessionKey, event: InboundEventDTO, final_msg: str
+    key: SessionKey, event: InboundEventDTO, final_msg: str, record_dir: Path
 ) -> None:
     """写入对话记录
 
@@ -47,14 +48,14 @@ def _save_conversation_record(
         f"AI回复：\n{final_msg}\n\n\n"
     )
     try:
-        with open(ai_config.record_dir / f"{key}.md", "a", encoding="utf8") as f:
+        with open(record_dir / f"{key}.md", "a", encoding="utf8") as f:
             f.write(wrt)
     except Exception as e:
         _logger.send_error("保存本地对话记录失败", e)
 
 
 async def _handle_ai_message(
-    msg: list[dict[str, str]], usage: StreamUsage
+    msg: list[dict[str, str]], usage: StreamUsage, config: AIConfig
 ) -> AsyncGenerator[tuple[Literal["final", "error"], Any], None]:
     """处理 AI 流式数据
 
@@ -63,7 +64,7 @@ async def _handle_ai_message(
     current_msg = ""
 
     try:
-        async for delta in AIClient.stream_chat(msg, usage):
+        async for delta in AIClient.stream_chat(config, msg, usage):
             if (content := delta.get("content")) is not None:
                 if content.startswith("\n\n"):
                     content = content[2:]
@@ -74,7 +75,7 @@ async def _handle_ai_message(
 
 
 async def _collect_reply(
-    turns: list[dict[str, str]], key: SessionKey, tokens: int
+    turns: list[dict[str, str]], key: SessionKey, tokens: int, config: AIConfig
 ) -> tuple[str, bool]:
     """收全一轮应答
 
@@ -84,7 +85,7 @@ async def _collect_reply(
     final_msg = ""
     has_error = False
     usage = StreamUsage()
-    async for event_type, data in _handle_ai_message(turns, usage):
+    async for event_type, data in _handle_ai_message(turns, usage, config):
         match event_type:
             case "final":
                 final_msg = data
@@ -99,7 +100,7 @@ async def _collect_reply(
     return final_msg, has_error
 
 
-async def worker_loop(ctx: HandlerContext) -> None:
+async def worker_loop(ctx: HandlerContext, config: AIConfig) -> None:
     """核心工作循环"""
     text = ctx.event.content.text
     if not text:
@@ -113,26 +114,27 @@ async def worker_loop(ctx: HandlerContext) -> None:
     session_key = make_session_key(ctx.event.principal)
 
     # 人设轮每轮按当前配置与磁盘正文重取，库里那行人设正文只当版本标记
-    persona = ai_config.init[0]["content"]
+    persona = config.init[0]["content"]
+    prompt_text = config.prompt
 
-    # 库里的人设版本对不上即换过人设或主人，所有人的记录连带库一起清
-    snapshot = await purge_stale(persona, session_key)
+    # 人设正文版本对不上即清全部历史
+    snapshot = await purge_stale(persona, session_key, config.record_dir)
 
     window = open_window(persona, snapshot.messages)
     prompt = compose_user_text(ctx.event)
 
     # 超线从最旧一组问答丢起，丢空仍超即不再调模型，本轮不入库不落记录
-    limit = ai_config.context_tokens
-    history, tokens = fit_history(persona, window[1:], prompt, limit)
+    limit = config.context_tokens
+    history, tokens = fit_history(prompt_text, window[1:], prompt, limit)
     if tokens > limit:
         await ctx.send(BotMessage.AI_CONTEXT_OVERFLOW, quote=True)
         return
     window = (window[0], *history)
 
-    msg = build_turns(persona=persona, history=history, thisinput=prompt)
+    msg = build_turns(persona=prompt_text, history=history, thisinput=prompt)
 
     try:
-        final_msg, has_error = await _collect_reply(msg, session_key, tokens)
+        final_msg, has_error = await _collect_reply(msg, session_key, tokens, config)
         if has_error or not final_msg:
             await ctx.send(BotMessage.AI_UNAVAILABLE, quote=True)
             return
@@ -146,7 +148,11 @@ async def worker_loop(ctx: HandlerContext) -> None:
         await save_session(session_key, (*window, *make_rows(ctx.event, final_msg)))
 
         await asyncio.to_thread(
-            _save_conversation_record, session_key, ctx.event, final_msg
+            _save_conversation_record,
+            session_key,
+            ctx.event,
+            final_msg,
+            config.record_dir,
         )
 
     except DomainError:

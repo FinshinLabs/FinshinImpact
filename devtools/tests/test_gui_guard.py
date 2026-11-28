@@ -64,7 +64,7 @@ class TestGuiGuard(unittest.TestCase):
         owned: list[tuple[str, BaseException]] = []
         with (
             patch.object(ctrl.logger, "send_error", lambda d, e: owned.append((d, e))),
-            patch.object(_system, "activate_explorer", side_effect=OSError("被占用")),
+            patch.object(_system, "open_directory", side_effect=OSError("被占用")),
         ):
             ctrl.execute()
 
@@ -77,7 +77,7 @@ class TestGuiGuard(unittest.TestCase):
         owned: list[tuple[str, BaseException]] = []
         with (
             patch.object(ctrl.logger, "send_error", lambda d, e: owned.append((d, e))),
-            patch.object(_system, "activate_explorer", side_effect=ValueError("意外")),
+            patch.object(_system, "open_directory", side_effect=ValueError("意外")),
         ):
             self.assertIsNone(ctrl.execute())
 

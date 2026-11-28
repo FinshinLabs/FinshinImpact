@@ -42,9 +42,7 @@ _EMPTY_PAGE = (
 def _errors(count: int) -> dict[ConfigPath, str]:
     """造 count 条字段错"""
     return {
-        ConfigPath(
-            source=SourceCode("plugin.AI"), section="model", key=f"key{i}"
-        ): "短句"
+        ConfigPath(source=SourceCode("plugin.ai"), section="api", key=f"key{i}"): "短句"
         for i in range(count)
     }
 

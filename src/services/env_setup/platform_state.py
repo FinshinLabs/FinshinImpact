@@ -95,17 +95,6 @@ def release_blocked(
     """适配器这一版的挡装理由
 
     - 能装交出空串
-    - 按本机接口包落在不在这一版声明的要求之内判
-    """
-    return _install_blocked(rows, row, release)
-
-
-def _install_blocked(
-    rows: Sequence[ComponentRow], row: ComponentRow, release: ReleaseRow
-) -> str:
-    """这只适配器这一版的挡装下一步
-
-    - 能装交出空串
     - 要接口包已在本机，且落在要装那一版声明的要求之内
     - 那一版没写要求即按本机已装适配器的声明判
     - 版本串读不懂算没到位

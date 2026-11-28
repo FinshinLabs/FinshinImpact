@@ -46,7 +46,7 @@ def _adapter(version: str) -> InstalledAdapter:
         platform=PlatformCode("tg"),
         distribution=_ADAPTER,
         version=version,
-        requires=("aiogram==3.29.1", "finshin-sdk>=0.1.0"),
+        deps=("aiogram==3.29.1", "finshin-sdk>=0.1.0"),
         entry="finshin_adapter_tg.entry",
     )
 
@@ -484,7 +484,7 @@ class TestInstallBlocked(unittest.TestCase):
             with self.subTest(sdk=sdk):
                 rows = _rows(sdk, "")
                 self.assertEqual(
-                    mod._install_blocked(rows, _adapter_row(rows), self._TARGET),
+                    mod.release_blocked(rows, _adapter_row(rows), self._TARGET),
                     want,
                 )
 
@@ -503,7 +503,7 @@ class TestInstallBlocked(unittest.TestCase):
                 ):
                     rows = _rows(sdk, "0.1.0")
                 self.assertEqual(
-                    mod._install_blocked(rows, _adapter_row(rows), self._TARGET),
+                    mod.release_blocked(rows, _adapter_row(rows), self._TARGET),
                     want,
                 )
 

@@ -45,7 +45,7 @@ DECLARATION = PluginDeclaration(
 def _write_code(plugin_dir: Path, source: str = _HEAD) -> None:
     """写一份插件代码声明"""
     plugin_dir.mkdir(parents=True, exist_ok=True)
-    (plugin_dir / "_declaration.py").write_text(source, encoding="utf-8")
+    (plugin_dir / "declaration.py").write_text(source, encoding="utf-8")
 
 
 def _write_project(
@@ -100,7 +100,7 @@ class PluginDeclarationCase(unittest.TestCase):
         with self.assertRaises(plugin_declaration.PluginDeclarationError) as caught:
             plugin_declaration._read_code_declaration(plugin_dir)
         message = str(caught.exception)
-        self.assertIn("_declaration.py:", message)
+        self.assertIn("declaration.py:", message)
         self.assertIn(expected, message)
 
 
@@ -353,7 +353,7 @@ DECLARATION = PluginDeclaration(title=build(), summary="b", assets=(), help=())
         with self.assertRaises(plugin_declaration.PluginDeclarationError) as caught:
             plugin_declaration._read_code_declaration(plugin_dir)
 
-        self.assertIn("_declaration.py:4:", str(caught.exception))
+        self.assertIn("declaration.py:4:", str(caught.exception))
 
 
 if __name__ == "__main__":

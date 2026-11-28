@@ -21,6 +21,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
 from system.migrations import run_all  # noqa: E402
 from system.migrations._0001_old_layout import apply, matches  # noqa: E402
+from system.migrations._0002_ai_layout import apply as apply_current
+from system.migrations._0002_ai_layout import matches as matches_current
 from system.migrations._runner import MigrationInstance  # noqa: E402
 
 _ROOT = Path("tg.000000")
@@ -149,12 +151,15 @@ class TestRunner(unittest.TestCase):
             config.write_text(_OLD, encoding="utf-8")
 
             self.assertEqual(run_all(Path(tmp), report=lambda _: None), 1)
-            migrated = tomllib.loads(config.read_text(encoding="utf-8"))
+            migrated = tomllib.loads(
+                (instance / "config" / "config.toml").read_text(encoding="utf-8")
+            )
             self.assertEqual(
                 [block["id"] for block in migrated["source"]],
-                ["adapter.tg", "plugin.AI"],
+                ["adapter.tg", "plugin.ai"],
             )
-            self.assertTrue((instance / "config.toml.bak").is_file())
+            self.assertTrue((instance / "config" / "config.toml.bak").is_file())
+            self.assertFalse((instance / "config.toml").exists())
             self.assertEqual(run_all(Path(tmp), report=lambda _: None), 0)
 
     def test_core_data_writes_once_with_backup(self) -> None:
@@ -166,16 +171,18 @@ class TestRunner(unittest.TestCase):
             config.write_text(_CORE_DATA, encoding="utf-8")
 
             self.assertEqual(run_all(Path(tmp), report=lambda _: None), 1)
-            migrated = tomllib.loads(config.read_text(encoding="utf-8"))
+            migrated = tomllib.loads(
+                (instance / "config" / "config.toml").read_text(encoding="utf-8")
+            )
             self.assertEqual(
-                [block["id"] for block in migrated["source"]], ["plugin.AI"]
+                [block["id"] for block in migrated["source"]], ["plugin.ai"]
             )
             self.assertEqual(
                 migrated["source"][0]["data"],
-                {"record_keep": 12.0, "waiting": 2.0},
+                {"record_keep": 12.0, "check_interval": 2.0},
             )
             self.assertEqual(
-                (instance / "config.toml.bak").read_text(encoding="utf-8"),
+                (instance / "config" / "config.toml.bak").read_text(encoding="utf-8"),
                 _CORE_DATA,
             )
             self.assertEqual(run_all(Path(tmp), report=lambda _: None), 0)
@@ -189,10 +196,13 @@ class TestRunner(unittest.TestCase):
             config.write_text(_OLD, encoding="utf-8")
             run_all(Path(tmp), report=lambda _: None)
 
+            (instance / "config" / "config.toml").unlink()
             config.write_text(_OLD.replace("sk-test", "sk-second"), encoding="utf-8")
             self.assertEqual(run_all(Path(tmp), report=lambda _: None), 1)
 
-            backup = (instance / "config.toml.bak").read_text(encoding="utf-8")
+            backup = (instance / "config" / "config.toml.bak").read_text(
+                encoding="utf-8"
+            )
             self.assertEqual(backup, _OLD)
 
     def test_config_and_state_in_one_pass(self) -> None:
@@ -208,15 +218,18 @@ class TestRunner(unittest.TestCase):
             lines: list[str] = []
             self.assertEqual(run_all(Path(tmp), report=lines.append), 1)
 
-            migrated = tomllib.loads(config.read_text(encoding="utf-8"))
+            migrated = tomllib.loads(
+                (instance / "config" / "config.toml").read_text(encoding="utf-8")
+            )
             self.assertEqual(
                 [block["id"] for block in migrated["source"]][:2],
-                ["adapter.tg", "plugin.AI"],
+                ["adapter.tg", "plugin.ai"],
             )
             self.assertFalse((instance / "plugins.toml").exists())
             self.assertTrue(any("插件状态" in line for line in lines))
             self.assertEqual(
-                (instance / "config.toml.bak").read_text(encoding="utf-8"), _OLD
+                (instance / "config" / "config.toml.bak").read_text(encoding="utf-8"),
+                _OLD,
             )
 
 
@@ -294,6 +307,245 @@ class TestPluginState(unittest.TestCase):
             self.assertEqual(run_all(Path(tmp), report=lines.append), 0)
             self.assertTrue((instance / "plugins.toml").is_file())
             self.assertTrue(any("读不出" in line for line in lines))
+
+
+class TestCurrentLayout(unittest.TestCase):
+    """0.4.0 配置与文件型人设迁移"""
+
+    def test_renames_ai_and_moves_owner(self) -> None:
+        """旧来源、段与键改齐，主人搬进实例身份"""
+        document = tomllib.loads(
+            """[[source]]
+id = "plugin.AI"
+
+[source.model]
+base_url = "https://example.test/v1"
+api_key = "sk-old"
+context_k = "custom"
+context_custom_k = 24.0
+
+[source.chore]
+owner = "123"
+triggers = ["bot"]
+
+[source.data]
+waiting = 1.5
+"""
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            profile = root / "profile.json"
+            profile.write_text(_PROFILE, encoding="utf-8")
+
+            changed, _ = apply_current(MigrationInstance(root=root, document=document))
+
+            self.assertTrue(changed)
+            self.assertEqual(
+                [block["id"] for block in document["source"]], ["plugin.ai"]
+            )
+            block = document["source"][0]
+            self.assertNotIn("model", block)
+            self.assertNotIn("chore", block)
+            self.assertEqual(block["api"]["context"], "custom")
+            self.assertEqual(block["api"]["context_custom"], 24.0)
+            self.assertEqual(block["api"]["url"], "https://example.test/v1")
+            self.assertEqual(block["api"]["key"], "sk-old")
+            self.assertNotIn("owner", block["chat"])
+            self.assertEqual(block["data"]["check_interval"], 1.5)
+            self.assertEqual(
+                json.loads(profile.read_text(encoding="utf-8"))["owner"], "123"
+            )
+            self.assertTrue((root / "profile.json.bak").is_file())
+
+    def test_new_values_win(self) -> None:
+        """新来源已有段与键时保留新值"""
+        document = tomllib.loads(
+            """[[source]]
+id = "plugin.AI"
+
+[source.model]
+model = "old"
+
+[[source]]
+id = "plugin.ai"
+
+[source.api]
+model = "new"
+"""
+        )
+
+        changed, _ = apply_current(_instance(document))
+
+        self.assertTrue(changed)
+        self.assertEqual(document["source"][0]["api"]["model"], "new")
+        self.assertEqual(len(document["source"]), 1)
+
+    def test_missing_profile_keeps_owner(self) -> None:
+        """自描述文件缺失时不删旧主人"""
+        document = tomllib.loads(
+            """[[source]]
+id = "plugin.AI"
+
+[source.chore]
+owner = "123"
+"""
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            instance = MigrationInstance(root=Path(tmp), document=document)
+            apply_current(instance)
+
+        self.assertEqual(document["source"][0]["chat"]["owner"], "123")
+        self.assertTrue(matches_current(instance))
+
+    def test_moves_persona_files(self) -> None:
+        """旧人设三件搬进配置项目录，主文件内容不变"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            old_dir = root / "persona"
+            old_dir.mkdir()
+            (old_dir / "persona.md").write_text("{OWNER_ID} 原文", encoding="utf-8")
+            (old_dir / "applied.cache").write_text("{OWNER_ID} 原文", encoding="utf-8")
+            (old_dir / "template.sha256").write_text("digest", encoding="utf-8")
+
+            changed, _ = apply_current(MigrationInstance(root=root, document={}))
+
+            target = root / "config" / "plugin.ai.chat.persona"
+            self.assertTrue(changed)
+            self.assertFalse(old_dir.exists())
+            self.assertEqual(
+                (target / "main.md").read_text(encoding="utf-8"), "{OWNER_ID} 原文"
+            )
+            self.assertEqual(
+                (target / "cache").read_text(encoding="utf-8"),
+                "{OWNER_ID} 原文",
+            )
+            self.assertEqual((target / "sha").read_text(encoding="utf-8"), "digest")
+
+    def test_merge_renames_notes_from_old_source(self) -> None:
+        """旧来源段的说明子表键跟着字段键改名"""
+        document = tomllib.loads(
+            """[[source]]
+id = "plugin.AI"
+
+[source.model]
+base_url = "https://example.test/v1"
+
+[source.model.notes]
+base_url = "旧说明"
+"""
+        )
+
+        changed, _ = apply_current(_instance(document))
+
+        self.assertTrue(changed)
+        api = document["source"][0]["api"]
+        self.assertEqual(api["url"], "https://example.test/v1")
+        self.assertEqual(api["notes"], {"url": "旧说明"})
+        self.assertNotIn("base_url", api["notes"])
+
+    def test_renames_notes_of_proxy(self) -> None:
+        """代理说明子表的键跟着两键改名"""
+        document = tomllib.loads(
+            """[[source]]
+id = "adapter.tg"
+
+[source.proxy]
+proxy_mode = "cfg"
+
+[source.proxy.notes]
+proxy_mode = "模式说明"
+"""
+        )
+
+        changed, _ = apply_current(_instance(document))
+
+        self.assertTrue(changed)
+        values = document["source"][0]["proxy"]
+        self.assertEqual(values["mode"], "cfg")
+        self.assertEqual(values["notes"], {"mode": "模式说明"})
+        self.assertFalse(matches_current(_instance(document)))
+
+    def test_renames_proxy_keys(self) -> None:
+        """代理两键在来源块里按新名落定"""
+        document = tomllib.loads(
+            """[[source]]
+id = "adapter.tg"
+
+[source.proxy]
+proxy_mode = "cfg"
+proxy = "http://proxy.test:1080"
+"""
+        )
+
+        changed, _ = apply_current(_instance(document))
+
+        self.assertTrue(changed)
+        values = document["source"][0]["proxy"]
+        self.assertEqual(values["mode"], "cfg")
+        self.assertEqual(values["url"], "http://proxy.test:1080")
+        self.assertNotIn("proxy_mode", values)
+        self.assertNotIn("proxy", values)
+        self.assertFalse(matches_current(_instance(document)))
+
+    def test_proxy_new_values_win(self) -> None:
+        """新键已有值时保留新值，旧键删除"""
+        document = tomllib.loads(
+            """[[source]]
+id = "adapter.tg"
+
+[source.proxy]
+mode = "direct"
+proxy_mode = "auto"
+url = "http://new.test"
+proxy = "http://old.test"
+"""
+        )
+
+        changed, _ = apply_current(_instance(document))
+
+        self.assertTrue(changed)
+        values = document["source"][0]["proxy"]
+        self.assertEqual(values["mode"], "direct")
+        self.assertEqual(values["url"], "http://new.test")
+        self.assertNotIn("proxy_mode", values)
+        self.assertNotIn("proxy", values)
+
+    def test_proxy_keys_left_on_other_sources(self) -> None:
+        """别的来源块里的同名键不动"""
+        document = tomllib.loads(
+            """[[source]]
+id = "plugin.ai"
+
+[source.network]
+proxy_mode = "auto"
+"""
+        )
+
+        changed, _ = apply_current(_instance(document))
+
+        self.assertFalse(changed)
+        self.assertEqual(document["source"][0]["network"]["proxy_mode"], "auto")
+
+    def test_conflicting_persona_files_do_not_repeat_migration(self) -> None:
+        """新位置已有文件时保留两边，下次启动不再反复命中"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            old_dir = root / "persona"
+            target = root / "config" / "plugin.ai.chat.persona"
+            old_dir.mkdir()
+            target.mkdir(parents=True)
+            (old_dir / "persona.md").write_text("旧正文", encoding="utf-8")
+            (target / "main.md").write_text("新正文", encoding="utf-8")
+            instance = MigrationInstance(root=root, document={})
+
+            changed, _ = apply_current(instance)
+
+            self.assertFalse(changed)
+            self.assertFalse(matches_current(instance))
+            self.assertEqual(
+                (old_dir / "persona.md").read_text(encoding="utf-8"), "旧正文"
+            )
+            self.assertEqual((target / "main.md").read_text(encoding="utf-8"), "新正文")
 
 
 class TestScriptNames(unittest.TestCase):

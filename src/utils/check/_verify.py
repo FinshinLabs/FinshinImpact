@@ -189,7 +189,7 @@ async def run_probe_round(
 
 
 def local_row(
-    schema: AppSchema, config: AppConfigData, *, group: str | None = None
+    schema: AppSchema, config: AppConfigData, *, source: str | None = None
 ) -> tuple[dict, FieldErrors]:
     """本地配置校验
 
@@ -197,7 +197,7 @@ def local_row(
     - 结果并入整表首帧先行显示，不等网络探测
     - 给了来源即只校验本来源
     """
-    errors = validate_types(schema, config, group=group)
+    errors = validate_types(schema, config, source=source)
     frame = {
         "id": RowId.LOCAL,
         "title": CheckMessage.ROW_LOCAL,

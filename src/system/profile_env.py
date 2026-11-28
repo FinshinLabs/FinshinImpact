@@ -24,16 +24,12 @@ _CODE_PATTERN = re.compile(r"[A-Za-z0-9-](?:[A-Za-z0-9.-]*[A-Za-z0-9-])?")
 _ROOT_MARKERS = (".git", PROJECT_MANIFEST_FILE)
 
 # 实例与资源标识符，各方必须取同一个值
-INSTANCE_PROFILE_NAME = "profile.json"  # 自描述文件，token 与备注名的唯一载体
-INSTANCE_PERSONA_DIR_NAME = "persona"
-INSTANCE_PERSONA_NAME = "persona.md"
-INSTANCE_PERSONA_TEMPLATE_NAME = "template.sha256"  # 记最近一次打过交道的模板指纹
-INSTANCE_PERSONA_APPLIED_NAME = "applied.cache"  # 记上次生效的整份正文
-ASSET_PERSONA_EXAMPLE_NAME = "persona.example.md"  # 引导期复制源与运行期回退源同名
+INSTANCE_PROFILE_NAME = "profile.json"  # 自描述文件，token、备注与主人的唯一载体
 ASSET_FONT_NAME = "font.ttf"  # 界面令牌与帮助图共用
 ASSET_EMOJI_FONT_NAME = "seguiemj.ttf"
 TOKEN_KEY = "token"  # 自描述文件里的键名，改名即令全部既有实例失效
-OWNER_PLACEHOLDER = "{OWNER_ID}"  # 人设正文的主人占位符，模板写侧与注入读侧必须同值
+OWNER_KEY = "owner"
+_OWNER_PLACEHOLDER = "{OWNER_ID}"
 
 
 def _find_root() -> Path:
@@ -135,3 +131,15 @@ def read_token(code: str) -> str:
     data = read_profile_data(code)
     token = data.get(TOKEN_KEY, "")
     return str(token).strip() if isinstance(token, str) else ""
+
+
+def read_owner(code: str) -> str:
+    """读取实例主人身份"""
+    data = read_profile_data(code)
+    owner = data.get(OWNER_KEY, "")
+    return str(owner).strip() if isinstance(owner, str) else ""
+
+
+def inject_owner(text: str, owner_id: str) -> str:
+    """主人为空时保留占位符，其余原样替换"""
+    return text.replace(_OWNER_PLACEHOLDER, owner_id) if owner_id.strip() else text

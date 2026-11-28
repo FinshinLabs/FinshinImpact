@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 
 from skin.qss import build_check_dialog_qss
 from skin.theme import CHECK_DIALOG, ButtonStyle, ObjectName
-from utils.network import FrameKey, RowId, RowStatus
+from utils.network import FrameKey, RowStatus, is_conclusion
 
 from .._lifecycle import Ticker
 from .._primitives import BaseDialog, bring_front, make_button, set_margins
@@ -63,8 +63,8 @@ class CheckDialog(BaseDialog):
 
     - 单实例按轮次续用，进度帧由发起方传入
     - 中断轮进行中只有「取消」，点击即中断当轮
-    - 启动轮进行中无按钮并屏蔽 Esc，跑完显示「知道了」
-    - 来源检测轮通过即收窗，失败保留结果与「知道了」
+    - 启动轮进行中无按钮并屏蔽 Esc，跑完显示「确认」
+    - 来源检测轮通过即收窗，失败保留结果与「确认」
     """
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -233,10 +233,7 @@ class CheckDialog(BaseDialog):
         if frame.get(FrameKey.HEAD):
             self._head.setText(frame[FrameKey.HEAD])
         self._view.apply(frame)
-        if frame.get("id") == RowId.ADVICE and frame.get("status") in (
-            RowStatus.OK,
-            RowStatus.FAIL,
-        ):
+        if is_conclusion(frame):
             self._finish(frame["status"] == RowStatus.OK)
 
     def force_apply(self, frame: dict) -> None:

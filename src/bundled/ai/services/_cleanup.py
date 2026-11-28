@@ -7,6 +7,7 @@
 import asyncio
 import contextlib
 import time
+from pathlib import Path
 from typing import NoReturn
 
 from finshin_sdk.contracts import MomentEvent
@@ -14,7 +15,7 @@ from finshin_sdk.domain.ids import SessionKey
 from services.tasks import get_task_service
 from utils.logger import get_logger
 
-from ..config import ai_config
+from ..config import AIConfig
 from ..core import purge_idle_sessions, purge_pending, purge_sessions
 
 _logger = get_logger("Plg.AI.Cleanup")
@@ -33,19 +34,19 @@ async def _sleep_or_wake(seconds: float) -> None:
         await asyncio.wait_for(_wakeup.wait(), timeout=seconds)
 
 
-async def wake_cleanup(event: MomentEvent) -> None:
+async def wake_cleanup(config: AIConfig, event: MomentEvent) -> None:
     """叫醒清理循环"""
     _wakeup.set()
 
 
-def _purge_records(deadline: float) -> tuple[SessionKey, ...]:
+def _purge_records(deadline: float, record_dir: Path) -> tuple[SessionKey, ...]:
     """清除过期落盘记录
 
     - 一群一份、一私聊一份，文件时间即最后一次问答时间
     - 交出被清文件的会话键
     """
     expired: list[SessionKey] = []
-    for path in ai_config.record_dir.glob("*.md"):
+    for path in record_dir.glob("*.md"):
         try:
             if path.stat().st_mtime < deadline:
                 path.unlink(missing_ok=True)
@@ -61,23 +62,23 @@ async def _release_inflight() -> None:
     await get_task_service().release()
 
 
-async def cleanup_loop() -> NoReturn:
+async def cleanup_loop(config: AIConfig) -> NoReturn:
     """后台清理过期记录与闲置会话
 
     - 记录按文件时间清，库内上下文按最后问答时间清
     - 起手先按记号补完上次断掉的历史清理
     """
     try:
-        await purge_pending()
+        await purge_pending(config.record_dir)
         while True:
-            deadline = time.time() - ai_config.keep_seconds
+            deadline = time.time() - config.keep_seconds
 
-            purged = await purge_sessions(_purge_records(deadline))
+            purged = await purge_sessions(_purge_records(deadline, config.record_dir))
             purged += await purge_idle_sessions(deadline)
             if purged:
                 _logger.info(f"清理过期上下文: {purged} 串")
 
             # 扫完再睡，启动即扫一遍重启前攒下的记录
-            await _sleep_or_wake(ai_config.waiting_time)
+            await _sleep_or_wake(config.waiting_time)
     finally:
         await _release_inflight()

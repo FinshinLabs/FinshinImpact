@@ -445,7 +445,7 @@ class TestAdapterHost(unittest.TestCase):
         with patch.object(parts_mod, "load_adapter_manifests", lambda: {}):
             importlib.reload(settings_mod)
             with self.assertRaises(AdapterMissingError):
-                settings_mod.parts_for(settings_mod.PLATFORM)
+                parts_mod.parts_for(PlatformCode("tg"))
 
     def test_startup_refusal_pops_the_notice(self) -> None:
         """启动取件被拒时那句人话上屏，关掉后开面板

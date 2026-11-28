@@ -78,11 +78,11 @@ class TestErrorGuard(unittest.TestCase):
         """
         from finshin_sdk.domain.config import ConfigPath
 
-        item = ConfigPath(source="plugin.AI", section="model", key="api_key")
+        item = ConfigPath(source="plugin.ai", section="api", key="key")
 
         @error_guard("测试")
         def boom() -> None:
-            raise ConfigPathMissingError(item, "api_key")
+            raise ConfigPathMissingError(item, "key")
 
         boom()
         self.assertEqual(list(self.received["setup"]), [item])
@@ -113,11 +113,11 @@ class TestErrorGuard(unittest.TestCase):
         """
         from finshin_sdk.domain.config import ConfigPath
 
-        item = ConfigPath(source="plugin.AI", section="chore", key="owner")
+        item = ConfigPath(source="plugin.ai", section="chat", key="triggers")
 
         @error_guard("测试")
         def boom() -> None:
-            raise ConfigPathMissingError(item, "chore")
+            raise ConfigPathMissingError(item, "chat")
 
         boom()
         self.assertEqual(list(self.received["setup"]), [item])

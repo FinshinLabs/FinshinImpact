@@ -4,11 +4,11 @@
 - 定义界面渲染用的字段与页签结构体
 """
 
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from finshin_sdk.contracts import ConfigValues, ConnectionPlan, FieldCondition
-from finshin_sdk.domain.config import ConfigPath, ConfigValue
+from finshin_sdk.contracts import ConfigValues, FieldCondition
+from finshin_sdk.domain.config import ConfigPath, ConfigRef, ConfigValue
 from finshin_sdk.domain.ids import SourceCode
 
 # 一个标签页的键值表，键为配置键名
@@ -40,6 +40,11 @@ def is_blank(value: object) -> bool:
     return False
 
 
+def dotted_section(source: str, section: str) -> str:
+    """来源身份码与段名拼成盘上段名"""
+    return str(ConfigPath(SourceCode(source), section, "").dotted).rsplit(".", 1)[0]
+
+
 @dataclass
 class FieldSchema:
     """单个配置项的 UI 属性
@@ -48,7 +53,8 @@ class FieldSchema:
     - options 非空即枚举字段，每项为「值 文案」对
     - bounds 为闭区间，仅 float 字段生效
     - 显隐条件全部命中才显示，空元组即恒显
-    - tags 为声明里带的用途标记
+    - template 非空即文件型配置项，值是插件包内模板文件名
+    - suffix 是实例主文件名后缀，主文件名由宿主固定为 main 加后缀
     """
 
     key: str
@@ -60,50 +66,57 @@ class FieldSchema:
     required: bool = False
     bounds: tuple[float, float] | None = None
     visible_when: tuple[FieldCondition, ...] = ()
-    tags: tuple[str, ...] = ()
+    suffix: str = ""
+    template: str = ""
 
 
 @dataclass
 class TabSchema:
     """一个标签页的 UI 结构
 
-    - group 与 group_title 定左侧大类，同大类的页并在上排页签里
-    - probe 非空即本来源可做连通检测
+    - source 与 source_title 定左侧大类，同大类的页并在上排页签里
     """
 
     title: str
-    section: str  # 带来源前缀的点分段名，改名波及面板按段判定处
-    group: str  # 左侧大类标识，值为来源身份串
-    group_title: str  # 大类标题，随来源声明交出
-    section_id: str  # 本页字段所属段名
+    section: str  # 交出者声明的段名
+    source: str  # 左侧大类标识，值为来源身份串
+    source_title: str  # 大类标题，随来源声明交出
     fields: list[FieldSchema] = field(default_factory=list)
-    probe: Callable[[ConfigValues], ConnectionPlan] | None = None
+
+    @property
+    def full_section(self) -> str:
+        """段在配置表里的完整名字"""
+        return dotted_section(self.source, self.section)
 
     def path_of(self, field: FieldSchema) -> ConfigPath:
         """字段在本来源下的完整身份"""
         return ConfigPath(
-            source=SourceCode(self.group), section=self.section_id, key=field.key
+            source=SourceCode(self.source), section=self.section, key=field.key
         )
+
+    def ref_of(self, field: FieldSchema) -> ConfigRef:
+        """字段在来源内的探测身份"""
+        return ConfigRef(self.section, field.key)
 
 
 AppSchema = list[TabSchema]  # 完整 UI 渲染结构树
 
 
-def tabs_by_group(schema: AppSchema) -> dict[str, list[TabSchema]]:
+def tabs_by_source(schema: AppSchema) -> dict[str, list[TabSchema]]:
     """按来源把页签归组，组序即首次出现序"""
-    groups: dict[str, list[TabSchema]] = {}
+    sources: dict[str, list[TabSchema]] = {}
     for tab in schema:
-        groups.setdefault(tab.group, []).append(tab)
-    return groups
+        sources.setdefault(tab.source, []).append(tab)
+    return sources
 
 
-def probe_of(
-    tabs: Sequence[TabSchema],
-) -> Callable[[ConfigValues], ConnectionPlan] | None:
-    """本来源交出的检测件，同来源各段带同一份"""
-    return next((tab.probe for tab in tabs if tab.probe is not None), None)
-
-
-def group_values(tabs: Sequence[TabSchema], data: AppConfigData) -> ConfigValues:
-    """按页签取各段当前值，键为交出者声明的段名"""
-    return {tab.section_id: data.get(tab.section) or {} for tab in tabs}
+def source_values(tabs: Sequence[TabSchema], data: AppConfigData) -> ConfigValues:
+    """按页签取各段当前值，文件型字段不进入配置值"""
+    values: ConfigValues = {}
+    for tab in tabs:
+        section = data.get(tab.full_section) or {}
+        file_keys = {field.key for field in tab.fields if field.template}
+        values[tab.section] = {
+            key: value for key, value in section.items() if key not in file_keys
+        }
+    return values

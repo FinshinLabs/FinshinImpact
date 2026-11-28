@@ -1,7 +1,7 @@
 """来源检测协调
 
-- 按来源交出的检测件在后台跑一轮，进度复用检查窗
-- 通过记录带输入指纹与实际代理，结论只落本来源
+- 按来源交出的检测件在后台逐条跑，进度复用检查窗
+- 通过记录带全部计划输入指纹与实际代理，结论只落本来源
 """
 
 import asyncio
@@ -13,19 +13,26 @@ from PySide6.QtWidgets import QDialog, QWidget
 
 from finshin_sdk.contracts import ConnectionPlan, PlanVerdict, ProbeOutcome
 from skin.messages import CheckMessage
-from utils.check import failure_note, run_probe_round
+from utils.check import failure_note, log_verdict, run_probe_round
 from utils.config import ProbeRecord
 from utils.config.models import FieldErrors
 from utils.logger import get_logger
-from utils.network import FrameKey, RowId, RowStatus, opening_rows
+from utils.network import FrameKey, advice_frame, opening_rows
 
 from ..._dialogs import Round, current_check_window, open_check_window
+from ._threads import abandon
 
 if TYPE_CHECKING:
     from ._settings import SettingsController
 
 _logger = get_logger("GUI.Probe")
-_orphans: set["_ProbeWorker"] = set()
+
+
+def _opening_rows(plans: tuple[ConnectionPlan, ...]) -> list[dict]:
+    """合并计划首帧，整轮只留一条结论行"""
+    rows = [row for plan in plans for row in opening_rows(plan)[:-1]]
+    rows.append(opening_rows(plans[-1])[-1])
+    return rows
 
 
 class _ProbeWorker(QThread):
@@ -36,65 +43,59 @@ class _ProbeWorker(QThread):
 
     def __init__(
         self,
-        plan: ConnectionPlan,
-        rows: list[dict],
+        plans: tuple[ConnectionPlan, ...],
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self._plan = plan
-        self._rows = rows
+        self._plans = plans
+        self._rows = [opening_rows(plan) for plan in plans]
 
     def run(self) -> None:
-        """探测线程主循环"""
+        """逐条跑完来源声明的计划"""
+        outcomes: list[ProbeOutcome] = []
         try:
-            outcome = asyncio.run(
-                run_probe_round(
-                    self._plan.channels,
-                    self.row_update.emit,
-                    self._replay,
-                    self.isInterruptionRequested,
+            for index, plan in enumerate(self._plans):
+                outcome = asyncio.run(
+                    run_probe_round(
+                        plan.channels,
+                        self.row_update.emit,
+                        lambda index=index: self.row_update.emit(
+                            {
+                                FrameKey.ROWS: self._rows[index],
+                                FrameKey.HEAD: CheckMessage.RETRY_HEAD,
+                            }
+                        ),
+                        self.isInterruptionRequested,
+                    )
                 )
-            )
+                outcomes.append(outcome)
+                if self.isInterruptionRequested():
+                    return
         except Exception:
             _logger.debug("来源检测线程异常", exc_info=True)
-            self.row_update.emit(
-                {
-                    "id": RowId.ADVICE,
-                    "status": RowStatus.FAIL,
-                    "detail": CheckMessage.SELF_CRASH,
-                }
-            )
+            self.row_update.emit(advice_frame(False, CheckMessage.SELF_CRASH))
             self.done.emit(None)
             return
-        self.done.emit(outcome)
-
-    def _replay(self) -> None:
-        """重跑前重发整表清场"""
-        self.row_update.emit(
-            {FrameKey.ROWS: self._rows, FrameKey.HEAD: CheckMessage.RETRY_HEAD}
-        )
+        self.done.emit(tuple(outcomes))
 
 
 class SourceProbeCoordinator:
-    """来源检测协调器
-
-    - 各来源逐轮互斥，通过记录只在面板这一场算数
-    """
+    """来源检测协调器"""
 
     def __init__(self, host: "SettingsController") -> None:
         self._host = host
         self._workers: set[_ProbeWorker] = set()
         self._token = 0
-        self._group = ""
-        self._plan: ConnectionPlan | None = None
+        self._source = ""
+        self._plans: tuple[ConnectionPlan, ...] = ()
         self._done: Callable[[ProbeRecord | None, FieldErrors], None] | None = None
         self._cancelled: Callable[[], None] | None = None
         self.verified: dict[str, ProbeRecord] = {}
 
     def start(
         self,
-        group: str,
-        plan: ConnectionPlan,
+        source: str,
+        plans: tuple[ConnectionPlan, ...],
         on_done: Callable[[ProbeRecord | None, FieldErrors], None],
         on_cancelled: Callable[[], None],
     ) -> bool:
@@ -103,6 +104,7 @@ class SourceProbeCoordinator:
         busy = current_check_window()
         if (
             panel is None
+            or not plans
             or (busy is not None and busy.is_running)
             or any(worker.isRunning() for worker in self._workers)
         ):
@@ -110,19 +112,19 @@ class SourceProbeCoordinator:
             return False
 
         self._token += 1
-        self._group = group
-        self._plan = plan
+        self._source = source
+        self._plans = plans
         self._done = on_done
         self._cancelled = on_cancelled
-        rows = opening_rows(plan)
+        rows = _opening_rows(plans)
         win = open_check_window(self._host.gui)
         win.begin_round(Round.PROBE, True, rows, self._on_closed)
         panel.set_busy(True)
 
-        worker = _ProbeWorker(plan, rows, parent=win)
+        worker = _ProbeWorker(plans, parent=win)
         worker.row_update.connect(lambda f, token=self._token: self._on_frame(token, f))
         worker.done.connect(
-            lambda outcome, token=self._token: self._on_done(token, outcome)
+            lambda outcomes, token=self._token: self._on_done(token, outcomes)
         )
         worker.finished.connect(lambda w=worker: self._workers.discard(w))
         self._workers.add(worker)
@@ -138,57 +140,75 @@ class SourceProbeCoordinator:
         if win is not None and win.round == Round.PROBE:
             win.apply(frame)
 
-    def _on_done(self, token: int, outcome: ProbeOutcome | None) -> None:
-        """收检测结论并交保存流程继续"""
-        if token != self._token or self._plan is None:
+    def _on_done(self, token: int, outcomes: object) -> None:
+        """收全部计划结论并交保存流程继续"""
+        if token != self._token or not self._plans:
             return
-        plan = self._plan
-        group = self._group
+        plans = self._plans
+        source = self._source
         done = self._done
-        self._plan = None
+        self._plans = ()
         self._done = None
         self._cancelled = None
         panel = self._host._panel
         if panel is None or done is None:
             return
         panel.set_busy(False)
-        if outcome is None:
+        if not isinstance(outcomes, tuple) or len(outcomes) != len(plans):
             done(None, {})
             return
 
-        verdict = plan.finish(outcome)
-        passed = outcome.accepted is not None
+        verdict = PlanVerdict()
+        passed = True
+        resolved: str | None = None
+        for plan, outcome in zip(plans, outcomes, strict=True):
+            current = plan.finish(outcome)
+            verdict = PlanVerdict(
+                field_errors={**verdict.field_errors, **current.field_errors},
+                fatal=verdict.fatal or current.fatal,
+                failure_detail=verdict.failure_detail or current.failure_detail,
+                notice=verdict.notice or current.notice,
+                warning=verdict.warning or current.warning,
+            )
+            if outcome.accepted is None:
+                passed = False
+            elif outcome.accepted.effective is not None:
+                resolved = outcome.accepted.effective
         win = current_check_window()
         if win is not None and win.round == Round.PROBE:
             if passed:
                 win.settle_and_close(True)
             elif win.is_running:
-                win.apply(self._conclusion(verdict, passed))
-        panel.apply_source_errors(group, verdict.field_errors)
-        self._log_verdict(group, verdict, passed)
+                win.apply(
+                    advice_frame(
+                        False,
+                        failure_note(verdict.failure_detail, verdict.field_errors),
+                    )
+                )
+        panel.apply_source_errors(source, verdict.field_errors)
+        log_verdict(self._host.logger, verdict)
+        if not passed:
+            self._host.logger.error(f"来源 {source} 检测未通过")
         if passed:
-            record = ProbeRecord(
-                plan.reuse_key,
-                outcome.accepted.effective if outcome.accepted else None,
-            )
-            self.verified[group] = record
+            record = ProbeRecord(tuple(plan.reuse_key for plan in plans), resolved)
+            self.verified[source] = record
             done(record, verdict.field_errors)
         else:
-            self.verified.pop(group, None)
+            self.verified.pop(source, None)
             done(None, verdict.field_errors)
 
     def reset(self) -> None:
         """撤销本场记录与在途检测"""
         self._token += 1
         self.verified.clear()
-        self._plan = None
-        self._group = ""
+        self._plans = ()
+        self._source = ""
         cancelled = self._cancelled
         self._done = None
         self._cancelled = None
         if cancelled is not None:
             cancelled()
-        self._abandon_workers()
+        abandon(self._workers)
         win = current_check_window()
         if win is not None and win.round == Round.PROBE and win.is_running:
             win.accept()
@@ -201,46 +221,10 @@ class SourceProbeCoordinator:
         cancelled = self._cancelled
         self._cancelled = None
         self._done = None
-        self._plan = None
-        self._abandon_workers()
+        self._plans = ()
+        abandon(self._workers)
         panel = self._host._panel
         if panel is not None:
             panel.set_busy(False)
         if cancelled is not None:
             cancelled()
-
-    @staticmethod
-    def _conclusion(verdict: PlanVerdict, passed: bool) -> dict:
-        """检测结论帧"""
-        return {
-            "id": RowId.ADVICE,
-            "status": RowStatus.OK if passed else RowStatus.FAIL,
-            "detail": (
-                verdict.notice
-                if passed
-                else failure_note(verdict.failure_detail, verdict.field_errors)
-            ),
-        }
-
-    def _log_verdict(self, group: str, verdict: PlanVerdict, passed: bool) -> None:
-        """把裁决里的日志句写进面板日志"""
-        if verdict.notice:
-            self._host.logger.info(verdict.notice)
-        if verdict.warning:
-            self._host.logger.error(verdict.warning)
-        if not passed:
-            self._host.logger.error(f"来源 {group} 检测未通过")
-
-    def _abandon_workers(self) -> None:
-        """弃用仍在运行的检测线程
-
-        - 解除父级，交 _orphans 养到线程收尾
-        """
-        for worker in self._workers:
-            worker.requestInterruption()
-            if worker.isRunning():
-                worker.setParent(None)
-                _orphans.add(worker)
-                worker.finished.connect(lambda w=worker: _orphans.discard(w))
-                worker.finished.connect(worker.deleteLater)
-        self._workers.clear()

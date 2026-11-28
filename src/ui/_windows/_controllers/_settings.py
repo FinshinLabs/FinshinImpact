@@ -7,9 +7,9 @@
 
 from skin.messages import CheckMessage, DialogMessage
 from skin.theme import SETTINGS_DIALOG
-from utils import config_manager
 from utils.config import ProbeRecord, validate_types
 from utils.config.models import FieldErrors
+from utils.config_state import config_manager
 
 from ..._bridge import gui_bridge
 from ..._dialogs import (
@@ -58,6 +58,9 @@ class SettingsController(BaseController):
         )
         gui_bridge.config_source_done.connect(
             self.source_done, DialogMessage.SETTINGS_SIGNAL_SOURCE_DONE, queued=True
+        )
+        gui_bridge.config_finished.connect(
+            self._save.finished, DialogMessage.SETTINGS_SIGNAL_FINISH, queued=True
         )
 
     def _on_service_restarting(self, restarting: bool) -> None:
@@ -114,11 +117,8 @@ class SettingsController(BaseController):
                 outcome = SETTINGS_DIALOG.recheck_ok
             elif panel.is_setup:
                 outcome = SETTINGS_DIALOG.source_saved
-            elif self._save.identity_changed:
-                outcome = SETTINGS_DIALOG.history_reset
             else:
                 outcome = SETTINGS_DIALOG.verified_ok
-            self._save.identity_changed = False
             if not finish_restart_wait(outcome):
                 NoticeDialog.notify(outcome, parent=panel)
         else:

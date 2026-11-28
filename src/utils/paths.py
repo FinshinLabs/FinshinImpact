@@ -1,22 +1,13 @@
 """实例路径表
 
-- 按实例身份码派生实例根目录与其下配置、人设、数据、日志路径
+- 按实例身份码派生实例根目录与其下配置、数据、日志路径
 - 导入期身份码必须已写入环境变量，取值即冻结
 """
 
 from exceptions import PlatformMissingError, ProfileMissingError
 from finshin_sdk.domain import platform_of_key
 from finshin_sdk.domain.ids import ProfileKey
-from system.profile_env import (
-    ASSET_PERSONA_EXAMPLE_NAME,
-    ASSETS_DIR,
-    INSTANCE_PERSONA_APPLIED_NAME,
-    INSTANCE_PERSONA_DIR_NAME,
-    INSTANCE_PERSONA_NAME,
-    INSTANCE_PERSONA_TEMPLATE_NAME,
-    get_profile,
-    profile_dir,
-)
+from system.profile_env import get_profile, profile_dir
 
 _PROFILE = get_profile()
 if not _PROFILE:
@@ -32,13 +23,8 @@ if _platform is None:
     raise PlatformMissingError() from None
 PLATFORM = _platform
 
-CONFIG_FILE = PROFILE_DIR / "config.toml"
-
-# 人设三件单放一档，源文件与程序自攒的产物不混在实例根
-PERSONA_DIR = PROFILE_DIR / INSTANCE_PERSONA_DIR_NAME
-PERSONA_FILE = PERSONA_DIR / INSTANCE_PERSONA_NAME
-PERSONA_STAMP = PERSONA_DIR / INSTANCE_PERSONA_TEMPLATE_NAME
-PERSONA_APPLIED = PERSONA_DIR / INSTANCE_PERSONA_APPLIED_NAME
+CONFIG_DIR = PROFILE_DIR / "config"
+CONFIG_FILE = CONFIG_DIR / "config.toml"
 
 # 运行时记录按实例拆分，防止污染
 RECORDS_DIR = PROFILE_DIR / "records"
@@ -55,5 +41,3 @@ DB_BACKUP_DIR = DB_DIR / "backups"
 LOGS_DIR = PROFILE_DIR / "logs"
 BOT_LOG = LOGS_DIR / "bot.log"
 DEBUG_LOG = LOGS_DIR / "debug.log"
-
-PERSONA_TEMPLATE = ASSETS_DIR / ASSET_PERSONA_EXAMPLE_NAME

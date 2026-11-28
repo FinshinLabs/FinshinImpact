@@ -44,22 +44,13 @@ def _to_url(address: str) -> str | None:
     return f"{HTTP_SCHEME}{address}"
 
 
-def _registry_proxy() -> dict:
-    """读注册表系统代理开关与地址
-
-    - 失败按未开启处理
-    """
-    reg = read_proxy_registry()
-    return {"enable": reg.enable, "server": reg.server}
-
-
 def detect_system_proxy() -> str | None:
     """探测系统代理
 
     - ProxyEnable=1 且地址可解析才返回 URL
     """
-    reg = _registry_proxy()
-    if not reg["enable"]:
+    reg = read_proxy_registry()
+    if not reg.enable:
         return None
-    address = _pick_from_entries(str(reg["server"]))
+    address = _pick_from_entries(str(reg.server))
     return _to_url(address) if address else None

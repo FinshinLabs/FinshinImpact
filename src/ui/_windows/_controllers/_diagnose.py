@@ -14,14 +14,14 @@ from PySide6.QtWidgets import QDialog, QWidget
 from skin.messages import CheckMessage
 from system.profile_env import get_profile, read_token
 from utils.logger import get_logger
-from utils.network import CHECKING, FrameKey, RowId, RowStatus, probe_skeleton
+from utils.network import FrameKey, advice_frame, is_conclusion, probe_skeleton
 
 from ..._bridge import gui_bridge
 from ..._dialogs import Round, current_check_window, open_check_window
 from ._base import BaseController
+from ._threads import abandon
 
 _logger = get_logger("GUI.Diagnose")
-_orphans: set["_DiagnoseWorker"] = set()  # 关窗放行的线程暂养于此，finished 后自弃
 
 # 一轮诊断收 token，逐帧回调，按停止判定中止
 DiagnoseFlow = Callable[
@@ -64,13 +64,7 @@ class _DiagnoseWorker(QThread):
             )
         except Exception:  # 诊断自身异常也变成一行结果
             _logger.debug("诊断线程异常", exc_info=True)
-            self.row_update.emit(
-                {
-                    "id": RowId.ADVICE,
-                    "status": RowStatus.FAIL,
-                    "detail": CheckMessage.SELF_CRASH,
-                }
-            )
+            self.row_update.emit(advice_frame(False, CheckMessage.SELF_CRASH))
 
 
 class DiagnoseController(BaseController):
@@ -146,12 +140,7 @@ class DiagnoseController(BaseController):
             return
         win.apply(frame)
         broken = frame.get(FrameKey.BROKEN)
-        if (
-            frame.get("id") == RowId.ADVICE
-            and frame.get("status") != CHECKING
-            and isinstance(broken, dict)
-            and broken
-        ):
+        if is_conclusion(frame) and isinstance(broken, dict) and broken:
             gui_bridge.request_force_setup.emit(broken)
 
     def _on_round_closed(self, result: int) -> None:
@@ -160,7 +149,7 @@ class DiagnoseController(BaseController):
         - 进行中被中断则弃用诊断线程
         """
         if result == QDialog.DialogCode.Rejected:
-            self._abandon_workers()
+            abandon(self._workers)
 
     def _on_ready(self, ready: bool) -> None:
         """启动校验通过时更新状态
@@ -173,24 +162,4 @@ class DiagnoseController(BaseController):
         win = current_check_window()
         if win is None or win.round != Round.DIAGNOSE or not win.settled:
             return
-        win.force_apply(
-            {
-                "id": RowId.ADVICE,
-                "status": RowStatus.OK,
-                "detail": CheckMessage.VERIFIED_OK,
-            }
-        )
-
-    def _abandon_workers(self) -> None:
-        """弃用仍在运行的诊断线程
-
-        - 断开结果信号并解除父级，移交给模块级列表
-        """
-        for worker in self._workers:
-            worker.requestInterruption()
-            if worker.isRunning():
-                worker.setParent(None)
-                _orphans.add(worker)
-                worker.finished.connect(lambda w=worker: _orphans.discard(w))
-                worker.finished.connect(worker.deleteLater)
-        self._workers.clear()
+        win.force_apply(advice_frame(True, CheckMessage.VERIFIED_OK))

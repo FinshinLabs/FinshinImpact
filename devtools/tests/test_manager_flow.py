@@ -19,7 +19,8 @@ import asyncio
 import sys
 import unittest
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -33,25 +34,23 @@ from aiogram.exceptions import TelegramNetworkError  # noqa: E402
 from aiogram.methods import GetMe  # noqa: E402
 from config_plan import TG_SOURCE, token_item  # noqa: E402
 
-from bot._managers import BotManager, _apply  # noqa: E402
+from bot._managers import BotManager, _apply, _settings  # noqa: E402
 from bot._service import AdapterRuntime  # noqa: E402
 from exceptions import ConfigOutputError  # noqa: E402
-from finshin_sdk.contracts import (  # noqa: E402
-    CapabilityCall,
-    EventSubscription,
-    Moment,
-)
+from finshin_sdk.contracts import CapabilityCall  # noqa: E402
 from finshin_sdk.domain.config import ConfigPath, ConfigRef  # noqa: E402
-from finshin_sdk.domain.ids import PlatformCode, SourceCode  # noqa: E402
+from finshin_sdk.domain.ids import PlatformCode  # noqa: E402
 from skin.messages import DialogMessage  # noqa: E402
 from ui import gui_bridge  # noqa: E402
 from utils.config import SourceSaveRequest  # noqa: E402
+from utils.config.pending import PendingConfig  # noqa: E402
+from utils.config.sources import SourceEntry, SourceKind  # noqa: E402
 
 _ADAPTER_LOADED = adapter_present()
 
 PROXY_ITEM = ConfigPath(source=TG_SOURCE, section="proxy", key="url")
-OWNER_ITEM = ConfigPath(source=SourceCode("plugin.AI"), section="chore", key="owner")
-_OWNER_COVER = ConfigRef(OWNER_ITEM.section, OWNER_ITEM.key)
+PERSONA_ITEM = ConfigRef("chat", "persona")
+RECORD_KEEP_ITEM = ConfigRef("data", "record_keep")
 
 
 async def _say(principal: object, text: str) -> None:
@@ -97,7 +96,18 @@ class ManagerFlowTestBase(unittest.IsolatedAsyncioTestCase):
             patch.object(type(self.manager._initializer), "execute", new=AsyncMock()),
             patch.object(sm, "execute", new=AsyncMock()),
             patch.object(vm, "stop_service"),
+            patch.object(_apply, "read_pending", return_value=None),
+            patch.object(_apply, "write_pending"),
+            patch.object(_apply, "clear_pending"),
+            patch.object(
+                _apply,
+                "enabled_manifests",
+                return_value=(SimpleNamespace(name="ai"),),
+            ),
+            patch.object(_apply, "bind_plugin_config"),
         ]
+        sm.sources = (SourceEntry(SourceKind.PLUGIN, "ai", "AI", ()),)
+        self.dispatch = AsyncMock(return_value=True)
 
         # 可控验证桩：按队列返回，失败时同步填 last_errors
         self.verify_results: list[bool] = []
@@ -117,12 +127,7 @@ class ManagerFlowTestBase(unittest.IsolatedAsyncioTestCase):
         patches += [
             patch.object(sm, "verify_connectivity", new=_fake_verify),
             patch.object(vm, "execute", new=_count_start),
-        ]
-
-        # 对话身份只读主人一项，其余身份按取不到走原降级分支
-        patches += [
-            patch.object(_apply, "owner_item", lambda: OWNER_ITEM),
-            patch.object(_apply.config_manager, "get", lambda _item, _type: ""),
+            patch.object(vm, "dispatch", self.dispatch),
         ]
         for p in patches:
             p.start()
@@ -134,11 +139,68 @@ class ManagerFlowTestBase(unittest.IsolatedAsyncioTestCase):
             await asyncio.sleep(0)
 
 
+class TestSettingsLoad(unittest.IsolatedAsyncioTestCase):
+    """配置加载与文件补齐的顺序"""
+
+    async def test_loads_disk_before_seeding_source_files(self) -> None:
+        """先装入盘上配置，再按声明模板补齐文件型正文"""
+        seen: list[str] = []
+        manager = _settings.SettingsManager(lambda: "")
+        with (
+            patch.object(_settings, "config_sources", return_value=()),
+            patch.object(
+                _settings, "ensure_config", side_effect=lambda _s: seen.append("schema")
+            ),
+            patch.object(
+                _settings, "load_config", side_effect=lambda: seen.append("disk") or {}
+            ),
+            patch.object(
+                _settings.config_manager,
+                "load",
+                side_effect=lambda _data: seen.append("memory"),
+            ),
+            patch.object(
+                _settings,
+                "ensure_source_files",
+                side_effect=lambda _s: seen.append("files"),
+            ),
+        ):
+            await manager.execute()
+
+        self.assertEqual(seen, ["schema", "disk", "memory", "files"])
+
+
 class TestApplyConfig(ManagerFlowTestBase):
     """回归点 1/3/11
 
     - 应用-弹窗-重验闭环
     """
+
+    async def test_pending_dispatch_clears_after_success(self) -> None:
+        """启动补派发成功后清待办，避免下次启动再跑一次"""
+        pending = PendingConfig("dispatch", (PERSONA_ITEM,))
+        with patch.object(_apply, "read_pending", return_value=pending):
+            await self.manager._applier.apply_config()
+
+        self.dispatch.assert_awaited_once_with(
+            _apply.Moment.CONFIG_APPLIED, frozenset((PERSONA_ITEM,))
+        )
+        _apply.clear_pending.assert_called_once_with()
+
+    async def test_failed_pending_dispatch_stays_for_retry(self) -> None:
+        """启动补派发失败时保留待办"""
+        pending = PendingConfig("dispatch", (PERSONA_ITEM,))
+        self.dispatch.return_value = False
+        with (
+            patch.object(_apply, "read_pending", return_value=pending),
+            patch.object(_apply.gui_bridge, "request_notice") as notice,
+        ):
+            await self.manager._applier.apply_config()
+
+        _apply.clear_pending.assert_not_called()
+        notice.emit.assert_called_once_with(
+            _apply.CheckMessage.CONFIG_APPLY_FAILED, False
+        )
 
     async def test_fail_then_source_then_verified_starts_service(self) -> None:
         """失败弹向导 → 单类保存 → 完成时启动服务"""
@@ -150,7 +212,7 @@ class TestApplyConfig(ManagerFlowTestBase):
         self.assertIn(PROXY_ITEM, self.force_events[0], "向导应携带字段错误")
         self.assertEqual(self.service_starts["n"], 0, "失败时不得启动服务")
 
-        self.manager.on_config_source(SourceSaveRequest("plugin.AI", {}, write=False))
+        self.manager.on_config_source(SourceSaveRequest("plugin.ai", {}, write=False))
         await self._drain()
 
         self.assertEqual(self.verify_calls, 2, "保存后必须重新校验")
@@ -168,20 +230,20 @@ class TestApplyConfig(ManagerFlowTestBase):
         with patch.object(self.manager._settings_manager, "execute", new=reloads):
             self.verify_results = [False]
             await self.manager._applier.apply_source(
-                SourceSaveRequest("plugin.AI", {}, write=False)
+                SourceSaveRequest("plugin.ai", {}, write=False)
             )
             self.assertEqual(reloads.await_count, 1, "没过要重载磁盘值")
 
     async def test_source_write_does_not_restart(self) -> None:
         """单类写盘成功只交回执，不启动服务"""
-        candidate = {"plugin.AI.model": {"url": "http://b"}}
+        candidate = {"plugin.ai.api": {"url": "http://b"}}
         with (
             patch.object(_apply, "load_config", return_value={}),
             patch.object(_apply, "merge_source_config", return_value=candidate),
             patch.object(_apply, "save_config") as save,
         ):
             await self.manager._applier.apply_source(
-                SourceSaveRequest("plugin.AI", candidate, write=True)
+                SourceSaveRequest("plugin.ai", candidate, write=True)
             )
         save.assert_called_once_with(candidate)
         self.assertEqual(self.service_starts["n"], 0, "单类保存不得重启服务")
@@ -211,7 +273,7 @@ class TestApplyConfig(ManagerFlowTestBase):
 
         signal.connect(capture, f"test-write-{self.id()}")
         self.addCleanup(signal._instance.disconnect, capture)
-        candidate = {"plugin.AI.model": {"url": "http://b"}}
+        candidate = {"plugin.ai.api": {"url": "http://b"}}
         with (
             patch.object(_apply, "load_config", return_value={}),
             patch.object(_apply, "merge_source_config", return_value=candidate),
@@ -222,11 +284,110 @@ class TestApplyConfig(ManagerFlowTestBase):
             ),
         ):
             await self.manager._applier.apply_source(
-                SourceSaveRequest("plugin.AI", candidate, write=True)
+                SourceSaveRequest("plugin.ai", candidate, write=True)
             )
-        self.assertEqual(done, [("plugin.AI", False, {}, None)])
+        self.assertEqual(done, [("plugin.ai", False, {}, None)])
         self.assertEqual(len(self.force_events), 1)
         self.assertEqual(self.service_starts["n"], 0)
+
+    async def test_pending_write_failure_does_not_save_config(self) -> None:
+        """待办戳没写成就不动配置，避免关窗后漏掉重启或派发"""
+        done: list[tuple] = []
+        signal = gui_bridge.config_source_done
+
+        def capture(*args) -> None:
+            done.append(args)
+
+        signal.connect(capture, f"test-pending-write-{self.id()}")
+        self.addCleanup(signal._instance.disconnect, capture)
+        candidate = {"plugin.ai.api": {"url": "http://b"}}
+        with (
+            patch.object(_apply, "load_config", return_value={}),
+            patch.object(_apply, "merge_source_config", return_value=candidate),
+            patch.object(_apply, "write_pending", side_effect=OSError("disk")),
+            patch.object(_apply, "save_config") as save,
+        ):
+            await self.manager._applier.apply_source(
+                SourceSaveRequest("plugin.ai", candidate, write=True)
+            )
+
+        save.assert_not_called()
+        self.assertEqual(done, [("plugin.ai", False, {}, None)])
+
+    async def test_plugin_save_keeps_previous_restart_pending(self) -> None:
+        """插件当场派发自己的改动，不吞掉适配器来源的重启待办"""
+        previous = PendingConfig("restart", (PROXY_ITEM,))
+        candidate = {"plugin.ai.data": {"record_keep": 31.0}}
+        with (
+            patch.object(_apply, "read_pending", return_value=previous),
+            patch.object(_apply, "load_config", return_value={}),
+            patch.object(_apply, "merge_source_config", return_value=candidate),
+            patch.object(_apply, "save_config"),
+            patch.object(_apply, "write_pending") as write,
+        ):
+            await self.manager._applier.apply_source(
+                SourceSaveRequest(
+                    "plugin.ai",
+                    candidate,
+                    write=True,
+                    changed=frozenset((RECORD_KEEP_ITEM,)),
+                )
+            )
+
+        self.dispatch.assert_awaited_once_with(
+            _apply.Moment.CONFIG_APPLIED, frozenset((RECORD_KEEP_ITEM,))
+        )
+        combined = write.call_args_list[0].args[0]
+        self.assertEqual(combined.action, "restart")
+        self.assertEqual(set(combined.changed), {PROXY_ITEM, RECORD_KEEP_ITEM})
+        self.assertEqual(write.call_args_list[1], call(previous))
+        _apply.clear_pending.assert_not_called()
+
+    async def test_finish_stamps_dispatch_before_restart(self) -> None:
+        """重启前先落待派发戳，重启途中退出也能由下次启动补派发"""
+        previous = PendingConfig("restart", (PROXY_ITEM,))
+        self.manager._applier._pending_restart = True
+
+        async def restart(**_kwargs) -> None:
+            _apply.write_pending.assert_called_once()
+            stamped = _apply.write_pending.call_args.args[0]
+            self.assertEqual(stamped.action, "dispatch")
+            self.assertEqual(stamped.changed, previous.changed)
+
+        with (
+            patch.object(_apply, "read_pending", return_value=previous),
+            patch.object(
+                self.manager._applier,
+                "_restart_verified",
+                new=AsyncMock(side_effect=restart),
+            ),
+            patch.object(_apply.gui_bridge, "config_finished") as finished,
+        ):
+            await self.manager._applier.finish_config()
+
+        self.dispatch.assert_awaited_once_with(
+            _apply.Moment.CONFIG_APPLIED, frozenset(previous.changed)
+        )
+        finished.emit.assert_called_once_with(True)
+
+    async def test_finish_restart_failure_reports_and_keeps_pending(self) -> None:
+        """重启失败不关面板，待办保留供下次重试"""
+        previous = PendingConfig("restart", (PROXY_ITEM,))
+        self.manager._applier._pending_restart = True
+        with (
+            patch.object(_apply, "read_pending", return_value=previous),
+            patch.object(
+                self.manager._applier,
+                "_restart_verified",
+                new=AsyncMock(side_effect=RuntimeError("重启失败")),
+            ),
+            patch.object(_apply.gui_bridge, "config_finished") as finished,
+        ):
+            await self.manager._applier.finish_config()
+
+        self.assertTrue(self.manager._applier._pending_restart)
+        self.dispatch.assert_not_awaited()
+        finished.emit.assert_called_once_with(False)
 
     async def test_restart_wait_opens_once_and_closes_only_on_fault(self) -> None:
         """等待窗的开与关都由这一路信号说
@@ -333,14 +494,14 @@ class TestApplyConfig(ManagerFlowTestBase):
             self.manager._settings_manager, "verify_connectivity", new=_slow_verify
         ):
             self.manager.on_config_source(
-                SourceSaveRequest("plugin.AI", {}, write=False)
+                SourceSaveRequest("plugin.ai", {}, write=False)
             )
             await self._drain(5)
             self.manager.on_config_source(
-                SourceSaveRequest("plugin.AI", {}, write=False)
+                SourceSaveRequest("plugin.ai", {}, write=False)
             )
             self.manager.on_config_source(
-                SourceSaveRequest("plugin.AI", {}, write=False)
+                SourceSaveRequest("plugin.ai", {}, write=False)
             )
             await self._drain(5)
 
@@ -408,7 +569,7 @@ class TestShutdownAfterDialog(ManagerFlowTestBase):
             gui_bridge.shutdown_completed_event.is_set(), "关闭处理必须放行 GUI 退出"
         )
 
-        self.manager.on_config_source(SourceSaveRequest("plugin.AI", {}, write=False))
+        self.manager.on_config_source(SourceSaveRequest("plugin.ai", {}, write=False))
         await self._drain()
 
         self.assertEqual(len(self.force_events), 1, "关闭后不得再弹向导")
@@ -435,11 +596,11 @@ class TestShutdownCancel(ManagerFlowTestBase):
         await self._drain()
 
         # 取消后保存配置：应正常重入校验
-        self.manager.on_config_source(SourceSaveRequest("plugin.AI", {}, write=False))
+        self.manager.on_config_source(SourceSaveRequest("plugin.ai", {}, write=False))
         await self._drain()
-        self.manager.on_config_source(SourceSaveRequest("plugin.AI", {}, write=False))
+        self.manager.on_config_source(SourceSaveRequest("plugin.ai", {}, write=False))
         await self._drain()
-        self.manager.on_config_source(SourceSaveRequest("plugin.AI", {}, write=False))
+        self.manager.on_config_source(SourceSaveRequest("plugin.ai", {}, write=False))
         await self._drain()
 
         self.assertGreaterEqual(
@@ -516,204 +677,97 @@ class TestTokenFatal(ManagerFlowTestBase):
             disconnect()
 
 
-class TestIdentityReset(ManagerFlowTestBase):
-    """回归点 9
-
-    - 校验通过时按对话身份决定要不要清历史
-    - 没件订阅「身份变了」的那轮不落基准，下一轮补上
-    """
-
-    def _stage(
-        self, text: dict, owner: dict, with_reset: bool = True
-    ) -> tuple[list[int], object]:
-        """把正文、主人与「身份变了」的订阅换成可控值，交出调用记录与清理桩"""
-        calls: list[int] = []
-
-        async def _reset(event: object) -> None:
-            calls.append(1)
-
-        def _read(item: ConfigPath, expected_type: type):
-            """只给主人那条身份，其余按取不到处理"""
-            if item == OWNER_ITEM:
-                return owner["v"]
-            raise KeyError(item)
-
-        for patcher in (
-            patch.object(
-                self.manager._service_manager,
-                "_subscriptions",
-                (EventSubscription(Moment.CONFIG_APPLIED, (_OWNER_COVER,), _reset),)
-                if with_reset
-                else (),
-            ),
-            patch.object(_apply, "applied_persona_text", lambda: text["v"]),
-            patch.object(_apply, "owner_item", lambda: OWNER_ITEM),
-            patch.object(_apply.config_manager, "get", _read),
-        ):
-            patcher.start()
-            self.addCleanup(patcher.stop)
-        return calls, _reset
-
-    async def test_persona_body_change_clears_once(self) -> None:
-        """正文换版即清，同一份再定稿不重复清"""
-        text, owner = {"v": "旧正文"}, {"v": "456"}
-        calls, _ = self._stage(text, owner)
-        applier = self.manager._applier
-        saved = {"v": "旧正文"}
-
-        def _store(value: str) -> bool:
-            saved["v"] = value
-            return True
-
-        def _load() -> None:
-            text["v"] = saved["v"]
-
-        with (
-            patch.object(_apply, "save_persona_text", lambda _text: True),
-            patch.object(_apply, "save_applied_persona", _store),
-            patch.object(_apply, "load_persona_cache", _load),
-            patch.object(_apply.gui_bridge, "request_persona_applied"),
-        ):
-            await applier.commit_persona("新正文", "面板内容")
-            self.assertEqual(calls, [1], "正文换版应清一次")
-
-            await applier.commit_persona("新正文", "面板内容")
-            self.assertEqual(calls, [1], "正文没再动不该重复清")
-
-    async def test_owner_change_clears_even_with_same_body(self) -> None:
-        """主人换了即便正文一字不动也清"""
-        text, owner = {"v": "同一正文"}, {"v": "456"}
-        calls, reset = self._stage(text, owner, with_reset=False)
-        applier = self.manager._applier
-
-        await applier.apply_config()
-        owner["v"] = "789"
-        with patch.object(
-            self.manager._service_manager,
-            "_subscriptions",
-            (EventSubscription(Moment.CONFIG_APPLIED, (_OWNER_COVER,), reset),),
-        ):
-            await applier.apply_config()
-
-        self.assertEqual(calls, [1], "主人变更应清一次")
-
-    async def test_missing_entry_retries_next_round(self) -> None:
-        """没件订阅「身份变了」时不落基准，下一轮接着清"""
-        text, owner = {"v": "旧正文"}, {"v": "456"}
-        calls, reset = self._stage(text, owner, with_reset=False)
-        applier = self.manager._applier
-
-        await applier.apply_config()
-        text["v"] = "新正文"
-        await applier.apply_config()
-        self.assertEqual(calls, [], "没有入口不该假装清过")
-
-        with patch.object(
-            self.manager._service_manager,
-            "_subscriptions",
-            (EventSubscription(Moment.CONFIG_APPLIED, (_OWNER_COVER,), reset),),
-        ):
-            await applier.apply_config()
-
-        self.assertEqual(calls, [1], "入口到位即补上这次清理")
-
-
 class TestCommitPersona(ManagerFlowTestBase):
     """人设正文一次独立落盘
 
-    - 副本与存档都写成才换正文
+    - 正文与生效存档都写成才换正文
     - 正文变了才清历史，提示窗写明来源
+    - 派发失败留下待办，下次关面板继续重试
     """
 
     def _stage(
-        self, applied: dict, *, file_ok: bool = True, cache_ok: bool = True
-    ) -> tuple[list[int], object, object]:
-        """把副本与存档的写入、正文装填与两种提示窗都换成可控值"""
-        calls: list[int] = []
+        self, applied: dict, *, write_ok: bool = True
+    ) -> tuple[dict, object, object]:
+        """把配置视图、两种提示窗与落盘状态换成可控值"""
         saved = {"v": applied["v"]}
 
-        async def _reset(event: object) -> None:
-            calls.append(1)
+        def _write(_item: ConfigRef, text: str) -> bool:
+            if write_ok:
+                saved["v"] = text
+            return write_ok
 
-        def _save_text(_text: str) -> bool:
-            return file_ok
-
-        def _save_cache(text: str) -> bool:
-            if not cache_ok:
-                return False
-            saved["v"] = text
-            return True
-
-        def _load() -> None:
-            applied["v"] = saved["v"]
-
+        view = SimpleNamespace(
+            read_applied=lambda _item: saved["v"],
+            write_text=_write,
+            template_text=lambda _item: "模板正文",
+            stamp_template=lambda _item: None,
+        )
+        self.enterContext(patch.object(_apply, "config_view", return_value=view))
         notice = self.enterContext(patch.object(_apply.gui_bridge, "request_notice"))
         applied_notice = self.enterContext(
             patch.object(_apply.gui_bridge, "request_persona_applied")
         )
-        for patcher in (
-            patch.object(
-                self.manager._service_manager,
-                "_subscriptions",
-                (EventSubscription(Moment.CONFIG_APPLIED, (_OWNER_COVER,), _reset),),
-            ),
-            patch.object(_apply, "save_persona_text", _save_text),
-            patch.object(_apply, "save_applied_persona", _save_cache),
-            patch.object(_apply, "load_persona_cache", _load),
-            patch.object(_apply, "applied_persona_text", lambda: applied["v"]),
-        ):
-            patcher.start()
-            self.addCleanup(patcher.stop)
-        return calls, applied_notice, notice
+        return saved, applied_notice, notice
 
     async def test_changed_body_clears_and_reports_source(self) -> None:
         """正文换版即清历史，提示窗写来源栏名"""
-        applied = {"v": "旧正文"}
-        calls, applied_notice, _ = self._stage(applied)
+        saved, applied_notice, _ = self._stage({"v": "旧正文"})
 
-        await self.manager._applier.commit_persona("新正文", "面板内容")
+        await self.manager._applier.commit_persona(
+            "新正文", "面板内容", "plugin.ai", PERSONA_ITEM
+        )
 
-        self.assertEqual(calls, [1])
-        self.assertEqual(applied["v"], "新正文")
+        self.assertEqual(saved["v"], "新正文")
+        self.dispatch.assert_awaited_once()
+        self.assertEqual(
+            self.dispatch.await_args.args,
+            (_apply.Moment.CONFIG_APPLIED, frozenset((PERSONA_ITEM,))),
+        )
         applied_notice.emit.assert_called_once_with(
             DialogMessage.PERSONA_APPLIED_RESET.format(source="面板内容")
         )
 
     async def test_same_body_keeps_history(self) -> None:
         """正文与现在用的一样即只结清文件，历史不动"""
-        applied = {"v": "同一正文"}
-        calls, applied_notice, _ = self._stage(applied)
+        saved, applied_notice, _ = self._stage({"v": "同一正文"})
 
-        await self.manager._applier.commit_persona("同一正文", "文件内容")
+        await self.manager._applier.commit_persona(
+            "同一正文", "文件内容", "plugin.ai", PERSONA_ITEM
+        )
 
-        self.assertEqual(calls, [])
+        self.assertEqual(saved["v"], "同一正文")
+        self.dispatch.assert_not_awaited()
         applied_notice.emit.assert_called_once_with(DialogMessage.PERSONA_APPLIED_KEPT)
 
-    async def test_file_failure_leaves_body(self) -> None:
-        """副本写不进即通知失败，正文与历史都不动"""
-        applied = {"v": "旧正文"}
-        calls, applied_notice, notice = self._stage(applied, file_ok=False)
+    async def test_write_failure_leaves_body(self) -> None:
+        """主文件与生效存档没都写成即通知失败，正文与历史都不动"""
+        saved, applied_notice, notice = self._stage({"v": "旧正文"}, write_ok=False)
 
-        await self.manager._applier.commit_persona("新正文", "面板内容")
+        await self.manager._applier.commit_persona(
+            "新正文", "面板内容", "plugin.ai", PERSONA_ITEM
+        )
 
-        self.assertEqual(calls, [])
-        self.assertEqual(applied["v"], "旧正文")
+        self.assertEqual(saved["v"], "旧正文")
+        self.dispatch.assert_not_awaited()
         notice.emit.assert_called_once_with(
             DialogMessage.SETUP_PERSONA_FILE_CREATE_FAIL, False
         )
         applied_notice.emit.assert_not_called()
 
-    async def test_cache_failure_leaves_body(self) -> None:
-        """存档写不进即通知失败，正文与历史都不动"""
-        applied = {"v": "旧正文"}
-        calls, applied_notice, notice = self._stage(applied, cache_ok=False)
+    async def test_failed_dispatch_keeps_pending_for_retry(self) -> None:
+        """清理派发失败即留下待办，不在本轮假报成功"""
+        saved, applied_notice, notice = self._stage({"v": "旧正文"})
+        self.dispatch.return_value = False
 
-        await self.manager._applier.commit_persona("新正文", "面板内容")
+        await self.manager._applier.commit_persona(
+            "新正文", "面板内容", "plugin.ai", PERSONA_ITEM
+        )
 
-        self.assertEqual(calls, [])
-        self.assertEqual(applied["v"], "旧正文")
+        self.assertEqual(saved["v"], "新正文")
+        _apply.write_pending.assert_called_once()
+        _apply.clear_pending.assert_not_called()
         notice.emit.assert_called_once_with(
-            DialogMessage.SETUP_PERSONA_FILE_CREATE_FAIL, False
+            _apply.CheckMessage.CONFIG_APPLY_FAILED, False
         )
         applied_notice.emit.assert_not_called()
 

@@ -8,7 +8,7 @@
 from typing import TYPE_CHECKING
 
 from skin.messages import CheckMessage
-from utils.network import RowId, RowStatus, verify_skeleton
+from utils.network import is_conclusion, verify_skeleton
 
 from ..._bridge import gui_bridge
 from ..._dialogs import (
@@ -171,7 +171,7 @@ class VerifyCoordinator:
         if wait is not None and wait.is_running:
             wait.apply(frame)
             return
-        if self._is_conclusion(frame):
+        if is_conclusion(frame):
             self.pending_aborts = None
             self.pre_frames = []
             return
@@ -182,14 +182,6 @@ class VerifyCoordinator:
             return
         self.pre_frames.append(frame)
         self.open_wait(aborts)
-
-    @staticmethod
-    def _is_conclusion(frame: dict) -> bool:
-        """结论帧判定"""
-        return frame.get("id") == RowId.ADVICE and frame.get("status") in (
-            RowStatus.OK,
-            RowStatus.FAIL,
-        )
 
     def open_startup_wait(self) -> None:
         """启动校验延迟弹窗

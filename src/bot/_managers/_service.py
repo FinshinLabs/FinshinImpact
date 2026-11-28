@@ -16,9 +16,12 @@ from finshin_sdk.contracts import (
     CapabilityCall,
     EventSubscription,
     Moment,
+    MomentEvent,
     PluginManifestDTO,
+    covers_hit,
 )
 from finshin_sdk.domain import ContentKind
+from finshin_sdk.domain.config import ConfigRef
 from finshin_sdk.dto import OutboundPayloadDTO
 from skin.messages import EngineMessage
 from utils.paths import PLATFORM
@@ -84,15 +87,36 @@ class ServiceManager(BaseManager):
             parts.adapter,
             self.capability_call(),
             parts.background_loops,
-            tuple(
-                item.run
-                for item in self._subscriptions
-                if item.moment == Moment.ENGINE_STARTING
-            ),
+            self.dispatch_start,
         )
 
         await asyncio.to_thread(self._service.start)
         self.logger.debug(EngineMessage.STARTED)
+
+    async def dispatch_start(self, capability: CapabilityCall) -> bool:
+        """在引擎线程派发启动时机"""
+        return await self.dispatch(Moment.ENGINE_STARTING, capability=capability)
+
+    async def dispatch(
+        self,
+        moment: Moment,
+        changed: frozenset[ConfigRef] = frozenset(),
+        *,
+        capability: CapabilityCall | None = None,
+    ) -> bool:
+        """按时机与改动项派发订阅，交回是否全部成功"""
+        event = MomentEvent(moment, capability or self.capability_call())
+        succeeded = True
+        for item in self._subscriptions:
+            if item.moment != moment:
+                continue
+            if moment is Moment.CONFIG_APPLIED and not covers_hit(item.covers, changed):
+                continue
+            try:
+                await item.run(event)
+            except Exception:
+                succeeded = False
+        return succeeded
 
     def _create_components(
         self,

@@ -1,32 +1,40 @@
 """配置应用
 
 - 校验当前配置并决定是否重启引擎
-- 按类保存单个来源的校验与写盘
+- 单个来源的校验与写盘
+- 插件来源重绑后派发配置应用，适配器来源留到关面板前重启
 """
 
 from typing import TYPE_CHECKING
 
 from exceptions import ConfigOutputError
-from finshin_sdk.contracts import Moment, MomentEvent
-from finshin_sdk.domain.config import ConfigPath
+from finshin_sdk.contracts import Moment
+from finshin_sdk.domain.config import ConfigPath, ConfigRef
 from finshin_sdk.domain.ids import SourceCode
 from skin.messages import CheckMessage, DialogMessage
-from system.profile_env import get_profile, read_token
+from system.profile_env import INSTANCE_PROFILE_NAME, get_profile, read_token
 from ui import gui_bridge
-from utils import config_manager
 from utils.config import (
     ProbeRecord,
     SourceSaveRequest,
+    ensure_source_files,
     load_config,
     merge_source_config,
-    owner_item,
     save_config,
 )
 from utils.config.models import FieldErrors
-from utils.init_files import save_persona_text
+from utils.config.pending import (
+    PendingAction,
+    PendingConfig,
+    clear_pending,
+    read_pending,
+    write_pending,
+)
+from utils.config.sources import SourceKind, source_identity
+from utils.config_state import config_manager, config_view
 from utils.network import link_report
-from utils.paths import PLATFORM
-from utils.persona import applied_persona_text, load_persona_cache, save_applied_persona
+from utils.paths import PLATFORM, PROFILE_DIR
+from utils.plugin import bind_plugin_config, enabled_manifests
 
 from .._adapter_host import parts_for
 from ..error_guard import error_guard
@@ -47,11 +55,25 @@ def _is_token_fatal(errors: FieldErrors) -> bool:
     """
     item = parts_for(PLATFORM).credential.item
     path = ConfigPath(
-        source=SourceCode(f"adapter.{PLATFORM}"),
+        source=SourceCode(source_identity(SourceKind.ADAPTER, str(PLATFORM))),
         section=item.section,
         key=item.key,
     )
     return path in errors
+
+
+def _combined_pending(
+    action: PendingAction, changed: tuple[ConfigRef, ...]
+) -> tuple[PendingConfig, PendingConfig | None]:
+    """把新动作并入尚未结清的待办"""
+    previous = read_pending()
+    items = set(changed)
+    if previous is not None:
+        items.update(previous.changed)
+    ordered = tuple(sorted(items, key=lambda item: (item.section, item.key)))
+    if action == "restart" or (previous is not None and previous.action == "restart"):
+        return PendingConfig("restart", ordered), previous
+    return PendingConfig("dispatch", ordered), previous
 
 
 class ConfigApplier:
@@ -59,15 +81,9 @@ class ConfigApplier:
 
     def __init__(self, host: "BotManager") -> None:
         self._host = host
-
-        # 最近一次生效并重启过引擎的参数指纹：一致则跳过重启防闪断
         self._last_applied: tuple[str, str | None] | None = None
-
-        # 三级解析出的生效通道，引擎与指纹均以此为准
         self._resolved_proxy: str | None = None
-
-        # 上次生效的对话身份：(主人 id, 生效正文)，任一项变化即清历史
-        self._last_identity: tuple[str, str] | None = None
+        self._pending_restart = False
 
     @error_guard("配置校验")
     async def apply_config(
@@ -79,44 +95,46 @@ class ConfigApplier:
         """应用当前配置
 
         - 校验通过才重启服务
-        - 没过即请用户重填配置
-        - 向导交来的检测记录与盘上指纹一致时直接复用
+        - 启动只补做上次留下的待派发，不补做待重启
         """
         host = self._host
         if host._shutdown:
             return
 
-        # 重验期间先收回就绪，阻止 EDIT 弹窗读到半新半旧的配置
-        gui_bridge.config_ready_changed.emit(False)
+        pending = read_pending()
+        if pending is not None and pending.action == "restart":
+            clear_pending()
+            self._pending_restart = False
+            pending = None
 
+        gui_bridge.config_ready_changed.emit(False)
         await host._settings_manager.execute()
         verified = await host._settings_manager.verify_connectivity(probes=probes)
         if not verified:
             await self._settle_failure(False)
             return
 
-        # 生效通道接引擎：配置不通时自动落到系统代理/直连
         self._resolved_proxy = host._settings_manager.resolved_proxy
+        await self._restart_verified(force=force_restart)
+        if pending is not None:
+            applied = await self._dispatch_pending(pending)
+            if not applied:
+                gui_bridge.request_notice.emit(CheckMessage.CONFIG_APPLY_FAILED, False)
+            else:
+                clear_pending()
 
-        reset = await self._reset_stale_identity()
-        await self._restart_verified(force=force_restart, notify=not reset)
-
-    async def _restart_verified(
-        self, *, force: bool = False, notify: bool = True
-    ) -> None:
+    async def _restart_verified(self, *, force: bool = False) -> None:
         """重启已通过校验的服务"""
         host = self._host
         try:
             fingerprint = self.get_config_func()
-        except Exception:  # 参数不可得：不做跳过优化，照常重启
+        except Exception:
             fingerprint = None
         if not force and fingerprint is not None and self._last_applied == fingerprint:
-            # 生效通道与引擎参数未变：验证通过即保持引擎运行，不闪断重启
             host._logger.info("配置验证通过，运行参数未变，跳过重启")
-            await self._announce_config_ready(notify=notify)
+            gui_bridge.config_ready_changed.emit(True)
             return
 
-        # 只有换掉在跑的服务才叫重启：首次起服务由启动日志说话，不弹重启窗
         hot_restart = self._last_applied is not None
         if hot_restart:
             gui_bridge.service_restarting.emit(True)
@@ -127,71 +145,166 @@ class ConfigApplier:
             host._logger.info("配置验证通过，服务运行中")
         except Exception:
             if hot_restart:
-                # 重启半路报错：收掉等待窗，结论交护栏那条路说
                 gui_bridge.service_restarting.emit(False)
             raise
 
-        # 配置已加载且引擎已就位，最后广播：结果由界面写进重启那只窗
-        await self._announce_config_ready()
+        gui_bridge.config_ready_changed.emit(True)
 
     @error_guard("单类配置校验")
     async def apply_source(self, request: SourceSaveRequest) -> None:
-        """校验并保存单个来源
-
-        - 表外异常也回一句失败，面板不留在忙碌态
-        """
+        """校验并保存单个来源"""
         host = self._host
+        source = request.source
         try:
             if host._shutdown:
                 return
-            group = request.group
             config_manager.load(request.candidate)
             passed = await host._settings_manager.verify_connectivity(
-                group=group, probes=request.probes
+                source=source, probes=request.probes, changed=request.changed
             )
             if not passed:
-                host._logger.error(f"来源 {group} 未准备好，配置未写入")
+                host._logger.error(f"来源 {source} 未准备好，配置未写入")
                 await self._settle_failure(True)
                 gui_bridge.config_source_done.emit(
-                    group, False, dict(host._settings_manager.last_errors), None
+                    source, False, dict(host._settings_manager.last_errors), None
                 )
                 return
 
-            if request.write:
-                candidate = merge_source_config(
-                    config_manager.schema, load_config(), group, request.candidate
-                )
-                try:
-                    save_config(candidate)
-                except ConfigOutputError as e:
-                    host._logger.error(CheckMessage.WRITE_FAILED.format(err=e))
-                    await host._settings_manager.execute()
-                    gui_bridge.config_ready_changed.emit(False)
-                    self._request_setup()
-                    gui_bridge.config_source_done.emit(
-                        group, False, dict(host._settings_manager.last_errors), None
-                    )
-                    return
-                config_manager.load(candidate)
-                host._logger.info(f"来源 {group} 已写入磁盘")
+            entry = next(
+                entry
+                for entry in host._settings_manager.sources
+                if source_identity(entry.kind, entry.code) == source
+            )
+            is_plugin = entry.kind is SourceKind.PLUGIN
+            changed = tuple(
+                sorted(request.changed, key=lambda item: (item.section, item.key))
+            )
+            pending, previous = _combined_pending(
+                "dispatch" if is_plugin else "restart", changed
+            )
+            if request.write and not await self._write_source(
+                request, pending, previous
+            ):
+                return
 
-            record = host._settings_manager.last_probe or request.probes.get(group)
-            gui_bridge.config_source_done.emit(group, True, {}, record)
+            record = host._settings_manager.last_probe or request.probes.get(source)
+            if not request.write:
+                gui_bridge.config_source_done.emit(source, True, {}, record)
+                return
+
+            if is_plugin:
+                name = entry.code
+                manifest = next(
+                    item
+                    for item in enabled_manifests(PROFILE_DIR / INSTANCE_PROFILE_NAME)
+                    if item.name == name
+                )
+                bind_plugin_config(manifest)
+                if not await self._dispatch_now(pending, previous, changed):
+                    host._logger.error(
+                        f"来源 {source} 的配置应用失败，待关闭面板时重试"
+                    )
+                    gui_bridge.config_source_done.emit(source, False, {}, record)
+                    return
+            else:
+                self._pending_restart = True
+            gui_bridge.config_source_done.emit(source, True, {}, record)
         except Exception:
-            gui_bridge.config_source_done.emit(request.group, False, {}, None)
+            gui_bridge.config_source_done.emit(source, False, {}, None)
             raise
 
-    async def _settle_failure(self, reload_disk: bool = False) -> None:
-        """校验没过的收尾
+    async def _write_source(
+        self,
+        request: SourceSaveRequest,
+        pending: PendingConfig,
+        previous: PendingConfig | None,
+    ) -> bool:
+        """先落待办戳再写配置，任一失败都不报保存成功"""
+        host = self._host
+        source = request.source
+        candidate = merge_source_config(
+            config_manager.schema, load_config(), source, request.candidate
+        )
+        stamped = False
+        try:
+            write_pending(pending)
+            stamped = True
+            save_config(candidate)
+        except (OSError, ConfigOutputError) as e:
+            if stamped:
+                try:
+                    if previous is None:
+                        clear_pending()
+                    else:
+                        write_pending(previous)
+                except OSError:
+                    host._logger.error("配置待办恢复失败，详情见日志", exc_info=True)
+            host._logger.error(CheckMessage.WRITE_FAILED.format(err=e))
+            await host._settings_manager.execute()
+            gui_bridge.config_ready_changed.emit(False)
+            self._request_setup()
+            gui_bridge.config_source_done.emit(
+                source, False, dict(host._settings_manager.last_errors), None
+            )
+            return False
+        config_manager.load(candidate)
+        ensure_source_files(host._settings_manager.sources)
+        host._logger.info(f"来源 {source} 已写入磁盘")
+        return True
 
-        - 需要时按盘上的值重载配置
-        - 代理不通作废断连周期，配置问题只由向导说话
-        """
+    async def finish_config(self) -> None:
+        """关面板前做完待重启与待派发"""
+        host = self._host
+        try:
+            pending = read_pending()
+            if self._pending_restart:
+                pending = PendingConfig(
+                    "dispatch", pending.changed if pending is not None else ()
+                )
+                write_pending(pending)
+                await self._restart_verified(force=True)
+                self._pending_restart = False
+            ok = pending is None or await self._dispatch_pending(pending)
+            if ok and pending is not None:
+                clear_pending()
+        except Exception as exc:
+            host._logger.send_error("关闭面板时应用配置失败", exc)
+            gui_bridge.config_finished.emit(False)
+            return
+        gui_bridge.config_finished.emit(ok)
+
+    async def _dispatch_pending(self, pending: PendingConfig) -> bool:
+        """按落盘待办重放同一批改动"""
+        return await self._host._service_manager.dispatch(
+            Moment.CONFIG_APPLIED, frozenset(pending.changed)
+        )
+
+    async def _dispatch_now(
+        self,
+        pending: PendingConfig,
+        previous: PendingConfig | None,
+        changed: tuple[ConfigRef, ...],
+    ) -> bool:
+        """立即重放本批改动，成后清待办或恢复原来的待重启"""
+        immediate = (
+            pending
+            if previous is None or previous.action == "dispatch"
+            else PendingConfig("dispatch", changed)
+        )
+        if not await self._dispatch_pending(immediate):
+            return False
+        if previous is None or previous.action == "dispatch":
+            clear_pending()
+        else:
+            write_pending(previous)
+        return True
+
+    async def _settle_failure(self, reload_disk: bool = False) -> None:
+        """校验没过的收尾"""
         host = self._host
         if reload_disk:
             await host._settings_manager.execute()
         if not host._settings_manager.link_verified:
-            # 代理不通或没探成：引擎失败源于代理，作废链路账，断连窗不踩配置向导
             link_report.reset("配置校验没过")
         self._resolved_proxy = None
 
@@ -200,88 +313,39 @@ class ConfigApplier:
             host._logger.error("Token 探测失败，弹窗引导退出")
             gui_bridge.request_notice.emit(CheckMessage.TOKEN_FATAL, True)
             return
-
-        # 保持不就绪：数据修复完成前 EDIT 一律拦截
         self._request_setup(errors)
 
-    async def _announce_config_ready(self, *, notify: bool = True) -> None:
-        """向订阅了配置应用时机的件交代
-
-        - 同时发就绪旗，界面据此收尾
-        - 跳过重启与真重启两支都走这里，订阅侧不必自己分辨
-        """
-        gui_bridge.config_ready_changed.emit(True)
-        if notify:
-            await self._dispatch_moment(Moment.CONFIG_APPLIED)
-
-    async def _dispatch_moment(self, moment: Moment) -> None:
-        """派发宿主当前持有的同时机订阅"""
-        call = self._host._service_manager.capability_call()
-        event = MomentEvent(moment, call)
-        for item in self._host._service_manager._subscriptions:
-            if item.moment == moment:
-                await item.run(event)
-
-    def _current_identity(self) -> tuple[str, str]:
-        """取当前对话身份
-
-        - 由主人 id 与生效正文两项构成
-        """
-        item = owner_item()
-        owner = config_manager.get(item, str) if item is not None else ""
-        return (owner.strip(), applied_persona_text())
-
-    async def commit_persona(self, text: str, source: str) -> None:
-        """人设正文落盘并按正文变化清历史
-
-        - 文件与存档都写成才换正文
-        - 正文与生效值相同即只结清文件，不动历史
-        - 换了正文才清历史，清完把新身份记成基准
-        - 来源词只写进换版那条，正文没变即无来源可报
-        """
-        # 写坏一次不能出现正文新、文件旧
-        if not save_persona_text(text) or not save_applied_persona(text):
+    async def commit_persona(
+        self, text: str, label: str, source: str, item: ConfigRef
+    ) -> None:
+        """人设正文落盘，正文变化才派发清理"""
+        host = self._host
+        entry = next(
+            entry
+            for entry in host._settings_manager.sources
+            if source_identity(entry.kind, entry.code) == source
+        )
+        view = config_view(source, entry.template_root)
+        changed = view.read_applied(item) != text
+        if not view.write_text(item, text):
             gui_bridge.request_notice.emit(
                 DialogMessage.SETUP_PERSONA_FILE_CREATE_FAIL, False
             )
             return
-        changed = text != applied_persona_text()
-        load_persona_cache()
+        if text == view.template_text(item):
+            view.stamp_template(item)
         if changed:
-            await self.reset_identity()
+            pending, previous = _combined_pending("dispatch", (item,))
+            write_pending(pending)
+            if not await self._dispatch_now(pending, previous, (item,)):
+                gui_bridge.request_notice.emit(CheckMessage.CONFIG_APPLY_FAILED, False)
+                return
         tip = (
-            DialogMessage.PERSONA_APPLIED_RESET.format(source=source)
+            DialogMessage.PERSONA_APPLIED_RESET.format(source=label)
             if changed
             else DialogMessage.PERSONA_APPLIED_KEPT
         )
         gui_bridge.request_persona_applied.emit(tip)
-
-    async def reset_identity(self) -> bool:
-        """跑订阅了配置应用时机的件并记下新身份
-
-        - 没件订阅配置应用即不清也不落基准，下一轮或读取侧对账补上
-        """
-        if not any(
-            item.moment == Moment.CONFIG_APPLIED
-            for item in self._host._service_manager._subscriptions
-        ):
-            return False
-        await self._dispatch_moment(Moment.CONFIG_APPLIED)
-        self._last_identity = self._current_identity()
-        return True
-
-    async def _reset_stale_identity(self) -> bool:
-        """按身份变化清掉对话历史
-
-        - 首次应用只记基准，不动已有历史
-        - 已派发配置应用即交 True，就绪广播不重复派发
-        """
-        identity = self._current_identity()
-        if self._last_identity is not None and self._last_identity != identity:
-            await self.reset_identity()
-            return True
-        self._last_identity = identity
-        return False
 
     def _request_setup(self, field_errors: FieldErrors | None = None) -> None:
         """弹出强制配置向导"""
@@ -289,8 +353,5 @@ class ConfigApplier:
         gui_bridge.request_force_setup.emit(field_errors or {})
 
     def get_config_func(self) -> tuple[str, str | None]:
-        """读取 Token 与生效 Proxy
-
-        - 校验通过后返回生效通道，未校验时交 None 由适配器按直连起步
-        """
+        """读取 Token 与生效 Proxy"""
         return get_token_func(), self._resolved_proxy

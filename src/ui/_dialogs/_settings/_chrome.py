@@ -20,10 +20,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from finshin_sdk.domain.config import ConfigPath
+from finshin_sdk.domain.config import ConfigPath, ConfigRef
 from skin.theme import GLOBAL, SETTINGS_DIALOG, ButtonStyle, ObjectName
-from utils.config import owner_field
-from utils.config.models import AppSchema, FieldErrors, TabSchema, tabs_by_group
+from utils.config.models import AppSchema, FieldErrors, TabSchema, tabs_by_source
+from utils.config.sources import current_plan
+from utils.config_state import config_view
 
 from ..._primitives import (
     ButtonBar,
@@ -33,7 +34,7 @@ from ..._primitives import (
 )
 from .._persona import PersonaPreviewRow
 from ._field import FieldBuilder
-from ._inputs import ComboInput, TextInput
+from ._inputs import ComboInput
 from ._source_button import SourceButtons
 
 _DIRTY_MARK = "✏️"
@@ -76,12 +77,12 @@ class ChromeBuilder:
 
         # 导航引用：复验结果原地刷新用（免关窗重开的闪烁）
         # 页段 -> (大类, 页签序号, 无标记标题)，大类 -> (列表项, 无标记文案)
-        self._group_tabs: dict[str, QTabWidget] = {}
+        self._source_tabs: dict[str, QTabWidget] = {}
         self._tab_refs: dict[str, tuple[str, int, str]] = {}
         self._category_items: dict[str, tuple[QListWidgetItem, str]] = {}
-        self.dirty_groups: list[str] = []
+        self.dirty_sources: list[str] = []
         self.dirty_sections: list[str] = []
-        self.warning_groups: set[str] = set()
+        self.warning_sources: set[str] = set()
         self._categories = QListWidget()
         self._pages = QStackedWidget()
         self.save_btn: QPushButton | None = None
@@ -116,7 +117,7 @@ class ChromeBuilder:
             clear_layout(self.bottom_layout)
         self.bottom_layout = self._build_bottom_buttons(is_setup, can_discard)
         self.set_error_marks(
-            set(), self.dirty_groups, self.dirty_sections, self.warning_groups
+            set(), self.dirty_sources, self.dirty_sections, self.warning_sources
         )
         self.root_layout.addLayout(self.bottom_layout)
 
@@ -129,19 +130,19 @@ class ChromeBuilder:
         self._categories.setObjectName(ObjectName.CATEGORY_LIST)
         self._categories.setFixedWidth(SETTINGS_DIALOG.category_width)
 
-        for group, tabs in tabs_by_group(schema).items():
-            title = tabs[0].group_title
+        for source, tabs in tabs_by_source(schema).items():
+            title = tabs[0].source_title
             item = QListWidgetItem(title)
             self._categories.addItem(item)
-            self._category_items[group] = (item, title)
+            self._category_items[source] = (item, title)
 
-            group_tabs = QTabWidget()
+            source_tabs = QTabWidget()
             for index, tab in enumerate(tabs):
-                group_tabs.addTab(self._create_tab(tab), tab.title)
-                self._tab_refs[tab.section] = (group, index, tab.title)
-            self._actions.mount(group_tabs, group)
-            self._group_tabs[group] = group_tabs
-            self._pages.addWidget(group_tabs)
+                source_tabs.addTab(self._create_tab(tab), tab.title)
+                self._tab_refs[tab.full_section] = (source, index, tab.title)
+            self._actions.mount(source_tabs, source)
+            self._source_tabs[source] = source_tabs
+            self._pages.addWidget(source_tabs)
 
         self._categories.currentRowChanged.connect(self._pages.setCurrentIndex)
         self._categories.setCurrentRow(0)
@@ -155,39 +156,39 @@ class ChromeBuilder:
     def set_error_marks(
         self,
         error_sections: set[str],
-        dirty_groups: list[str],
+        dirty_sources: list[str],
         dirty_sections: list[str],
-        warning_groups: set[str],
+        warning_sources: set[str],
     ) -> None:
         """按出错页签、大类告警、未存页签与未存大类增撤标记
 
         - 出错标记在左，未存改动标记在右，只换标题文字，控件与已填内容不动
         """
-        bad_groups: set[str] = set()
-        self.dirty_groups = list(dirty_groups)
+        bad_sources: set[str] = set()
+        self.dirty_sources = list(dirty_sources)
         self.dirty_sections = list(dirty_sections)
-        self.warning_groups = set(warning_groups)
-        dirty = set(dirty_groups)
-        for section, (group, index, title) in self._tab_refs.items():
+        self.warning_sources = set(warning_sources)
+        dirty = set(dirty_sources)
+        for section, (source, index, title) in self._tab_refs.items():
             warning = f"{_WARNING_MARK} " if section in error_sections else ""
             changed = f" {_DIRTY_MARK}" if section in self.dirty_sections else ""
             if section in error_sections:
-                bad_groups.add(group)
-            self._group_tabs[group].setTabText(index, f"{warning}{title}{changed}")
-        for group, (item, title) in self._category_items.items():
+                bad_sources.add(source)
+            self._source_tabs[source].setTabText(index, f"{warning}{title}{changed}")
+        for source, (item, title) in self._category_items.items():
             warning = (
                 f"{_WARNING_MARK} "
-                if group in bad_groups or group in warning_groups
+                if source in bad_sources or source in warning_sources
                 else ""
             )
-            changed = f" {_DIRTY_MARK}" if group in dirty else ""
+            changed = f" {_DIRTY_MARK}" if source in dirty else ""
             item.setText(f"{warning}{title}{changed}")
 
     def lock_nav(self, locked: bool) -> None:
         """锁住两级导航与各来源保存钮"""
         self._categories.setEnabled(not locked)
-        for group_tabs in self._group_tabs.values():
-            group_tabs.setEnabled(not locked)
+        for source_tabs in self._source_tabs.values():
+            source_tabs.setEnabled(not locked)
         self._actions.set_enabled(not locked)
 
     def _make_tip(self) -> QLabel:
@@ -208,6 +209,8 @@ class ChromeBuilder:
         main_layout.setSpacing(SETTINGS_DIALOG.tab_spacing)
         rows: dict[ConfigPath, QWidget] = {}
         for field in tab_schema.fields:
+            if field.template:
+                continue
             row = self._fields.build(tab_schema, field, self._errors)
             rows[tab_schema.path_of(field)] = row
             main_layout.addWidget(row)
@@ -261,19 +264,14 @@ class ChromeBuilder:
             sync()
 
     def _mount_persona_row(self, tab: TabSchema, layout: QVBoxLayout) -> None:
-        """人设入口行挂载
-
-        - 本页取不到主人输入控件，或它不是文本输入即不挂载
-        """
-        owner = owner_field(tab.fields)
-        if owner is None:
+        """文件型配置项挂正文入口行"""
+        item = next((field for field in tab.fields if field.template), None)
+        if item is None:
             return
-        owner_input = self._fields.inputs.get(tab.path_of(owner))
-        if not isinstance(owner_input, TextInput):
-            return
-
+        plan = current_plan()
+        root = plan.template_roots.get(tab.source) if plan is not None else None
         row = PersonaPreviewRow()
-        row.bind(owner_input)
+        row.bind(config_view(tab.source, root), ConfigRef(tab.section, item.key))
         layout.addWidget(row)
 
     def _build_bottom_buttons(self, is_setup: bool, can_discard: bool) -> QHBoxLayout:
@@ -301,7 +299,7 @@ class ChromeBuilder:
                 ),
                 ButtonSpec(
                     SETTINGS_DIALOG.finish_text,
-                    ButtonStyle.PRIMARY,
+                    ButtonStyle.OUTLINE,
                     on_click=self._on_save,
                 ),
             ]

@@ -6,18 +6,18 @@
 
 from typing import TYPE_CHECKING
 
+from finshin_sdk.domain.config import ConfigRef
 from skin.messages import CheckMessage, DialogMessage
-from utils import config_manager
 from utils.config import (
     ProbeRecord,
     SourceSaveRequest,
+    changed_items,
     compare_configs,
     merge_source_config,
-    owner_item,
     validate_types,
 )
 from utils.config.models import AppConfigData, FieldErrors
-from utils.config.sources import section_name
+from utils.config_state import config_manager
 
 from ..._bridge import gui_bridge
 from ..._dialogs import ChangeConfirmDialog, NoticeDialog, SettingsDialog
@@ -35,11 +35,9 @@ class SaveCoordinator:
     def __init__(self, host: "SettingsController") -> None:
         self._host = host
         self._busy = False
-        self._pending_group = ""
+        self._pending_source = ""
         self._candidate: AppConfigData = {}
         self.wrote = False
-        self.identity_changed = False
-        self._pending_apply = False
 
     @property
     def busy(self) -> bool:
@@ -47,42 +45,51 @@ class SaveCoordinator:
         return self._busy
 
     def reset_pending(self) -> None:
-        """清零本次开窗的待应用状态"""
-        self._pending_apply = False
+        """清零本次开窗的写盘标记"""
+        self.wrote = False
 
-    def requested(self, dialog: SettingsDialog | None, group: str) -> None:
+    def finished(self, ok: bool) -> None:
+        """待办全部成功后才关窗"""
+        dialog = self._host._panel
+        if dialog is None or not ok:
+            if dialog is not None:
+                NoticeDialog.notify(CheckMessage.CONFIG_APPLY_FAILED, parent=dialog)
+            return
+        dialog.accept()
+
+    def requested(self, dialog: SettingsDialog | None, source: str) -> None:
         """按来源走确认、本地校验、检测与写盘"""
         host = self._host
         if dialog is None or self._busy or dialog is not host._panel:
             return
 
         candidate = dialog.get_modified_config()
-        dirty = group in dialog.dirty_groups
-        warning = group in dialog.warning_groups
+        dirty = source in dialog.dirty_sources
+        warning = source in dialog.warning_sources
         if not dirty and not warning:
             NoticeDialog.notify(DialogMessage.SETUP_NO_CHANGE, parent=dialog)
             return
 
         disk = dialog.disk_values()
+        changed = changed_items(config_manager.schema, disk, candidate, source=source)
         if dirty:
-            changes, logs = compare_configs(
-                config_manager.schema, disk, candidate, group=group
+            _, logs = compare_configs(
+                config_manager.schema, disk, candidate, source=source
             )
             if not ChangeConfirmDialog.confirm(logs, parent=dialog):
                 return
             self.log_changes(logs)
-            self._remember_identity(changes)
 
-        errors = validate_types(config_manager.schema, candidate, group=group)
+        errors = validate_types(config_manager.schema, candidate, source=source)
         if errors:
-            dialog.mark_source_failed(group, errors)
+            dialog.mark_source_failed(source, errors)
             return
 
         source_candidate = merge_source_config(
-            config_manager.schema, disk, group, candidate
+            config_manager.schema, disk, source, candidate
         )
         self._busy = True
-        self._pending_group = group
+        self._pending_source = source
         dialog.set_busy(True)
         host._verify.validating = True
         host._verify.pending_aborts = True
@@ -91,24 +98,24 @@ class SaveCoordinator:
         )
 
         try:
-            plan = dialog.probe_plan(group, source_candidate)
+            plans = dialog.probe_plans(source, changed, source_candidate)
         except Exception as exc:
-            host.logger.send_error(f"来源 {group} 的检测计划造不出来", exc)
-            self._failed(dialog, group, {})
+            host.logger.send_error(f"来源 {source} 的检测计划造不出来", exc)
+            self._failed(dialog, source, {})
             return
-        if plan is None:
-            self._dispatch(dialog, group, source_candidate, dirty)
+        if not plans:
+            self._dispatch(dialog, source, source_candidate, dirty, changed)
             return
 
         def passed(record: ProbeRecord | None, errors: FieldErrors) -> None:
-            if not self._owns(dialog, group):
+            if not self._owns(dialog, source):
                 return
             if record is None:
-                self._failed(dialog, group, errors)
+                self._failed(dialog, source, errors)
                 return
-            self._dispatch(dialog, group, source_candidate, dirty)
+            self._dispatch(dialog, source, source_candidate, dirty, changed)
 
-        started = host._probe.start(group, plan, passed, lambda: self.cancelled())
+        started = host._probe.start(source, plans, passed, lambda: self.cancelled())
         if not started:
             self.cancelled()
 
@@ -116,9 +123,9 @@ class SaveCoordinator:
         """处理完成、未存清单与丢弃"""
         if dialog is None or self._busy or dialog is not self._host._panel:
             return
-        dirty = dialog.dirty_groups
+        dirty = dialog.dirty_sources
         if dirty:
-            titles = "、".join(dialog.group_title(group) for group in dirty)
+            titles = "、".join(dialog.group_title(source) for source in dirty)
             tip = DialogMessage.SETUP_UNSAVED.format(n=len(dirty), groups=titles)
             accepted = ChangeConfirmDialog.confirm(
                 [],
@@ -132,41 +139,36 @@ class SaveCoordinator:
                 return
             dialog.restore_disk()
 
-        if self._pending_apply:
-            gui_bridge.config_sources_verified.emit(dict(self._host._probe.verified))
-            self._pending_apply = False
-        dialog.accept()
+        gui_bridge.config_finish.emit()
 
     def source_done(
         self,
         dialog: SettingsDialog | None,
-        group: str,
+        source: str,
         ok: bool,
         errors: FieldErrors,
         record: ProbeRecord | None,
     ) -> None:
         """接 Manager 结果，成功清标记，失败原地转向导"""
-        if dialog is None or not self._owns(dialog, group):
+        if dialog is None or not self._owns(dialog, source):
             return
         self._busy = False
-        self._pending_group = ""
+        self._pending_source = ""
         self._host._verify.validating = False
         self._host._verify.pending_aborts = None
         dialog.set_busy(False)
         if not ok:
-            self._failed(dialog, group, errors)
+            self._failed(dialog, source, errors)
             return
         if record is not None:
-            self._host._probe.verified[group] = record
-        dialog.source_saved(group, self._candidate)
+            self._host._probe.verified[source] = record
+        dialog.source_saved(source, self._candidate)
         self._candidate = {}
-        if self.wrote:
-            self._pending_apply = True
 
     def cancelled(self) -> None:
         """中止在途保存并解锁，不挂失败标记"""
         self._busy = False
-        self._pending_group = ""
+        self._pending_source = ""
         self._candidate = {}
         self._host._verify.validating = False
         self._host._verify.pending_aborts = None
@@ -183,9 +185,10 @@ class SaveCoordinator:
     def _dispatch(
         self,
         dialog: SettingsDialog,
-        group: str,
+        source: str,
         candidate: AppConfigData,
         write: bool,
+        changed: frozenset[ConfigRef],
     ) -> None:
         """把本类候选与本场检测记录交 Manager"""
         self._candidate = candidate
@@ -193,35 +196,28 @@ class SaveCoordinator:
         self._host._verify.save_pending = True
         gui_bridge.config_source.emit(
             SourceSaveRequest(
-                group=group,
+                source=source,
                 candidate=candidate,
                 write=write,
+                changed=changed,
                 probes=dict(self._host._probe.verified),
             )
         )
 
-    def _failed(self, dialog: SettingsDialog, group: str, errors: FieldErrors) -> None:
+    def _failed(self, dialog: SettingsDialog, source: str, errors: FieldErrors) -> None:
         """保存失败保留表单并原地转向导"""
         self._busy = False
-        self._pending_group = ""
+        self._pending_source = ""
         self._candidate = {}
         self._host._verify.drop_pending()
-        dialog.mark_source_failed(group, errors)
+        dialog.mark_source_failed(source, errors)
 
-    def _owns(self, dialog: SettingsDialog, group: str) -> bool:
+    def _owns(self, dialog: SettingsDialog, source: str) -> bool:
         """迟到结论只准收当前窗口的当前来源"""
         return (
-            self._busy and self._pending_group == group and dialog is self._host._panel
-        )
-
-    def _remember_identity(self, changes: AppConfigData) -> None:
-        """记录本类是否改过主人身份"""
-        owner = owner_item()
-        owner_section = (
-            section_name(owner.source, owner.section) if owner is not None else ""
-        )
-        self.identity_changed = owner is not None and owner.key in (
-            changes.get(owner_section) or {}
+            self._busy
+            and self._pending_source == source
+            and dialog is self._host._panel
         )
 
     def log_changes(self, logs: list) -> None:

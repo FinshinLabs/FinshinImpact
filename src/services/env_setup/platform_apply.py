@@ -51,9 +51,7 @@ def uninstall_names(platform: PlatformCode) -> tuple[str, ...]:
         return ()
 
     kept = {top_package_name(pin) for pin in keep_union(exclude=target.platform)}
-    alone = [
-        name for name in map(top_package_name, target.requires) if name not in kept
-    ]
+    alone = [name for name in map(top_package_name, target.deps) if name not in kept]
 
     return tuple([target.distribution, *alone])
 

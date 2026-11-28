@@ -16,8 +16,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from finshin_sdk.domain.config import ConfigRef
 from skin.qss import build_change_dialog_qss
 from skin.theme import CHANGE_DIALOG, SETTINGS_DIALOG, ButtonStyle
+from utils.config_state import SourceConfigView
 
 from ..._bridge import gui_bridge
 from ..._primitives import BaseDialog, make_button, set_margins
@@ -43,9 +45,14 @@ class PersonaResolveDialog(BaseDialog):
         old_label: str,
         new_label: str,
         parent: QWidget | None = None,
+        *,
+        view: SourceConfigView,
+        item: ConfigRef,
     ) -> None:
         super().__init__(parent=parent, title=SETTINGS_DIALOG.persona_resolve_title)
         self.setStyleSheet(build_change_dialog_qss())
+        self._view = view
+        self._item = item
         self.setMinimumSize(
             SETTINGS_DIALOG.persona_resolve_width,
             SETTINGS_DIALOG.persona_resolve_height,
@@ -79,6 +86,9 @@ class PersonaResolveDialog(BaseDialog):
         old_label: str,
         new_label: str,
         parent: QWidget | None = None,
+        *,
+        view: SourceConfigView,
+        item: ConfigRef,
     ) -> None:
         """两份不一致才开窗比对
 
@@ -88,7 +98,9 @@ class PersonaResolveDialog(BaseDialog):
         if old == new:
             NoticeDialog.notify(SETTINGS_DIALOG.persona_resolve_same, parent=parent)
             return
-        PersonaResolveDialog(old, new, old_label, new_label, parent).exec()
+        PersonaResolveDialog(
+            old, new, old_label, new_label, parent, view=view, item=item
+        ).exec()
 
     def _make_tip_row(self) -> QHBoxLayout:
         """提示语与折叠开关同排"""
@@ -261,7 +273,9 @@ class PersonaResolveDialog(BaseDialog):
 
     def _on_commit(self) -> None:
         """确认即发落盘信号并收窗"""
-        gui_bridge.persona_committed.emit(*self._chosen)
+        gui_bridge.persona_committed.emit(
+            self._chosen[0], self._chosen[1], str(self._view.source), self._item
+        )
         self.accept()
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802

@@ -25,7 +25,7 @@ _TYPE_NAMES = {
 
 
 def validate_types(
-    schema: AppSchema, data: AppConfigData, *, group: str | None = None
+    schema: AppSchema, data: AppConfigData, *, source: str | None = None
 ) -> FieldErrors:
     """按 schema 校验各字段类型与数值区间
 
@@ -33,23 +33,27 @@ def validate_types(
     - 必填键缺键且默认值为空才报必填文案
     - 非必填键缺失静默放行，由运行期回退默认值
     - 给了来源即只校验本来源
+    - 文件型项没有配置值，不参与类型与必填校验
     """
     errors: FieldErrors = {}
 
     for tab in schema:
-        if group is not None and tab.group != group:
+        if source is not None and tab.source != source:
             continue
-        section_data = data.get(tab.section, {})
+        section_data = data.get(tab.full_section, {})
         for fld in tab.fields:
+            if fld.template:
+                continue
             if not _visible(tab, fld, section_data):
                 continue
-            if fld.key not in section_data:
-                if fld.required and is_blank(fld.default):
-                    errors[tab.path_of(fld)] = ConfigMessage.REQUIRED_MARK
+            present = fld.key in section_data
+            value = section_data.get(fld.key, fld.default)
+            if not present and fld.required and is_blank(fld.default):
+                errors[tab.path_of(fld)] = ConfigMessage.REQUIRED_MARK
                 continue
-
-            value = section_data[fld.key]
-            if fld.required and is_blank(value):
+            if not present:
+                continue
+            if present and fld.required and is_blank(value):
                 errors[tab.path_of(fld)] = ConfigMessage.REQUIRED_MARK
                 continue
 

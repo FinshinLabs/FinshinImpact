@@ -21,12 +21,14 @@ class _GUIBridge(QObject):
         str, bool, object, object
     )  # 单类结果：(来源, 是否通过, 字段错误, 检测记录)
     config_sources_verified = SafeSignal(object)  # 向导完成时有写盘才交本场检测记录
+    config_finish = SafeSignal()  # 关闭面板前做完待重启与待派发
+    config_finished = SafeSignal(bool)  # 待办全部成功才放行关窗
     config_abort = SafeSignal()  # 中止在途校验，内存按盘上值重载、不写盘
     request_shutdown = SafeSignal()  # 退出确认后发，Bot 停服务并清理放行
     request_shutdown_cancel = SafeSignal()  # 确认框取消，Bot 复位关闭状态
     persona_committed = SafeSignal(
-        str, str
-    )  # 人设正文当场定稿：(正文, 所选栏名)，交 Bot 落盘并换生效正文
+        str, str, str, object
+    )  # 人设正文当场定稿：(正文, 所选栏名, 来源, 配置项)
 
     # Bot → GUI：状态广播与弹窗调度
     config_ready_changed = SafeSignal(
@@ -44,10 +46,12 @@ class _GUIBridge(QObject):
     request_notice = SafeSignal(
         str, bool
     )  # 弹通知窗，致命确认后直退：(展示文案，是否致命)
-    request_persona_update = SafeSignal()  # 内置模板有更新，弹一键覆盖窗
+    request_persona_update = SafeSignal(
+        str, object, object
+    )  # 内置模板有更新：(来源, 配置项, 模板根)
     request_persona_resolve = SafeSignal(
-        str, str, str, str
-    )  # 两份正文不一致，弹拍板窗：(旧, 新, 旧栏名, 新栏名)
+        str, str, str, str, str, object, object
+    )  # 两份正文不一致：(旧, 新, 旧栏名, 新栏名, 来源, 配置项, 模板根)
     request_persona_applied = SafeSignal(str)  # 人设已生效，加粗弹窗：展示文案
 
     # GUI → GUI：退出入口

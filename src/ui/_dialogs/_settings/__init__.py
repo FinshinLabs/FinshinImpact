@@ -11,20 +11,24 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QCloseEvent, QFont, QKeyEvent, QShowEvent
 from PySide6.QtWidgets import QWidget
 
-from finshin_sdk.contracts import ConnectionPlan
+from finshin_sdk.contracts import ConnectionPlan, ProbeContext, covers_hit
+from finshin_sdk.domain.config import ConfigRef
+from finshin_sdk.domain.ids import SourceCode
 from skin.messages import DialogMessage
 from skin.qss import build_error_label_qss, build_settings_dialog_qss
 from skin.theme import SETTINGS_DIALOG
-from utils.config import changed_groups, changed_sections, merge_source_config
+from system.profile_env import get_profile, read_token
+from utils.config import changed_sections, changed_sources, merge_source_config
 from utils.config.models import (
     AppConfigData,
     AppSchema,
     FieldErrors,
-    group_values,
-    probe_of,
-    tabs_by_group,
+    source_values,
+    tabs_by_source,
 )
+from utils.config.sources import current_plan
 from utils.logger import get_logger
+from utils.network import detect_system_proxy
 
 from ..._bridge import gui_bridge
 from ..._primitives import BaseDialog
@@ -41,7 +45,7 @@ _logger = get_logger("GUI.Settings")
 def _sections_with_errors(schema: AppSchema, field_errors: FieldErrors) -> set[str]:
     """定位出错字段所在页"""
     return {
-        tab.section
+        tab.full_section
         for tab in schema
         if any(tab.path_of(f) in field_errors for f in tab.fields)
     }
@@ -74,12 +78,12 @@ class SettingsDialog(BaseDialog):
     ) -> None:
         super().__init__(parent=parent, title=SETTINGS_DIALOG.title)
         self._schema = schema
-        self._groups = tabs_by_group(schema)
+        self._sources = tabs_by_source(schema)
         self._mode = mode
         self._disk = deepcopy(current_config)
-        self._dirty_groups: list[str] = []
+        self._dirty_sources: list[str] = []
         self._dirty_sections: list[str] = []
-        self._warning_groups: set[str] = set()
+        self._warning_sources: set[str] = set()
         self._field_errors: FieldErrors = dict(field_errors or {})
         self._can_discard = False
         self._busy = False
@@ -147,19 +151,19 @@ class SettingsDialog(BaseDialog):
         return self._can_discard
 
     @property
-    def dirty_groups(self) -> list[str]:
+    def dirty_sources(self) -> list[str]:
         """相对磁盘仍有改动的大类"""
-        return list(self._dirty_groups)
+        return list(self._dirty_sources)
 
     @property
-    def warning_groups(self) -> set[str]:
+    def warning_sources(self) -> set[str]:
         """仍未检测通过的大类"""
-        return set(self._warning_groups)
+        return set(self._warning_sources)
 
     def refresh_dirty(self) -> None:
         """重算未保存改动并刷新两级标题"""
         values = self.get_modified_config()
-        self._dirty_groups = changed_groups(self._schema, self._disk, values)
+        self._dirty_sources = changed_sources(self._schema, self._disk, values)
         self._dirty_sections = changed_sections(self._schema, self._disk, values)
         self._refresh_marks()
         self._sync_discard()
@@ -171,7 +175,7 @@ class SettingsDialog(BaseDialog):
     def source_saved(self, group: str, candidate: AppConfigData) -> None:
         """保存成功后推进本类磁盘快照并清本类错误"""
         self._disk = merge_source_config(self._schema, self._disk, group, candidate)
-        self._warning_groups.discard(group)
+        self._warning_sources.discard(group)
         remaining = {
             item: text
             for item, text in self._field_errors.items()
@@ -179,7 +183,7 @@ class SettingsDialog(BaseDialog):
         }
         self.apply_errors(remaining)
         self.refresh_dirty()
-        if self.is_setup and not self._warning_groups:
+        if self.is_setup and not self._warning_sources:
             self.switch_to_edit()
 
     def restore_disk(self) -> None:
@@ -191,13 +195,13 @@ class SettingsDialog(BaseDialog):
         """原地刷新字段错误与两级标记"""
         self._field_errors = dict(field_errors or {})
         bad = _sections_with_errors(self._schema, self._field_errors)
-        self._warning_groups.update(
-            tab.group for tab in self._schema if tab.section in bad
+        self._warning_sources.update(
+            tab.source for tab in self._schema if tab.full_section in bad
         )
         for item, (label, title) in self._fields.labels.items():
             refresh_label(label, title, self._field_errors.get(item))
         self._chrome.set_error_marks(
-            bad, self._dirty_groups, self._dirty_sections, self._warning_groups
+            bad, self._dirty_sources, self._dirty_sections, self._warning_sources
         )
         self._fields.refresh_resets()
 
@@ -205,9 +209,9 @@ class SettingsDialog(BaseDialog):
         """同步字段错误所在页与未存、未通过标记"""
         self._chrome.set_error_marks(
             _sections_with_errors(self._schema, self._field_errors),
-            self._dirty_groups,
+            self._dirty_sources,
             self._dirty_sections,
-            self._warning_groups,
+            self._warning_sources,
         )
 
     def set_busy(self, busy: bool) -> None:
@@ -244,14 +248,14 @@ class SettingsDialog(BaseDialog):
             enabled = (
                 self._can_discard
                 if self.is_setup
-                else bool(self._dirty_groups) and not self._busy
+                else bool(self._dirty_sources) and not self._busy
             )
             button.setEnabled(enabled)
 
     def discard_changes(self) -> None:
         """回到盘上值并转回编辑态"""
         self.restore_disk()
-        self._warning_groups.clear()
+        self._warning_sources.clear()
         self._field_errors.clear()
         self.switch_to_edit()
         _logger.debug("用户放弃未保存改动，配置回到盘上值")
@@ -261,25 +265,34 @@ class SettingsDialog(BaseDialog):
         """从输入控件提取配置字典"""
         return self._fields.collect(self._schema)
 
-    def probe_plan(
-        self, group: str, data: AppConfigData | None = None
-    ) -> ConnectionPlan | None:
-        """按来源给定值造一份检测计划
-
-        - 不给 data 即取表单值
-        - 本来源没交检测件时交 None
-        """
-        tabs = self._groups.get(group) or []
-        probe = probe_of(tabs)
-        if probe is None:
-            return None
+    def probe_plans(
+        self,
+        source: str,
+        changed: frozenset[ConfigRef],
+        data: AppConfigData | None = None,
+    ) -> tuple[ConnectionPlan, ...]:
+        """按改动项挑出来源声明里命中的探测计划"""
+        plan = current_plan()
+        if plan is None:
+            return ()
+        tabs = tuple(tab for tab in self._schema if tab.source == source)
         values = self.get_modified_config() if data is None else data
-        return probe(group_values(tabs, values))
+        context = ProbeContext(
+            data=source_values(tabs, values),
+            identity=SourceCode(source),
+            credential=read_token(get_profile()),
+            system_proxy=detect_system_proxy(),
+        )
+        return tuple(
+            probe.run(context)
+            for probe in plan.probes.get(source, ())
+            if covers_hit(probe.covers, changed)
+        )
 
     def group_title(self, group: str) -> str:
         """本来源的大类标题"""
-        tabs = self._groups.get(group) or []
-        return tabs[0].group_title if tabs else group
+        tabs = self._sources.get(group) or []
+        return tabs[0].source_title if tabs else group
 
     def apply_source_errors(self, group: str, field_errors: FieldErrors) -> None:
         """只刷本来源字段错误，别处标红不动"""
@@ -293,7 +306,7 @@ class SettingsDialog(BaseDialog):
 
     def mark_source_failed(self, group: str, field_errors: FieldErrors) -> None:
         """失败挂 ⚠ 与字段红字，编辑态原地转向导"""
-        self._warning_groups.add(group)
+        self._warning_sources.add(group)
         self.apply_source_errors(group, field_errors)
         self.set_busy(False)
         if not self.is_setup:

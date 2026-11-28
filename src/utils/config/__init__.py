@@ -6,25 +6,27 @@
 
 from collections.abc import Sequence
 
+from finshin_sdk.domain.config import ConfigRef
+
 from ..paths import CONFIG_FILE
-from ._differ import compare_configs
+from ._differ import changed_items, compare_configs
 from ._io import ConfigIO
-from ._owner import OWNER_TAG, owner_field, owner_item
 from ._schema import build_schema
 from ._source import (
     ProbeRecord,
     SourceSaveRequest,
-    changed_groups,
     changed_sections,
+    changed_sources,
     merge_source_config,
 )
 from ._validator import validate_types
-from .models import AppConfigData, AppSchema
+from .models import AppConfigData, AppSchema, source_values
 from .sources import (
-    ConfigPlan,
-    ConfigSource,
+    SectionTable,
+    SourceEntry,
     assemble,
     current_plan,
+    source_identity,
     use_plan,
 )
 
@@ -37,18 +39,18 @@ def _io() -> ConfigIO:
     return ConfigIO(CONFIG_FILE)
 
 
-def _plan() -> ConfigPlan:
-    """装配段表
+def _plan() -> SectionTable:
+    """装配来源表
 
     - 装配没发生即空表
     """
-    return current_plan() or ConfigPlan(())
+    return current_plan() or SectionTable(())
 
 
-def ensure_config(sources: Sequence[ConfigSource]) -> None:
-    """装配段表并确保配置文件存在
+def ensure_config(sources: Sequence[SourceEntry]) -> None:
+    """装配来源表并确保配置文件存在
 
-    - 文件不存在时按段表写默认值与说明
+    - 文件不存在时按来源表写默认值与说明
     - 文件已存在则不读内容、不改、不写盘
     - 必填项留空由本地校验报出，向导据此标红引导填写
     """
@@ -58,9 +60,22 @@ def ensure_config(sources: Sequence[ConfigSource]) -> None:
         _io().save(plan.defaults(), notes=plan.notes())
 
 
+def ensure_source_files(sources: Sequence[SourceEntry]) -> None:
+    """按声明补齐文件型配置项的主文件"""
+    from ..config_state import config_view
+
+    for entry in sources:
+        identity = source_identity(entry.kind, entry.code)
+        view = config_view(identity, entry.template_root)
+        for section in entry.sections:
+            for field in section.fields:
+                if field.template:
+                    view.ensure_text(ConfigRef(section.section, field.key))
+
+
 def get_schema() -> AppSchema:
     """获取当前实例的 Schema 树"""
-    return build_schema(_plan().sections)
+    return build_schema(_plan())
 
 
 def load_config() -> AppConfigData:

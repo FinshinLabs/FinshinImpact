@@ -7,7 +7,7 @@ from ._client import AIClient, StreamUsage
 from ._store import (
     clear_session,
     purge_idle_sessions,
-    purge_on_identity_changed,
+    purge_on_persona_changed,
     purge_pending,
     purge_sessions,
     purge_stale,

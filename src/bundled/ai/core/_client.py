@@ -16,7 +16,7 @@ from utils.logger import get_logger
 from utils.network import BaseClient
 from utils.paths import PROFILE_DIR
 
-from ..config import ai_config
+from ..config import AIConfig
 
 _logger = get_logger("Plg.AI.Client")
 
@@ -56,12 +56,9 @@ def _rejected() -> set[tuple[str, str]]:
     return _rejected_pairs
 
 
-def _remember_rejected(base_url: str | None = None, model: str | None = None) -> None:
+def _remember_rejected(base_url: str, model: str) -> None:
     """去字段重发通过后写进实例缓存，下次不再带"""
-    key = (
-        base_url or ai_config.base_url,
-        model or ai_config.model_name,
-    )
+    key = (base_url, model)
     known = _rejected()
     if key in known:
         return
@@ -89,11 +86,13 @@ class StreamUsage:
 class AIClient(BaseClient):
     """鉴权与禁代理客户端"""
 
+    temperature = 0.7
+    request_path = "/chat/completions"
+
     @classmethod
-    def _headers(cls, api_key: str | None = None) -> dict[str, str]:
-        key = ai_config.api_key if api_key is None else api_key
+    def _headers(cls, api_key: str) -> dict[str, str]:
         return {
-            "Authorization": f"Bearer {key}",
+            "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
         }
 
@@ -104,21 +103,19 @@ class AIClient(BaseClient):
         *,
         stream: bool,
         max_tokens: int | None = None,
-        model: str | None = None,
-        base_url: str | None = None,
+        model: str,
+        base_url: str,
     ) -> dict[str, Any]:
-        """按点名值或当前配置拼请求体"""
-        model_name = ai_config.model_name if model is None else model
-        url = ai_config.base_url if base_url is None else base_url
+        """按点名值拼请求体"""
         payload: dict[str, Any] = {
-            "model": model_name,
+            "model": model,
             "messages": msg,
             "stream": stream,
-            "temperature": ai_config.temperature,
+            "temperature": cls.temperature,
         }
         if max_tokens is not None:
             payload["max_tokens"] = max_tokens
-        if (url, model_name) not in _rejected():
+        if (base_url, model) not in _rejected():
             payload[_REASONING_FIELD] = "none"
         return payload
 
@@ -144,6 +141,7 @@ class AIClient(BaseClient):
     @classmethod
     async def stream_chat(
         cls,
+        config: AIConfig,
         msg: list[dict[str, str]] | None = None,
         usage: StreamUsage | None = None,
     ) -> AsyncGenerator[dict[str, Any], None]:
@@ -152,9 +150,16 @@ class AIClient(BaseClient):
         - 解析 SSE delta
         - 交入读数容器即写入端点报的输入 token 数
         """
-        payload = cls._payload(msg, stream=True)
+        payload = cls._payload(
+            msg,
+            stream=True,
+            model=config.model_name,
+            base_url=config.base_url,
+        )
         try:
-            async for delta in cls._stream_deltas(payload, usage):
+            async for delta in cls._stream_deltas(
+                payload, usage, config.base_url, config.api_key
+            ):
                 yield delta
         except HTTPStatusError as e:
             try:
@@ -163,24 +168,28 @@ class AIClient(BaseClient):
                 cls._log_stream_error(e)
                 raise
             try:
-                async for delta in cls._stream_deltas(retry_payload, usage):
+                async for delta in cls._stream_deltas(
+                    retry_payload, usage, config.base_url, config.api_key
+                ):
                     yield delta
             except HTTPStatusError as retry_error:
                 cls._log_stream_error(retry_error)
                 raise
-            _remember_rejected()
+            _remember_rejected(config.base_url, config.model_name)
 
     @classmethod
     async def _stream_deltas(
         cls,
         payload: dict[str, Any],
         usage: StreamUsage | None,
+        base_url: str,
+        api_key: str,
     ) -> AsyncGenerator[dict[str, Any], None]:
         """发一次流式请求并逐帧交 delta"""
         async for line in super().stream_post(
-            base_url=ai_config.base_url,
-            request_path=ai_config.request_path,
-            headers=cls._headers(),
+            base_url=base_url,
+            request_path=cls.request_path,
+            headers=cls._headers(api_key),
             payload=payload,
         ):
             if not line.startswith("data: "):
@@ -215,24 +224,22 @@ class AIClient(BaseClient):
         msg: list[dict[str, str]],
         max_tokens: int,
         *,
-        base_url: str | None = None,
-        api_key: str | None = None,
-        model: str | None = None,
+        base_url: str,
+        api_key: str,
+        model: str,
     ) -> Any:
         """AI 非流式探测请求
 
-        - 传入的地址、密钥与模型名优先于配置值，探测值不必先落盘
+        - 探测值不必先落盘
         - 状态码失败原样上抛，由探测层展示
         - 调试日志只落状态码、地址与模型名
         """
-        url = ai_config.base_url if base_url is None else base_url
-        model_name = ai_config.model_name if model is None else model
         try:
             return await cls._probe(
-                msg, max_tokens, base_url=url, api_key=api_key, model=model_name
+                msg, max_tokens, base_url=base_url, api_key=api_key, model=model
             )
         except HTTPStatusError as e:
-            _logger.debug(f"接口返回 {e.status_code} 地址 {url} 模型 {model_name}")
+            _logger.debug(f"接口返回 {e.status_code} 地址 {base_url} 模型 {model}")
             raise
 
     @classmethod
@@ -242,7 +249,7 @@ class AIClient(BaseClient):
         max_tokens: int,
         *,
         base_url: str,
-        api_key: str | None,
+        api_key: str,
         model: str,
     ) -> Any:
         """按定好的地址与模型名发一次探测请求
@@ -255,7 +262,7 @@ class AIClient(BaseClient):
         try:
             return await super().post_json(
                 base_url=base_url,
-                request_path=ai_config.request_path,
+                request_path=cls.request_path,
                 headers=cls._headers(api_key),
                 payload=payload,
             )
@@ -263,7 +270,7 @@ class AIClient(BaseClient):
             retry_payload = cls._without_reasoning(e, payload)
             result = await super().post_json(
                 base_url=base_url,
-                request_path=ai_config.request_path,
+                request_path=cls.request_path,
                 headers=cls._headers(api_key),
                 payload=retry_payload,
             )

@@ -40,7 +40,7 @@ _COMMAND = 'CommandHelp(cmd="{cmd}", desc="回一声"),'
 
 def _write(root: Path, name: str, cmds: tuple[str, ...]) -> None:
     """在目录下造一份声明命令名的代码声明"""
-    target = root / name / "_declaration.py"
+    target = root / name / "declaration.py"
     target.parent.mkdir(parents=True)
     commands = "".join(_COMMAND.format(cmd=cmd) for cmd in cmds)
     target.write_text(_HEAD.format(name=name, commands=commands), encoding="utf-8")
@@ -206,7 +206,7 @@ class TestTwoReadersAgree(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _write(root, "help", ("history",))
-            target = root / "help" / "_declaration.py"
+            target = root / "help" / "declaration.py"
             target.write_text(
                 target.read_text(encoding="utf-8").replace(
                     'CommandHelp(cmd="history", desc="回一声")',
