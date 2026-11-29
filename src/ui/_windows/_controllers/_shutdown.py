@@ -8,7 +8,10 @@ import os
 
 from PySide6.QtWidgets import QDialog, QWidget
 
-from skin.messages import DialogMessage
+from skin.messages import (
+    DialogMessage,
+    ToolbarKey,
+)
 from skin.theme import SHUTDOWN_DIALOG
 
 from ..._bridge import gui_bridge
@@ -28,7 +31,7 @@ class ShutdownController(BaseController):
 
     # 契约声明
     LOGGER_NAME = "GUI.Shutdown"
-    BTN_KEY = "shutdown"
+    BTN_KEY = ToolbarKey.SHUTDOWN
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)

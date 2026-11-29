@@ -8,6 +8,7 @@
 - CHANGELOG 载体三类判据各命中一次，合规样张零条目
 - 文档写法两条判据各命中一次，代码区里的链接字面不报
 - 分号只放行 docstring 里单个分号的引用形状，md 围栏与行内代码段照报
+- 文案类判据只收 XxxMessage，同文件的行为枚举不按文案查
 - 模块级别名按消费者定私有性，类型构造与被他模块取用的别名不判
 - 门面出口四类硬性各命中一次：私有模块转发公开符号、惰性表指向公开模块、包外经门面取公开子模块符号、声明 `__all__`
 - 豁免清单只罩待核，条目须可解析，本轮装载到的路径没命中才判失效转硬性
@@ -200,6 +201,24 @@ _PKG_INITS: tuple[str, ...] = (
     "src/skin/messages/__init__.py",
 )
 
+# 分节名到细则册小节标题的对应，多个分节可落同一步
+_SECTION_DOCS: dict[str, str] = {
+    "文件骨架": "1. 骨架",
+    "拆分粒度": "2. 拆分",
+    "Docstring": "7. 注释与 docstring",
+    "注释": "7. 注释与 docstring",
+    "命名与门面导出": "5. 命名",
+    "魔法数字与字符串": "10. 枚举与常量",
+    "枚举": "10. 枚举与常量",
+    "日志与文案": "8. 文案",
+    "文案类": "8. 文案",
+    "回调形参": "6. 注解",
+    "类型注解": "6. 注解",
+    "导入": "9. 导入",
+    "文档写法": "12. 收尾",
+    "按钮样式": "11. 按钮",
+}
+
 
 def _scan(
     samples: list[tuple[str, str]], targets: tuple[str, ...] = ("src",)
@@ -252,19 +271,17 @@ class TestSectionLive(unittest.TestCase):
         )
 
     def test_section_names_have_doc_headings(self) -> None:
-        """分节名与规范册小节标题对得上"""
-        headings = [
+        """分节名与细则册小节标题对得上"""
+        self.assertEqual(set(_SECTION_DOCS), set(SECTIONS))
+        headings = {
             line.removeprefix("## ").strip()
-            for line in (_ROOT / "docs/coding-style.md")
+            for line in (_ROOT / "docs/coding-style-details.md")
             .read_text(encoding="utf-8")
             .splitlines()
             if line.startswith("## ")
-        ]
-        for section in SECTIONS:
-            self.assertTrue(
-                any(title.startswith(section) for title in headings),
-                f"分节 {section} 在 coding-style 找不到同名小节标题",
-            )
+        }
+        for section, title in _SECTION_DOCS.items():
+            self.assertIn(title, headings, f"分节 {section} 找不到小节 {title}")
 
     def test_section_names_are_known(self) -> None:
         """条目分节名必须在名单内，防字面量改写错位"""
@@ -274,6 +291,35 @@ class TestSectionLive(unittest.TestCase):
         for section in fired:
             with self.subTest(section=section):
                 self.assertIn(section, SECTIONS)
+
+
+class TestMessageClasses(unittest.TestCase):
+    """文案类判据只收 XxxMessage"""
+
+    def test_behavior_enum_not_checked_as_message(self) -> None:
+        """同文件的行为枚举不触发文案命名与成员注释检查"""
+        source = (
+            _skeleton("src/skin/messages/_misc.py")
+            + "from enum import StrEnum\n\n\n"
+            + "class ToolbarKey(StrEnum):\n"
+            + _CLASS_DOC
+            + '    CLEAR = "clear"\n\n\n'
+            + "class MiscMessage:\n"
+            + _CLASS_DOC
+            + '    # 使用位置\n    LABEL = "标签"\n'
+        )
+        bucket = _scan([("src/skin/messages/_misc.py", source)])
+        self.assertFalse(bucket.get("文案类"))
+
+    def test_message_naming_still_checked(self) -> None:
+        """XxxMessage 仍按类名核对文件名"""
+        source = (
+            _skeleton("src/skin/messages/_misc.py")
+            + "class OtherMessage:\n"
+            + _CLASS_DOC
+        )
+        hits = _scan([("src/skin/messages/_misc.py", source)]).get("文案类", [])
+        self.assertTrue(any("期望 `_other.py`" in text for text in hits), hits)
 
 
 class TestCallbackParams(unittest.TestCase):

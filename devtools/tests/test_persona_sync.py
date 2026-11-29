@@ -32,6 +32,7 @@ from utils.config.sources import (  # noqa: E402
     SourceEntry,
     SourceKind,
     assemble,
+    current_plan,
 )
 from utils.config_state import SourceConfigView, _ConfigManager  # noqa: E402
 
@@ -61,6 +62,7 @@ class _StageBase(unittest.TestCase):
         )
         self.manager = _ConfigManager()
         self.manager._schema = build_schema(assemble((self.entry,)))
+        self.manager._schema_plan = current_plan()
         self.manager.load({})
         self.view = SourceConfigView(self.manager, "plugin.ai", self.template.parent)
         self.stack = ExitStack()

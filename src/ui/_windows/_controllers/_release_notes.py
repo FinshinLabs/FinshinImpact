@@ -11,6 +11,7 @@ from PySide6.QtCore import QThread, Signal
 
 from exceptions import NewVersionError, VersionError, describe_error
 from services.release_feed import check_latest, release_history
+from skin.messages import ToolbarKey
 from skin.theme import RELEASE_NOTES_DIALOG, WAIT_DIALOG
 from utils.logger import get_logger
 
@@ -60,7 +61,7 @@ class ReleaseNotesController(BaseController):
 
     # 契约声明
     LOGGER_NAME = "GUI.ReleaseNotes"
-    BTN_KEY = "release_notes"
+    BTN_KEY = ToolbarKey.RELEASE_NOTES
 
     def _execute(self) -> None:
         """拉取版本变化内容

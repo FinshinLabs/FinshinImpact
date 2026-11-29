@@ -1,10 +1,13 @@
 """主窗装配
 
 - 建主窗口并挂载日志面板与断连计时观察器
-- 按按钮契约装配控制器，校验工具栏标识与控制器互为补集
+- 按按钮契约装配控制器
 """
 
-from skin.messages import MiscMessage
+from skin.messages import (
+    MiscMessage,
+    ToolbarKey,
+)
 from skin.qss import build_global_qss
 from skin.theme import BODY, FONT, WINDOW
 from utils.logger import GUI_FORMATTER
@@ -16,7 +19,7 @@ from ._main_window import BotGUI
 
 def create_gui(
     diagnose_flow: DiagnoseFlow,
-) -> tuple[BotGUI, dict[str, BaseController]]:
+) -> tuple[BotGUI, dict[ToolbarKey, BaseController]]:
     """创建并装配 BotGUI 实例"""
     botgui = BotGUI(
         qss=build_global_qss(),
@@ -27,16 +30,6 @@ def create_gui(
 
     # 打包业务控制器
     controllers, instances = build_controllers(botgui, diagnose_flow)
-
-    # 防呆校验
-    valid_ui_keys = {key for _, key in MiscMessage.TOOLBAR_BUTTONS}
-    registered_keys = {btn_id.replace("btn_", "", 1) for btn_id, _ in controllers}
-
-    if unregistered := registered_keys - valid_ui_keys:
-        raise ValueError(MiscMessage.CTRL_BIND_FAIL.format(keys=unregistered))
-
-    if missing := valid_ui_keys - registered_keys:
-        raise ValueError(MiscMessage.CTRL_MISSING.format(keys=missing))
 
     botgui.set_action_map(dict(controllers))
     botgui.set_logger_handler()

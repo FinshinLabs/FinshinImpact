@@ -1,4 +1,24 @@
-"""全局杂项文案"""
+"""全局杂项文案
+
+- 全局杂项文案类
+- 工具栏按钮键与按钮表
+"""
+
+from enum import StrEnum
+
+
+class ToolbarKey(StrEnum):
+    """工具栏按钮键
+
+    - 成员值即按钮键，工具栏表与控制器共用
+    """
+
+    SETTINGS = "settings"
+    DIAGNOSE = "diagnose"
+    LOG = "log"
+    RELEASE_NOTES = "release_notes"
+    CLEAR = "clear"
+    SHUTDOWN = "shutdown"
 
 
 class MiscMessage:
@@ -6,10 +26,6 @@ class MiscMessage:
 
     - 跨窗口的零散话术与工具栏按钮表
     """
-
-    # 用：ui/_windows/_assembly.py 装配期崩溃弹窗
-    CTRL_BIND_FAIL = "控制器绑定失败: 发现未在 UI 层定义的按钮标识 -> {keys}"
-    CTRL_MISSING = "控制器缺失: UI 层定义了按钮，但缺少对应的 Controller -> {keys}"
 
     # 用：bot/_main.py 启动失败那两弹窗的正文，调用链另落调试日志
     STARTUP_FAIL_HINT = "程序启动失败，完整调用链已写入调试日志\n{detail}"
@@ -46,11 +62,11 @@ class MiscMessage:
     PERSONA_APPLY_FAIL = "人设文件覆盖失败，文件可能被占用或没有写入权限"
 
     # 用：ui/_windows/_assembly.py 主窗口工具栏（文案, 按钮键），顺序即排布顺序
-    TOOLBAR_BUTTONS: list[tuple[str, str]] = [
-        (ENTRY_SETTINGS, "settings"),
-        (ENTRY_DIAGNOSE, "diagnose"),
-        (BTN_LOG, "log"),
-        (ENTRY_NOTES, "release_notes"),
-        (BTN_CLEAR, "clear"),
-        (BTN_SHUTDOWN, "shutdown"),  # 该按钮应被隐藏
+    TOOLBAR_BUTTONS: list[tuple[str, ToolbarKey]] = [
+        (ENTRY_SETTINGS, ToolbarKey.SETTINGS),
+        (ENTRY_DIAGNOSE, ToolbarKey.DIAGNOSE),
+        (BTN_LOG, ToolbarKey.LOG),
+        (ENTRY_NOTES, ToolbarKey.RELEASE_NOTES),
+        (BTN_CLEAR, ToolbarKey.CLEAR),
+        (BTN_SHUTDOWN, ToolbarKey.SHUTDOWN),  # 该按钮应被隐藏
     ]

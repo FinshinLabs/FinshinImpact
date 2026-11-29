@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from finshin_sdk.domain.config import ConfigRef
+from skin.messages import ToolbarKey
 from skin.theme import (
     BodyTheme,
     ButtonSize,
@@ -41,7 +42,7 @@ from ._dashboard import DashboardWidget, TextHandler
 _NOTICE_RETRY_DELAY_MS = 800  # 模态占用时 0.8 秒后重弹
 
 # 走危险色的工具栏动作
-_DANGER_ACTIONS = frozenset({"clear", "shutdown"})
+_DANGER_ACTIONS = frozenset({ToolbarKey.CLEAR, ToolbarKey.SHUTDOWN})
 
 
 def _result_owner(fallback: QWidget) -> QWidget | None:
@@ -66,7 +67,7 @@ class BotGUI(QMainWindow):
     def __init__(
         self,
         qss: str,
-        buttons: list[tuple[str, str]],
+        buttons: list[tuple[str, ToolbarKey]],
         configs: tuple[FontTheme, WindowTheme, BodyTheme],
         formatter: logging.Formatter,
     ) -> None:
@@ -77,7 +78,7 @@ class BotGUI(QMainWindow):
 
         self._fonts, self._windows, self._body = configs
 
-        self._hidden_actions = {"shutdown"}  # 不渲染只回调的按钮
+        self._hidden_actions = {ToolbarKey.SHUTDOWN}  # 不渲染只回调的按钮
         self._logger = get_logger("GUI")
 
         self.setWindowTitle(self._windows.title)
@@ -127,7 +128,7 @@ class BotGUI(QMainWindow):
             if key not in self._hidden_actions
         ]
 
-        def add(text: str, key: str) -> None:
+        def add(text: str, key: ToolbarKey) -> None:
             btn_id = f"btn_{key}"
             style = (
                 ButtonStyle.DANGER if key in _DANGER_ACTIONS else ButtonStyle.NEUTRAL
@@ -165,7 +166,7 @@ class BotGUI(QMainWindow):
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
         """拦截窗口关闭"""
         event.ignore()
-        self._handle_button("btn_shutdown")
+        self._handle_button(f"btn_{ToolbarKey.SHUTDOWN}")
 
     def set_action_map(self, action_map: dict[str, Callable]) -> None:
         """注入按钮 ID 与回调函数的映射"""

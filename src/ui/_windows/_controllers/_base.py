@@ -6,6 +6,7 @@
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, ClassVar
 
+from skin.messages import ToolbarKey
 from utils.logger import get_logger
 
 from ._decorator import gui_guard
@@ -23,7 +24,7 @@ class BaseController(ABC):
 
     # 子类必须声明这两个属性，否则实例化时会报错
     LOGGER_NAME: ClassVar[str]
-    BTN_KEY: ClassVar[str]  # 绑定的按钮标识（如 "func"，底层会自动拼接为 "btn_func"）
+    BTN_KEY: ClassVar[ToolbarKey]  # 按钮标识（如 ToolbarKey.CLEAR，自动拼成 btn_clear）
 
     @abstractmethod
     def _execute(self) -> None:

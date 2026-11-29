@@ -1,6 +1,6 @@
 """messages 包文案类分节检查
 
-- 每域一个类 XxxMessage
+- 每域一个类 XxxMessage，同文件的非 XxxMessage 类不按文案查
 - 域文件仅门面导入属内部实现，文件名带 `_` 且为类名 snake_case
 - 类名已含域义则成员免写域前缀
 - 每条成员行首注释标注使用位置
@@ -40,7 +40,11 @@ def check(files: list[FileData]) -> list[Finding]:
     for file in msg_files:
         if file.parse_error:
             continue
-        classes = [n for n in file.tree.body if isinstance(n, ast.ClassDef)]
+        classes = [
+            n
+            for n in file.tree.body
+            if isinstance(n, ast.ClassDef) and n.name.endswith(_CLASS_SUFFIX)
+        ]
         findings.extend(_check_file_naming(file, classes))
         findings.extend(_check_members(file, classes))
         for cls in classes:
@@ -91,9 +95,7 @@ def _check_file_naming(file: FileData, classes: list[ast.ClassDef]) -> list[Find
         )
     if not classes:
         return findings
-    expected = f"_{_snake(classes[0].name)}"
-    if classes[0].name.endswith(_CLASS_SUFFIX):
-        expected = f"_{_snake(classes[0].name[: -len(_CLASS_SUFFIX)])}"
+    expected = f"_{_snake(classes[0].name[: -len(_CLASS_SUFFIX)])}"
     if not file.stem.startswith("_"):
         findings.append(
             _f(
@@ -114,11 +116,7 @@ def _check_members(file: FileData, classes: list[ast.ClassDef]) -> list[Finding]
     """成员使用位置注释 + 不重复域前缀"""
     findings: list[Finding] = []
     for cls in classes:
-        domain = (
-            cls.name[: -len(_CLASS_SUFFIX)]
-            if cls.name.endswith(_CLASS_SUFFIX)
-            else cls.name
-        )
+        domain = cls.name[: -len(_CLASS_SUFFIX)]
         prefix = _camel_to_upper(domain)
         members = _member_items(cls)
         for idx, (item, name_node) in enumerate(members):

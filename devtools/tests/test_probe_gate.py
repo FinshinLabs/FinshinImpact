@@ -746,7 +746,7 @@ class SettingsSourceValidationTest(unittest.IsolatedAsyncioTestCase):
             patch.object(mod, "run_probe_round", fake_round),
         ):
             passed = await manager.verify_connectivity(
-selected_source=_SOURCE,
+                selected_source=_SOURCE,
                 changed=frozenset({ConfigRef("api", "url")}),
             )
         self.assertTrue(passed)

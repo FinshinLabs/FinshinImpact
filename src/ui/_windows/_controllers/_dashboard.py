@@ -3,6 +3,8 @@
 - 清空仪表盘内容
 """
 
+from skin.messages import ToolbarKey
+
 from ._base import BaseController
 
 
@@ -11,7 +13,7 @@ class DashboardController(BaseController):
 
     # 契约声明
     LOGGER_NAME = "GUI.Dashboard"
-    BTN_KEY = "clear"
+    BTN_KEY = ToolbarKey.CLEAR
 
     def _execute(self) -> None:
         """清空仪表盘内容"""

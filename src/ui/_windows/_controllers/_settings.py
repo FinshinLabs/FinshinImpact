@@ -6,7 +6,11 @@
 """
 
 from finshin_sdk.contracts import FieldErrors
-from skin.messages import CheckMessage, DialogMessage
+from skin.messages import (
+    CheckMessage,
+    DialogMessage,
+    ToolbarKey,
+)
 from skin.theme import SETTINGS_DIALOG
 from utils.config import ProbeRecord, validate_types
 from utils.config_state import config_manager
@@ -34,7 +38,7 @@ class SettingsController(BaseController):
     """配置控制器"""
 
     LOGGER_NAME = "GUI.Settings"
-    BTN_KEY = "settings"
+    BTN_KEY = ToolbarKey.SETTINGS
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)

@@ -3,7 +3,10 @@
 - 打开日志目录入口
 """
 
-from skin.messages import MiscMessage
+from skin.messages import (
+    MiscMessage,
+    ToolbarKey,
+)
 from system.shell import open_directory
 from utils.paths import LOGS_DIR
 
@@ -15,7 +18,7 @@ class LogsController(BaseController):
 
     # 契约声明
     LOGGER_NAME = "GUI.Logs"
-    BTN_KEY = "log"
+    BTN_KEY = ToolbarKey.LOG
 
     def _execute(self) -> None:
         """打开日志文件所在目录"""

@@ -19,7 +19,11 @@ from exceptions import (
     AdapterOutOfDateError,
     describe_error,
 )
-from skin.messages import CheckMessage, MiscMessage
+from skin.messages import (
+    CheckMessage,
+    MiscMessage,
+    ToolbarKey,
+)
 from skin.theme import WINDOW
 from system.native_dialog import describe
 from system.profile_env import get_profile
@@ -153,11 +157,11 @@ class Main:
         show_popup(WINDOW.title, body)
 
     def _wire_signals(
-        self, window: BotGUI, instances: dict[str, BaseController]
+        self, window: BotGUI, instances: dict[ToolbarKey, BaseController]
     ) -> None:
         """接通总线信号到 GUI 与 Manager"""
-        settings_controller = cast(SettingsController, instances.get("settings"))
-        shutdown_controller = cast(ShutdownController, instances.get("shutdown"))
+        settings_controller = cast(SettingsController, instances[ToolbarKey.SETTINGS])
+        shutdown_controller = cast(ShutdownController, instances[ToolbarKey.SHUTDOWN])
         window.set_shutdown_handler(shutdown_controller.shutdown_now)
 
         # 强制配置信号：投递到 GUI 线程，呼出 SETUP 面板

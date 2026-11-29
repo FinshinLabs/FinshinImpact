@@ -11,7 +11,10 @@ from typing import Any
 from PySide6.QtCore import QThread, Signal
 from PySide6.QtWidgets import QDialog, QWidget
 
-from skin.messages import CheckMessage
+from skin.messages import (
+    CheckMessage,
+    ToolbarKey,
+)
 from system.profile_env import get_profile, read_token
 from utils.logger import get_logger
 from utils.network import FrameKey, advice_frame, is_conclusion, probe_skeleton
@@ -71,7 +74,7 @@ class DiagnoseController(BaseController):
     """网络诊断控制器"""
 
     LOGGER_NAME = "GUI.Diagnose"
-    BTN_KEY = "diagnose"
+    BTN_KEY = ToolbarKey.DIAGNOSE
 
     def __init__(self, *args, flow: DiagnoseFlow, **kwargs) -> None:
         super().__init__(*args, **kwargs)
