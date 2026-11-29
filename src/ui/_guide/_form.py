@@ -232,7 +232,7 @@ class NewProfileDialog(_ProfileFormDialog):
 
         platform = PlatformCode(self._platform.currentData())
         credential = self._credential.text().strip()
-        code = spec.identity(credential, platform)
+        code = spec.instance_code(credential, platform)
         if not code:
             self._warn(spec.invalid)
             return
@@ -285,7 +285,7 @@ class EditProfileDialog(_ProfileFormDialog):
         if platform is None:
             self._warn(PickerMessage.EDIT_PLATFORM_UNKNOWN)
             return
-        new_code = spec.identity(credential, platform)
+        new_code = spec.instance_code(credential, platform)
         if not new_code:
             self._warn(spec.invalid)
             return

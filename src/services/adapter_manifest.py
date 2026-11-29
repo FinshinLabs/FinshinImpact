@@ -11,7 +11,11 @@ from importlib.metadata import EntryPoint, entry_points
 from pathlib import Path
 from typing import Any
 
-from finshin_sdk import PROJECT_MANIFEST_FILE, PROJECT_NAME_PATTERN
+from finshin_sdk import (
+    ADAPTER_KIND,
+    PROJECT_MANIFEST_FILE,
+    PROJECT_NAME_PATTERN,
+)
 from finshin_sdk.domain import ADAPTER_ENTRY_ATTR, ADAPTER_ENTRY_GROUP
 from finshin_sdk.domain.ids import PlatformCode
 from finshin_sdk.dto import AdapterManifestDTO
@@ -129,7 +133,7 @@ def _read_dir(adapter_dir: Path) -> tuple[AdapterManifestDTO, str] | None:
 
     project_name = _project_name(data)
     match = PROJECT_NAME_PATTERN.fullmatch(project_name)
-    if match is None or match.group("kind") != "adapter":
+    if match is None or match.group("kind") != ADAPTER_KIND:
         return None
     platform = PlatformCode(match.group("short"))
 
@@ -145,7 +149,7 @@ def _read_dir(adapter_dir: Path) -> tuple[AdapterManifestDTO, str] | None:
         AdapterManifestDTO(
             platform=platform,
             deps=deps,
-            requires_sdk=requires_of(deps, SDK_DISTRIBUTION),
+            sdk_requires=requires_of(deps, SDK_DISTRIBUTION),
             entry=entry,
         ),
         project_name,
@@ -196,7 +200,7 @@ def _from_installed() -> list[AdapterManifestDTO]:
         AdapterManifestDTO(
             platform=item.platform,
             deps=item.deps,
-            requires_sdk=requires_of(item.deps, SDK_DISTRIBUTION),
+            sdk_requires=requires_of(item.deps, SDK_DISTRIBUTION),
             entry=item.entry,
         )
         for item in installed_adapters()

@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from finshin_sdk.contracts import FieldErrors
 from finshin_sdk.domain.config import ConfigPath
 from skin.qss import build_error_label_qss
 from skin.theme import SETTINGS_DIALOG
@@ -21,7 +22,6 @@ from utils.config.models import (
     AppConfigData,
     AppSchema,
     ConfigValue,
-    FieldErrors,
     FieldSchema,
     TabData,
     TabSchema,

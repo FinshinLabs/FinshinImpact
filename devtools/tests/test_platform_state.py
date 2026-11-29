@@ -389,7 +389,7 @@ class TestOrigin(unittest.TestCase):
             bucket=rows_mod.ComponentBucket.UPGRADABLE,
         )
 
-    def _origin(self, row: rows_mod.ComponentRow) -> mod.ComponentOrigin:
+    def _origin(self, row: rows_mod.ComponentRow) -> mod.InstallOrigin:
         """按临时目录那份件算来路"""
         with patch.object(mod, "WHEELS_DIR", self._root):
             return mod.source_origin([row], row)
@@ -397,18 +397,18 @@ class TestOrigin(unittest.TestCase):
     def test_cached_file_is_the_source(self) -> None:
         """盘上那份件指纹对得上目录即算本机已下载的件"""
         row = self._row(rows_mod.ComponentSource.INSTALLED, on_disk=True)
-        self.assertEqual(self._origin(row), mod.ComponentOrigin.WHEEL)
+        self.assertEqual(self._origin(row), mod.InstallOrigin.WHEEL)
 
     def test_absent_file_falls_to_catalog(self) -> None:
         """件不在盘上即只能走在线目录"""
         row = self._row(rows_mod.ComponentSource.INSTALLED)
-        self.assertEqual(self._origin(row), mod.ComponentOrigin.CATALOG)
+        self.assertEqual(self._origin(row), mod.InstallOrigin.CATALOG)
 
     def test_wrong_digest_is_not_the_source(self) -> None:
         """同名那份件指纹对不上即不算本机的件"""
         (self._root / "finshin-adapter-tg.whl").write_bytes(b"other body")
         row = self._row(rows_mod.ComponentSource.INSTALLED)
-        self.assertEqual(self._origin(row), mod.ComponentOrigin.CATALOG)
+        self.assertEqual(self._origin(row), mod.InstallOrigin.CATALOG)
 
     def test_tree_without_catalog_row(self) -> None:
         """没目录行而源码仓挂着即只有源码仓"""
@@ -417,7 +417,7 @@ class TestOrigin(unittest.TestCase):
             rows_mod.ComponentSource.TREE_ONLY,
         ):
             row = self._row(source, with_release=False)
-            self.assertEqual(self._origin(row), mod.ComponentOrigin.TREE)
+            self.assertEqual(self._origin(row), mod.InstallOrigin.TREE)
 
     def test_no_catalog_row_without_tree(self) -> None:
         """没目录行而只有环境里那只包或本机什么都没有都取不到内容"""
@@ -428,7 +428,7 @@ class TestOrigin(unittest.TestCase):
             with self.subTest(source=source):
                 self.assertEqual(
                     self._origin(self._row(source, with_release=False)),
-                    mod.ComponentOrigin.NONE,
+                    mod.InstallOrigin.NONE,
                 )
 
 

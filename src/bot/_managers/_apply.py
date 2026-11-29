@@ -8,7 +8,10 @@
 from typing import TYPE_CHECKING
 
 from exceptions import ConfigOutputError
-from finshin_sdk.contracts import Moment
+from finshin_sdk.contracts import (
+    FieldErrors,
+    Moment,
+)
 from finshin_sdk.domain.config import ConfigPath, ConfigRef
 from finshin_sdk.domain.ids import SourceCode
 from skin.messages import CheckMessage, DialogMessage
@@ -22,7 +25,6 @@ from utils.config import (
     merge_source_config,
     save_config,
 )
-from utils.config.models import FieldErrors
 from utils.config.pending import (
     PendingAction,
     PendingConfig,
@@ -160,7 +162,7 @@ class ConfigApplier:
                 return
             config_manager.load(request.candidate)
             passed = await host._settings_manager.verify_connectivity(
-                source=source, probes=request.probes, changed=request.changed
+                selected_source=source, probes=request.probes, changed=request.changed
             )
             if not passed:
                 host._logger.error(f"来源 {source} 未准备好，配置未写入")

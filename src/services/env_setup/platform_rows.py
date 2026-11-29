@@ -250,5 +250,5 @@ def _declared_requires() -> dict[str, str]:
     - 按平台码归表
     """
     return {
-        str(dto.platform): dto.requires_sdk for dto in load_adapter_manifests().values()
+        str(dto.platform): dto.sdk_requires for dto in load_adapter_manifests().values()
     }

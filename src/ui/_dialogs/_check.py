@@ -158,13 +158,13 @@ class CheckDialog(BaseDialog):
         self.bring_front()
 
     def bring_front(
-        self, grab_focus: bool = True, owner: QWidget | None = None
+        self, grab_focus: bool = True, parent: QWidget | None = None
     ) -> None:
         """把本窗提到本程序窗口最前
 
         - 可选抢焦点，也可让位给指定窗
         """
-        bring_front(self, grab_focus, owner)
+        bring_front(self, grab_focus, parent)
 
     @staticmethod
     def _texts(round_id: str) -> tuple[str, str, str, str]:

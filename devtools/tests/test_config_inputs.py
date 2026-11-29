@@ -404,7 +404,7 @@ class ConfigInputsTest(unittest.TestCase):
 
         self.assertEqual(plans, ("plan",))
         self.assertEqual(seen[0].data, {"api": values["plugin.ai.api"]})
-        self.assertEqual(str(seen[0].identity), "plugin.ai")
+        self.assertEqual(str(seen[0].source), "plugin.ai")
         self.assertEqual(seen[0].credential, "token")
         self.assertEqual(seen[0].system_proxy, "proxy")
 

@@ -9,10 +9,11 @@ import logging
 import re
 from html.parser import HTMLParser
 
-from finshin_sdk.contracts import PlanVerdict
+from finshin_sdk.contracts import (
+    FieldErrors,
+    PlanVerdict,
+)
 from skin.messages import CheckMessage, DialogMessage
-
-from ..config.models import FieldErrors
 
 _PAGE_HEADS = ("<!doctype", "<html")
 _STATUS_PREFIX = re.compile(r"^(HTTP \d{3})\s+")

@@ -172,7 +172,7 @@ class TestVerifyConnectivityAggregation(unittest.IsolatedAsyncioTestCase):
         mod = sys.modules["bot._managers._settings"]
         with _patched(mod, good):
             passed = await manager.verify_connectivity(
-                source="adapter.tg", probes={"adapter.tg": record}
+                selected_source="adapter.tg", probes={"adapter.tg": record}
             )
         self.assertTrue(passed)
         self.assertEqual(calls, 1)
@@ -198,6 +198,7 @@ class TestVerifyConnectivityAggregation(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(passed)
         self.assertEqual(calls, 0)
         self.assertEqual(manager.resolved_proxy, "http://proxy")
+        self.assertIsNone(manager.last_probe)
 
     async def test_startup_checks_all_local_fields(self) -> None:
         """普通启动的本地校验覆盖全部来源"""
@@ -754,7 +755,7 @@ class TestOpeningRows(unittest.TestCase):
         return _plan_mod().build_connection_plan(
             ProbeContext(
                 data={"proxy": {"mode": mode, "url": cfg}},
-                identity=TG_SOURCE,
+                source=TG_SOURCE,
                 credential="tok",
                 system_proxy=sys_proxy,
             )
@@ -978,7 +979,7 @@ class TestFollowAbove(unittest.TestCase):
     - 上浮只排先后，不抢被跟窗的焦点
     """
 
-    def _owner(self) -> object:
+    def _parent(self) -> object:
         """造一只被跟的窗"""
         from unittest.mock import MagicMock
 
@@ -991,15 +992,15 @@ class TestFollowAbove(unittest.TestCase):
         from ui._primitives._stack import follow_above
 
         top = MagicMock()
-        owner = self._owner()
+        parent = self._parent()
         with patch("ui._primitives._stack.bring_front") as lifted:
-            follow_above(top, owner)
+            follow_above(top, parent)
 
         top.windowHandle().setTransientParent.assert_called_once_with(
-            owner.windowHandle()
+            parent.windowHandle()
         )
-        owner.installEventFilter.assert_called_once()
-        lifted.assert_called_once_with(top, False, owner)
+        parent.installEventFilter.assert_called_once()
+        lifted.assert_called_once_with(top, False, parent)
 
     def test_repeat_call_installs_one_lift(self) -> None:
         """同一只被跟窗不叠第二层钩子"""
@@ -1007,11 +1008,11 @@ class TestFollowAbove(unittest.TestCase):
 
         from ui._primitives._stack import follow_above
 
-        owner = self._owner()
-        follow_above(MagicMock(), owner)
-        follow_above(MagicMock(), owner)
+        parent = self._parent()
+        follow_above(MagicMock(), parent)
+        follow_above(MagicMock(), parent)
 
-        owner.installEventFilter.assert_called_once()
+        parent.installEventFilter.assert_called_once()
 
     def test_lift_reacts_to_activate_only(self) -> None:
         """激活事件上浮一次，别的事件不动"""
@@ -1045,7 +1046,7 @@ class TestLiftYieldsToOtherModal(unittest.TestCase):
     - 只有别的模态窗开着才让位
     """
 
-    def _front(self, modal: object, owner: object) -> object:
+    def _front(self, modal: object, parent: object) -> object:
         """按「当前模态窗」与「被跟窗」各喂一次上浮，返回被提的窗"""
         from unittest.mock import MagicMock
 
@@ -1056,10 +1057,10 @@ class TestLiftYieldsToOtherModal(unittest.TestCase):
         with patch(
             "ui._primitives._stack.QApplication.activeModalWidget", return_value=modal
         ):
-            bring_front(top, False, owner)
+            bring_front(top, False, parent)
         return top
 
-    def test_owner_modal_still_lifts(self) -> None:
+    def test_parent_modal_still_lifts(self) -> None:
         """被跟面板自己模态也照样浮"""
         panel = object()
         top = self._front(panel, panel)
@@ -1073,7 +1074,7 @@ class TestLiftYieldsToOtherModal(unittest.TestCase):
         top.raise_.assert_not_called()
 
 
-class TestResultWindowOwner(unittest.TestCase):
+class TestResultWindowParent(unittest.TestCase):
     """结果窗该挂谁
 
     - 有模态窗开着就挂它，结果浮在它上面
@@ -1081,7 +1082,7 @@ class TestResultWindowOwner(unittest.TestCase):
     - 没有模态窗开着时挂回主窗
     """
 
-    def _owner(self, modal: object, fallback: object) -> object:
+    def _parent(self, modal: object, fallback: object) -> object:
         """按「当前那只模态窗」取结果窗的父"""
         from ui._windows import _main_window
 
@@ -1099,13 +1100,13 @@ class TestResultWindowOwner(unittest.TestCase):
         host = MagicMock(spec=BaseDialog)
         host.RESULT_WINDOW = False
 
-        self.assertIs(self._owner(host, object()), host)
+        self.assertIs(self._parent(host, object()), host)
 
     def test_parent_is_main_window_when_free(self) -> None:
         """没有模态窗开着时挂回主窗"""
         main_window = object()
 
-        self.assertIs(self._owner(None, main_window), main_window)
+        self.assertIs(self._parent(None, main_window), main_window)
 
     def test_waits_for_result_window(self) -> None:
         """报结果的窗在场时交回 None，不叠第二只"""
@@ -1125,7 +1126,7 @@ class TestResultWindowOwner(unittest.TestCase):
         modal = MagicMock(spec=NoticeDialog)
         modal.RESULT_WINDOW = True
 
-        self.assertIsNone(self._owner(modal, object()))
+        self.assertIsNone(self._parent(modal, object()))
 
 
 if __name__ == "__main__":

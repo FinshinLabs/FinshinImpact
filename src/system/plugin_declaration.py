@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import NoReturn
 
 from finshin_sdk import (
+    PLUGIN_KIND,
     PROJECT_MANIFEST_FILE,
     PROJECT_NAME_PATTERN,
     SDK_DISTRIBUTION,
@@ -81,7 +82,7 @@ def _project_identity(
     match = PROJECT_NAME_PATTERN.fullmatch(name) if isinstance(name, str) else None
     if (
         match is None
-        or match.group("kind") != "plugin"
+        or match.group("kind") != PLUGIN_KIND
         or match.group("short") != dir_name
     ):
         raise PluginDeclarationError(

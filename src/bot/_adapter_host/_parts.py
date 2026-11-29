@@ -34,8 +34,8 @@ def parts_for(platform: PlatformCode) -> AdapterParts:
     manifest = load_adapter_manifests().get(platform)
     if manifest is None:
         raise AdapterMissingError(platform)
-    if not _sdk_in_range(manifest.requires_sdk):
-        raise AdapterOutOfDateError(platform, manifest.requires_sdk, SDK_VERSION)
+    if not _sdk_in_range(manifest.sdk_requires):
+        raise AdapterOutOfDateError(platform, manifest.sdk_requires, SDK_VERSION)
 
     package = manifest.entry.rpartition(".")[0]
     check_external_imports(str(platform), package, AdapterImportError)

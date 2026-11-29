@@ -32,7 +32,7 @@ class _LiftOnActivate(QObject):
 
 
 def bring_front(
-    win: QWidget, grab_focus: bool = True, owner: QWidget | None = None
+    win: QWidget, grab_focus: bool = True, parent: QWidget | None = None
 ) -> None:
     """把一只窗提到本程序窗口最前
 
@@ -42,23 +42,23 @@ def bring_front(
     - 只排序不抢焦点
     """
     modal = QApplication.activeModalWidget()
-    if not win.isVisible() or (modal is not None and modal is not owner):
+    if not win.isVisible() or (modal is not None and modal is not parent):
         return
     win.raise_()
     if grab_focus:
         win.activateWindow()
 
 
-def follow_above(top: QWidget, owner: QWidget) -> None:
+def follow_above(top: QWidget, parent: QWidget) -> None:
     """让一只窗常驻在另一只上面"""
     # 原生句柄要先具象，系统层才有关系可挂
     top.winId()
-    owner.winId()
-    top.windowHandle().setTransientParent(owner.windowHandle())
-    lift = _lifts.get(owner)
+    parent.winId()
+    top.windowHandle().setTransientParent(parent.windowHandle())
+    lift = _lifts.get(parent)
     if lift is None:
         # 跟随关系对已可见的窗不当场生效，补一层激活上浮
         lift = _LiftOnActivate(top)
-        _lifts[owner] = lift
-        owner.installEventFilter(lift)
-    bring_front(top, False, owner)
+        _lifts[parent] = lift
+        parent.installEventFilter(lift)
+    bring_front(top, False, parent)

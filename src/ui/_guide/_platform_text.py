@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from services.adapter_catalog import ReleaseRow
 from services.env_setup.platform_rows import ComponentRow, ComponentSource
 from services.env_setup.platform_state import (
-    ComponentOrigin,
+    InstallOrigin,
     VersionEntry,
     VersionState,
     release_blocked,
@@ -26,9 +26,9 @@ _SOURCE_TEXT = {
 
 # 来路三档给人看的那句，没得取的档位不进表
 _ORIGIN_TEXT = {
-    ComponentOrigin.WHEEL: PlatformMessage.ORIGIN_WHEEL,
-    ComponentOrigin.CATALOG: PlatformMessage.ORIGIN_CATALOG,
-    ComponentOrigin.TREE: PlatformMessage.ORIGIN_TREE,
+    InstallOrigin.WHEEL: PlatformMessage.ORIGIN_WHEEL,
+    InstallOrigin.CATALOG: PlatformMessage.ORIGIN_CATALOG,
+    InstallOrigin.TREE: PlatformMessage.ORIGIN_TREE,
 }
 
 
@@ -51,7 +51,7 @@ def source_text(row: ComponentRow) -> str:
     return _SOURCE_TEXT[row.source]
 
 
-def origin_text(origin: ComponentOrigin, version: str) -> str:
+def origin_text(origin: InstallOrigin, version: str) -> str:
     """来路那一句
 
     - 点名取的是哪一版，没这一档即交空串

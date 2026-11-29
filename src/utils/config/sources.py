@@ -93,25 +93,23 @@ def assemble(sources: Sequence[SourceEntry]) -> SectionTable:
     entries: list[SourceEntry] = []
     probes: dict[str, tuple[ProbeSpec, ...]] = {}
     roots: dict[str, Path | None] = {}
-    owners: dict[str, str] = {}
-    for source in sources:
-        identity = source_identity(source.kind, source.code)
-        names = "、".join(str(sec.section) for sec in source.sections)
-        if identity in owners:
+    claims: dict[str, str] = {}
+    for entry in sources:
+        source = source_identity(entry.kind, entry.code)
+        names = "、".join(str(sec.section) for sec in entry.sections)
+        if source in claims:
             _logger.error(
-                f"配置来源 {identity} 被两份认领，"
-                f"先交的 {owners[identity]} 进配置，这份的 {names} 不进"
+                f"配置来源 {source} 被两份认领，"
+                f"先交的 {claims[source]} 进配置，这份的 {names} 不进"
             )
             continue
-        owners[identity] = names
-        probes[identity] = source.probes
-        roots[identity] = source.template_root
+        claims[source] = names
+        probes[source] = entry.probes
+        roots[source] = entry.template_root
         entries.append(
             replace(
-                source,
-                sections=tuple(
-                    _unique_fields(identity, sec) for sec in source.sections
-                ),
+                entry,
+                sections=tuple(_unique_fields(source, sec) for sec in entry.sections),
             )
         )
     return SectionTable(tuple(entries), probes, roots)
@@ -142,7 +140,7 @@ def source_identity(kind: SourceKind, code: str) -> str:
     return dotted_section(str(kind), code)
 
 
-def _unique_fields(identity: str, spec: SectionSpec) -> SectionSpec:
+def _unique_fields(source: str, spec: SectionSpec) -> SectionSpec:
     """段内重键去重
 
     - 后出现的那项点名拒收
@@ -152,7 +150,7 @@ def _unique_fields(identity: str, spec: SectionSpec) -> SectionSpec:
     for candidate in spec.fields:
         if candidate.key in seen:
             _logger.error(
-                f"配置来源 {identity} 的段 {spec.section} 里键 {candidate.key} 重复，"
+                f"配置来源 {source} 的段 {spec.section} 里键 {candidate.key} 重复，"
                 "后出现的这一项不进配置"
             )
             continue

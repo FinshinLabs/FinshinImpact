@@ -136,8 +136,8 @@ def bind_plugin_config(
     bound = plugin or _LOADED.get(manifest.name)
     if bound is None:
         bound = load_plugin(manifest)
-    identity = source_identity(SourceKind.PLUGIN, manifest.name)
-    bound.bind_config(config_view(identity, plugin_code_dir(manifest)))
+    source = source_identity(SourceKind.PLUGIN, manifest.name)
+    bound.bind_config(config_view(source, plugin_code_dir(manifest)))
     _LOADED[manifest.name] = bound
     return bound
 

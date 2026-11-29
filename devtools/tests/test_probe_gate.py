@@ -26,6 +26,7 @@ from PySide6.QtWidgets import QApplication, QPushButton  # noqa: E402
 
 from finshin_sdk.contracts import (  # noqa: E402
     ConnectionPlan,
+    FieldErrors,
     PlanVerdict,
     ProbeChannel,
     ProbeOutcome,
@@ -46,7 +47,6 @@ from utils.config import (  # noqa: E402
     validate_types,
 )
 from utils.config.models import (  # noqa: E402
-    FieldErrors,  # noqa: E402
     FieldSchema,
     TabSchema,
 )
@@ -674,7 +674,7 @@ class SettingsSourceValidationTest(unittest.IsolatedAsyncioTestCase):
             patch.object(mod, "get_schema", return_value=schema),
             patch.object(mod.config_manager, "get_all", return_value=values),
         ):
-            passed = await manager.verify_connectivity(source=_SOURCE)
+            passed = await manager.verify_connectivity(selected_source=_SOURCE)
         self.assertTrue(passed)
         self.assertEqual(manager.last_errors, {})
 
@@ -697,7 +697,7 @@ class SettingsSourceValidationTest(unittest.IsolatedAsyncioTestCase):
             ),
             patch.object(mod, "run_probe_round") as run,
         ):
-            passed = await manager.verify_connectivity(source=_SOURCE)
+            passed = await manager.verify_connectivity(selected_source=_SOURCE)
         self.assertTrue(passed)
         run.assert_not_called()
 
@@ -746,7 +746,8 @@ class SettingsSourceValidationTest(unittest.IsolatedAsyncioTestCase):
             patch.object(mod, "run_probe_round", fake_round),
         ):
             passed = await manager.verify_connectivity(
-                source=_SOURCE, changed=frozenset({ConfigRef("api", "url")})
+selected_source=_SOURCE,
+                changed=frozenset({ConfigRef("api", "url")}),
             )
         self.assertTrue(passed)
         self.assertEqual(len(calls), 1)
@@ -769,7 +770,7 @@ class SettingsSourceValidationTest(unittest.IsolatedAsyncioTestCase):
             patch.object(mod, "run_probe_round") as run,
         ):
             passed = await manager.verify_connectivity(
-                source=_SOURCE, changed=frozenset()
+                selected_source=_SOURCE, changed=frozenset()
             )
         self.assertTrue(passed)
         run.assert_not_called()

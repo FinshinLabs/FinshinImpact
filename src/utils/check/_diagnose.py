@@ -48,13 +48,13 @@ def bind_diagnose(parts: AdapterParts) -> Callable[..., Coroutine[Any, Any, None
         emit: Callable[[dict], None] | None = None,
         stop_check: Callable[[], bool] | None = None,
     ) -> None:
-        identity = source_identity(SourceKind.ADAPTER, str(PLATFORM))
-        tabs = tuple(tab for tab in config_manager.schema if tab.source == identity)
+        source = source_identity(SourceKind.ADAPTER, str(PLATFORM))
+        tabs = tuple(tab for tab in config_manager.schema if tab.source == source)
         values = source_values(tabs, config_manager.get_all())
         plan = parts.source.probes[0].run(
             ProbeContext(
                 data=values,
-                identity=SourceCode(identity),
+                source=SourceCode(source),
                 credential=token,
                 system_proxy=detect_system_proxy(),
             )

@@ -5,10 +5,10 @@
 - 保存、检测与启动校验各交一只协调器
 """
 
+from finshin_sdk.contracts import FieldErrors
 from skin.messages import CheckMessage, DialogMessage
 from skin.theme import SETTINGS_DIALOG
 from utils.config import ProbeRecord, validate_types
-from utils.config.models import FieldErrors
 from utils.config_state import config_manager
 
 from ..._bridge import gui_bridge

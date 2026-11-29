@@ -97,7 +97,8 @@ class TestClaimPolicy(unittest.TestCase):
                 allowed, conflicts = resolve_claims(claims, present)
                 self.assertEqual(allowed, frozenset({winner}))
                 self.assertEqual(
-                    conflicts, {loser: (CommandTaken(claims[0].commands[0], winner),)}
+                    conflicts,
+                    {loser: (CommandTaken(claims[0].commands[0], claimant=winner),)},
                 )
 
     def test_bundled_internal_clash_not_marked(self) -> None:
@@ -117,7 +118,9 @@ class TestClaimPolicy(unittest.TestCase):
         )
 
         self.assertNotIn("extra", allowed)
-        self.assertEqual(conflicts, {"extra": (CommandTaken("history", "help"),)})
+        self.assertEqual(
+            conflicts, {"extra": (CommandTaken("history", claimant="help"),)}
+        )
 
 
 class TestLoaderRefusal(unittest.TestCase):

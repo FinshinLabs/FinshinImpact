@@ -155,9 +155,9 @@ def _rename_key_map(
     return moved
 
 
-def _find_block(blocks: list[Any], identity: str) -> dict[str, Any] | None:
+def _find_block(blocks: list[Any], source: str) -> dict[str, Any] | None:
     for block in blocks:
-        if isinstance(block, dict) and block.get("id") == identity:
+        if isinstance(block, dict) and block.get("id") == source:
             return block
     return None
 
@@ -250,8 +250,8 @@ def _owner_locations(
     for block in blocks:
         if not isinstance(block, dict):
             continue
-        identity = block.get("id")
-        if identity not in (_OLD_SOURCE, _NEW_SOURCE):
+        source = block.get("id")
+        if source not in (_OLD_SOURCE, _NEW_SOURCE):
             continue
         for section in ("chore", "chat"):
             values = block.get(section)

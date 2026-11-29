@@ -6,7 +6,6 @@
 
 import threading
 from pathlib import Path
-from typing import TypeAlias
 
 from finshin_sdk.contracts import CommandHelp, FlagHelp
 from finshin_sdk.domain import CommandFlag, CommandRole
@@ -24,10 +23,10 @@ from .._shared.messages import BotMessage
 from ._render import HelpRenderConfig, draw_menu
 
 # 菜单行三元组：行类型、行文本、命令清单项（非命令行留空）
-_MenuRow: TypeAlias = tuple[str, str, CommandHelp | None]
+_MenuRow = tuple[str, str, CommandHelp | None]
 
 # 菜单条目三元组：行类型、左列文本、右列说明
-_MenuEntry: TypeAlias = tuple[str, str, str]
+_MenuEntry = tuple[str, str, str]
 
 # 段与段之间的空行，只撑开留白，不参与文字宽度
 _MENU_GAP: _MenuRow = ("gap", "", None)

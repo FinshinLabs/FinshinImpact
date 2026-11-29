@@ -11,7 +11,12 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QCloseEvent, QFont, QKeyEvent, QShowEvent
 from PySide6.QtWidgets import QWidget
 
-from finshin_sdk.contracts import ConnectionPlan, ProbeContext, covers_hit
+from finshin_sdk.contracts import (
+    ConnectionPlan,
+    FieldErrors,
+    ProbeContext,
+    covers_hit,
+)
 from finshin_sdk.domain.config import ConfigRef
 from finshin_sdk.domain.ids import SourceCode
 from skin.messages import DialogMessage
@@ -22,7 +27,6 @@ from utils.config import changed_sections, changed_sources, merge_source_config
 from utils.config.models import (
     AppConfigData,
     AppSchema,
-    FieldErrors,
     source_values,
     tabs_by_source,
 )
@@ -279,7 +283,7 @@ class SettingsDialog(BaseDialog):
         values = self.get_modified_config() if data is None else data
         context = ProbeContext(
             data=source_values(tabs, values),
-            identity=SourceCode(source),
+            source=SourceCode(source),
             credential=read_token(get_profile()),
             system_proxy=detect_system_proxy(),
         )

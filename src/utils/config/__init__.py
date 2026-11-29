@@ -65,8 +65,8 @@ def ensure_source_files(sources: Sequence[SourceEntry]) -> None:
     from ..config_state import config_view
 
     for entry in sources:
-        identity = source_identity(entry.kind, entry.code)
-        view = config_view(identity, entry.template_root)
+        source = source_identity(entry.kind, entry.code)
+        view = config_view(source, entry.template_root)
         for section in entry.sections:
             for field in section.fields:
                 if field.template:

@@ -4,7 +4,7 @@
 - 按字段形态创建文本、下拉与列表输入
 """
 
-from typing import Protocol, TypeAlias
+from typing import Protocol
 
 from PySide6.QtCore import SignalInstance
 from PySide6.QtWidgets import QLineEdit, QTextEdit, QWidget
@@ -38,7 +38,7 @@ class Input(Protocol):
         ...
 
 
-Inputs: TypeAlias = dict[ConfigPath, Input]
+Inputs = dict[ConfigPath, Input]
 
 
 class TextInput:

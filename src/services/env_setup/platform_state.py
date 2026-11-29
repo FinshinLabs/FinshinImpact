@@ -20,7 +20,7 @@ from .toolchain import WHEELS_DIR
 from .wheel_fetch import is_cached
 
 
-class ComponentOrigin(StrEnum):
+class InstallOrigin(StrEnum):
     """一行摆的内容从哪儿取到
 
     - WHEEL 盘上那份件指纹对得上目录，装它不联网
@@ -111,7 +111,7 @@ def release_blocked(
     return PlatformMessage.NEED_SDK_UPDATE
 
 
-def source_origin(rows: Sequence[ComponentRow], row: ComponentRow) -> ComponentOrigin:
+def source_origin(rows: Sequence[ComponentRow], row: ComponentRow) -> InstallOrigin:
     """一行内容的来路
 
     - 按该装的那一版的件在不在盘上定
@@ -123,11 +123,11 @@ def source_origin(rows: Sequence[ComponentRow], row: ComponentRow) -> ComponentO
             ComponentSource.TREE_INSTALLED,
             ComponentSource.TREE_ONLY,
         )
-        return ComponentOrigin.TREE if in_tree else ComponentOrigin.NONE
+        return InstallOrigin.TREE if in_tree else InstallOrigin.NONE
     if is_cached(target, WHEELS_DIR):
-        return ComponentOrigin.WHEEL
+        return InstallOrigin.WHEEL
 
-    return ComponentOrigin.CATALOG
+    return InstallOrigin.CATALOG
 
 
 def version_entries(row: ComponentRow) -> tuple[VersionEntry, ...]:

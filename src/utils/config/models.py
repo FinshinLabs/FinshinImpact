@@ -17,9 +17,6 @@ TabData = dict[str, ConfigValue]
 # 完整 TOML 配置文件结构，段名为带来源前缀的点分串
 AppConfigData = dict[str, TabData]
 
-# 配置校验错误表：键为出错字段，值为提示文案
-FieldErrors = dict[ConfigPath, str]
-
 # 单段说明子表，键名与该段下的值键同名
 SectionNotes = dict[str, str]
 

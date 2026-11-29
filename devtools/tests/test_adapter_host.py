@@ -70,7 +70,7 @@ def parts():
             desc="假提示",
             invalid="假非法提示",
             item=ConfigRef("credential", "token"),
-            identity=lambda text, platform: text,
+            instance_code=lambda text, platform: text,
         ),
     )
 """
@@ -210,7 +210,7 @@ class TestAdapterHost(unittest.TestCase):
         """装着假件取一次件，回它所在的根目录"""
         root = self._install(source)
         card = AdapterManifestDTO(
-            platform=PlatformCode("tg"), deps=(), requires_sdk="", entry="fake_tg.entry"
+            platform=PlatformCode("tg"), deps=(), sdk_requires="", entry="fake_tg.entry"
         )
         patcher = patch.object(
             parts_mod, "load_adapter_manifests", lambda: {PlatformCode("tg"): card}
@@ -324,24 +324,24 @@ class TestAdapterHost(unittest.TestCase):
                 project='dependencies = ["aiogram", "finshin-sdk>=0.2.0"]\n',
             )
         )
-        self.assertEqual(card[PlatformCode("tg")].requires_sdk, ">=0.2.0")
+        self.assertEqual(card[PlatformCode("tg")].sdk_requires, ">=0.2.0")
 
         ranged = self._scan(
             _manifest(
                 project='dependencies = ["finshin-sdk>=0.2.0,<0.3.0"]\n',
             )
         )
-        self.assertEqual(ranged[PlatformCode("tg")].requires_sdk, ">=0.2.0,<0.3.0")
+        self.assertEqual(ranged[PlatformCode("tg")].sdk_requires, ">=0.2.0,<0.3.0")
 
         flipped = self._scan(
             _manifest(
                 project='dependencies = ["finshin-sdk<0.3.0,>=0.2.0"]\n',
             )
         )
-        self.assertEqual(flipped[PlatformCode("tg")].requires_sdk, ">=0.2.0,<0.3.0")
+        self.assertEqual(flipped[PlatformCode("tg")].sdk_requires, ">=0.2.0,<0.3.0")
 
         bare = self._scan(_manifest())
-        self.assertEqual(bare[PlatformCode("tg")].requires_sdk, "")
+        self.assertEqual(bare[PlatformCode("tg")].sdk_requires, "")
 
     def test_sdk_bound_refuses_before_import(self) -> None:
         """清单要的接口版本与本机不合即拒载，入口模块的导入没发生"""
@@ -350,7 +350,7 @@ class TestAdapterHost(unittest.TestCase):
                 card = AdapterManifestDTO(
                     platform=PlatformCode("tg"),
                     deps=(),
-                    requires_sdk=requires,
+                    sdk_requires=requires,
                     entry="standalone_tg.entry",
                 )
                 with patch.object(
@@ -369,7 +369,7 @@ class TestAdapterHost(unittest.TestCase):
         declared = AdapterManifestDTO(
             platform=PlatformCode("tg"),
             deps=(),
-            requires_sdk="",
+            sdk_requires="",
             entry="finshin_adapter_tg.entry",
         )
         missing = ModuleNotFoundError("No module named 'finshin_adapter_tg'")
@@ -392,7 +392,7 @@ class TestAdapterHost(unittest.TestCase):
         offender = AdapterManifestDTO(
             platform=PlatformCode("tg"),
             deps=(),
-            requires_sdk="",
+            sdk_requires="",
             entry="late_bundled_tg.entry",
         )
         holder = tempfile.TemporaryDirectory()
@@ -428,7 +428,7 @@ class TestAdapterHost(unittest.TestCase):
         broken = AdapterManifestDTO(
             platform=PlatformCode("tg"),
             deps=(),
-            requires_sdk="最新",
+            sdk_requires="最新",
             entry="standalone_tg.entry",
         )
         with patch.object(
@@ -607,7 +607,7 @@ class TestAdapterHost(unittest.TestCase):
                 desc="假提示",
                 invalid="假非法提示",
                 item=ConfigRef("credential", "token"),
-                identity=lambda text, platform: text,
+                instance_code=lambda text, platform: text,
             ),
         )
         seen: dict[str, object] = {}
@@ -668,7 +668,7 @@ class TestInstalledSource(unittest.TestCase):
             manifests[PlatformCode("tg")].deps,
             ("aiogram==3.29.1", "finshin-sdk>=0.2.0"),
         )
-        self.assertEqual(manifests[PlatformCode("tg")].requires_sdk, ">=0.2.0")
+        self.assertEqual(manifests[PlatformCode("tg")].sdk_requires, ">=0.2.0")
 
     def test_directory_wins_over_installed(self) -> None:
         """两路同时报出这一平台时认目录里那份

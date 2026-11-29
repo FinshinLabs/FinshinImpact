@@ -20,9 +20,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from finshin_sdk.contracts import FieldErrors
 from finshin_sdk.domain.config import ConfigPath, ConfigRef
 from skin.theme import GLOBAL, SETTINGS_DIALOG, ButtonStyle, ObjectName
-from utils.config.models import AppSchema, FieldErrors, TabSchema, tabs_by_source
+from utils.config.models import AppSchema, TabSchema, tabs_by_source
 from utils.config.sources import current_plan
 from utils.config_state import config_view
 

@@ -80,7 +80,7 @@ def _stubbed_round(
         plan = plan_mod.build_connection_plan(
             ProbeContext(
                 data=values,
-                identity=SourceCode("adapter.tg"),
+                source=SourceCode("adapter.tg"),
                 credential="123:abc",
                 system_proxy=sys_proxy,
             )

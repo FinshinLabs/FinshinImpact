@@ -50,7 +50,7 @@ class TestClaimResolution(unittest.TestCase):
         )
 
         self.assertEqual(allowed, frozenset({"help"}))
-        self.assertEqual(conflicts, {"demo": (CommandTaken("ping", "help"),)})
+        self.assertEqual(conflicts, {"demo": (CommandTaken("ping", claimant="help"),)})
 
 
 if __name__ == "__main__":

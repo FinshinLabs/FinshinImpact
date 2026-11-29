@@ -53,12 +53,12 @@ def resolve_claims(
         for cmd in claim.commands:
             holders.setdefault(cmd, []).append(claim.name)
 
-    owners: dict[str, str] = {}
+    claimants: dict[str, str] = {}
     voided: set[str] = set()
     for cmd, names in holders.items():
         bundled = [name for name in names if name in BUNDLED_PLUGINS]
         if len(names) == 1 or bundled:
-            owners[cmd] = bundled[0] if bundled else names[0]
+            claimants[cmd] = bundled[0] if bundled else names[0]
             continue
         voided.update(names)
 
@@ -71,9 +71,9 @@ def resolve_claims(
 
         # 路由由插件整只交出，摘不掉单独一条
         taken = tuple(
-            CommandTaken(cmd, owners[cmd])
+            CommandTaken(cmd, claimant=claimants[cmd])
             for cmd in claim.commands
-            if owners.get(cmd, claim.name) != claim.name
+            if claimants.get(cmd, claim.name) != claim.name
         )
         if taken:
             conflicts[claim.name] = taken

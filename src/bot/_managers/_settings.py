@@ -9,6 +9,7 @@ from collections.abc import Callable
 
 from finshin_sdk.contracts import (
     ConnectionPlan,
+    FieldErrors,
     PlanVerdict,
     ProbeContext,
     ProbeOutcome,
@@ -27,7 +28,7 @@ from utils.config import (
     load_config,
     validate_types,
 )
-from utils.config.models import AppSchema, FieldErrors, source_values
+from utils.config.models import AppSchema, source_values
 from utils.config.sources import SourceEntry, SourceKind, source_identity
 from utils.config_state import config_manager
 from utils.network import (
@@ -87,17 +88,17 @@ class SettingsManager(BaseManager):
         self, entry: SourceEntry, changed: frozenset[ConfigRef] | None = None
     ) -> tuple[ConnectionPlan, ...]:
         """造探测计划，给了改动项只造命中的"""
-        identity = source_identity(entry.kind, entry.code)
+        source = source_identity(entry.kind, entry.code)
         probes = entry.probes
         if changed is not None:
             probes = tuple(
                 probe for probe in probes if covers_hit(probe.covers, changed)
             )
-        tabs = tuple(tab for tab in config_manager.schema if tab.source == identity)
+        tabs = tuple(tab for tab in config_manager.schema if tab.source == source)
         values = source_values(tabs, config_manager.get_all())
         context = ProbeContext(
             data=values,
-            identity=SourceCode(identity),
+            source=SourceCode(source),
             credential=self._get_token(),
             system_proxy=detect_system_proxy(),
         )
@@ -111,7 +112,7 @@ class SettingsManager(BaseManager):
     async def verify_connectivity(
         self,
         *,
-        source: str | None = None,
+        selected_source: str | None = None,
         probes: dict[str, ProbeRecord] | None = None,
         changed: frozenset[ConfigRef] | None = None,
     ) -> bool:
@@ -127,29 +128,31 @@ class SettingsManager(BaseManager):
         records = probes or {}
         schema = get_schema()
         values = config_manager.get_all()
-        type_errors = validate_types(schema, values, source=source)
-        entries = self.sources if source is None else (self._entry(source),)
+        type_errors = validate_types(schema, values, source=selected_source)
+        entries = (
+            self.sources if selected_source is None else (self._entry(selected_source),)
+        )
         verdicts: list[PlanVerdict] = []
 
         for entry in entries:
-            if source is None and entry.kind is not SourceKind.ADAPTER:
+            if selected_source is None and entry.kind is not SourceKind.ADAPTER:
                 continue
-            identity = source_identity(entry.kind, entry.code)
+            source = source_identity(entry.kind, entry.code)
             plans = self._plans(entry, changed)
             if not plans:
                 continue
-            record = records.get(identity)
-            local_frame, _ = local_row(schema, values, source=identity)
+            record = records.get(source)
+            local_frame, _ = local_row(schema, values, source=source)
             passed, probe, verdicts_for_entry = await self._run_entry(
                 entry,
                 plans,
                 record,
                 local_frame,
-                reuse=source is None,
-                reuse_record=source is None,
+                reuse=selected_source is None,
+                reuse_record=selected_source is None,
             )
             verdicts.extend(verdicts_for_entry)
-            if source is not None:
+            if selected_source is not None:
                 self.last_probe = probe
             if not passed:
                 break
@@ -176,7 +179,7 @@ class SettingsManager(BaseManager):
         reuse_record: bool,
     ) -> tuple[bool, ProbeRecord | None, list[PlanVerdict]]:
         """一个来源逐条跑计划，记录只在全部通过后交出"""
-        identity = source_identity(entry.kind, entry.code)
+        source = source_identity(entry.kind, entry.code)
         key = self._record_key(plans)
         adapter = entry.kind is SourceKind.ADAPTER
         if reuse_record and record is not None and record.reuse_key == key:
@@ -184,7 +187,7 @@ class SettingsManager(BaseManager):
                 self.resolved_proxy = record.resolved_proxy
                 self.link_verified = record.resolved_proxy is not None
                 self._net_key = key
-            self.logger.info(f"来源 {identity} 复用本场检测记录")
+            self.logger.info(f"来源 {source} 复用本场检测记录")
             return True, record, []
         if (
             adapter
@@ -193,7 +196,7 @@ class SettingsManager(BaseManager):
             and self.link_verified
             and not link_report.snapshot().down
         ):
-            self.logger.info(f"来源 {identity} 运行参数未变，免测")
+            self.logger.info(f"来源 {source} 运行参数未变，免测")
             return True, ProbeRecord(key, self.resolved_proxy), []
 
         verdicts: list[PlanVerdict] = []

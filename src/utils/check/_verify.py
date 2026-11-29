@@ -8,11 +8,16 @@
 import asyncio
 from collections.abc import Callable, Sequence
 
-from finshin_sdk.contracts import ProbeChannel, ProbeOutcome, ProbeResult
+from finshin_sdk.contracts import (
+    FieldErrors,
+    ProbeChannel,
+    ProbeOutcome,
+    ProbeResult,
+)
 from skin.messages import CheckMessage
 
 from ..config import validate_types
-from ..config.models import AppConfigData, AppSchema, FieldErrors
+from ..config.models import AppConfigData, AppSchema
 from ..logger import get_logger
 from ..network import CHECKING, RowId, RowStatus
 

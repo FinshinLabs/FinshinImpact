@@ -196,8 +196,8 @@ class BotGUI(QMainWindow):
         - bold 加粗正文，给当场生效、容易被看漏的提示用
         - 多行长文整段交弹窗
         """
-        owner = _result_owner(self)
-        if owner is None:
+        parent = _result_owner(self)
+        if parent is None:
             Ticker.after(
                 _NOTICE_RETRY_DELAY_MS,
                 lambda: self.show_notice(message, critical, bold),
@@ -207,7 +207,7 @@ class BotGUI(QMainWindow):
         if critical:
             self._logger.error(f"致命错误: {message}")
 
-        box = NoticeDialog(message, critical=critical, parent=owner, bold=bold)
+        box = NoticeDialog(message, critical=critical, parent=parent, bold=bold)
         box.raise_()
         box.activateWindow()
         box.exec()
@@ -217,8 +217,8 @@ class BotGUI(QMainWindow):
 
     def show_persona_update(self, source: str, item: ConfigRef, root: object) -> None:
         """弹出内置模板更新提示"""
-        owner = _result_owner(self)
-        if owner is None:
+        parent = _result_owner(self)
+        if parent is None:
             Ticker.after(
                 _NOTICE_RETRY_DELAY_MS,
                 lambda: self.show_persona_update(source, item, root),
@@ -226,7 +226,7 @@ class BotGUI(QMainWindow):
             return
 
         PersonaSyncDialog.notify_update(
-            parent=owner,
+            parent=parent,
             source=source,
             item=item,
             root=root if isinstance(root, Path) else None,
@@ -243,8 +243,8 @@ class BotGUI(QMainWindow):
         root: object,
     ) -> None:
         """弹出人设拍板窗"""
-        owner = _result_owner(self)
-        if owner is None:
+        parent = _result_owner(self)
+        if parent is None:
             Ticker.after(
                 _NOTICE_RETRY_DELAY_MS,
                 lambda: self.show_persona_resolve(
@@ -258,7 +258,7 @@ class BotGUI(QMainWindow):
             new,
             old_label,
             new_label,
-            parent=owner,
+            parent=parent,
             view=config_view(source, root if isinstance(root, Path) else None),
             item=item,
         )

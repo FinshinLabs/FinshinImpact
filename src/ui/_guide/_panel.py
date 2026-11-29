@@ -151,7 +151,7 @@ class _PluginPanelDialog(BaseDialog):
             lines = clash_lines(conflicts.get(name, ()), self._titles)
             self._add_row(manifest, is_plugin_enabled(name, enabled), lines)
         for loser, winner in shadowed_manifests(roots):
-            clash = [PluginMessage.CONFLICT_NAME.format(owner=self._titles[winner])]
+            clash = [PluginMessage.CONFLICT_NAME.format(claimant=self._titles[winner])]
             self._add_row(loser, False, clash, winner, PluginMessage.BTN_DUP_NAME)
 
     def _add_row(

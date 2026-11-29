@@ -4,12 +4,12 @@
 - 按字段必填标记判定缺键与空值
 """
 
+from finshin_sdk.contracts import FieldErrors
 from skin.messages import ConfigMessage
 
 from .models import (
     AppConfigData,
     AppSchema,
-    FieldErrors,
     FieldSchema,
     TabData,
     TabSchema,

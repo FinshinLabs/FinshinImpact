@@ -6,6 +6,7 @@
 
 from typing import TYPE_CHECKING
 
+from finshin_sdk.contracts import FieldErrors
 from finshin_sdk.domain.config import ConfigRef
 from skin.messages import CheckMessage, DialogMessage
 from utils.config import (
@@ -16,7 +17,7 @@ from utils.config import (
     merge_source_config,
     validate_types,
 )
-from utils.config.models import AppConfigData, FieldErrors
+from utils.config.models import AppConfigData
 from utils.config_state import config_manager
 
 from ..._bridge import gui_bridge

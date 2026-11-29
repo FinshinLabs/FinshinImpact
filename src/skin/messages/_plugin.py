@@ -20,8 +20,8 @@ class PluginMessage:
 
     # 用：ui._guide._panel 重名行的勾选位按钮
     BTN_DUP_NAME = "重名"
-    CONFLICT_NAME = "插件名被 {owner} 占用"
-    CONFLICT_TAKEN = "/{cmd} 已被 {owner} 占用"
+    CONFLICT_NAME = "插件名被 {claimant} 占用"
+    CONFLICT_TAKEN = "/{cmd} 已被 {claimant} 占用"
 
     # 用：ui._guide._panel 行尾状态标签
     STATUS_INSTALLED = "已装"

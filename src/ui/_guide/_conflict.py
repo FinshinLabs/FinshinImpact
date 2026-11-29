@@ -81,7 +81,7 @@ def clash_lines(taken: tuple[CommandTaken, ...], titles: dict[str, str]) -> list
     - 抢占者报显示名，不报目录名
     """
     return [
-        PluginMessage.CONFLICT_TAKEN.format(cmd=one.cmd, owner=titles[one.owner])
+        PluginMessage.CONFLICT_TAKEN.format(cmd=one.cmd, claimant=titles[one.claimant])
         for one in taken
     ]
 

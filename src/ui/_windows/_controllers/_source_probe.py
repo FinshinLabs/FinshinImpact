@@ -11,11 +11,15 @@ from typing import TYPE_CHECKING
 from PySide6.QtCore import QThread, Signal
 from PySide6.QtWidgets import QDialog, QWidget
 
-from finshin_sdk.contracts import ConnectionPlan, PlanVerdict, ProbeOutcome
+from finshin_sdk.contracts import (
+    ConnectionPlan,
+    FieldErrors,
+    PlanVerdict,
+    ProbeOutcome,
+)
 from skin.messages import CheckMessage
 from utils.check import failure_note, log_verdict, run_probe_round
 from utils.config import ProbeRecord
-from utils.config.models import FieldErrors
 from utils.logger import get_logger
 from utils.network import FrameKey, advice_frame, opening_rows
 

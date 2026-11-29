@@ -97,21 +97,21 @@ def _move_bare_sections(document: dict[str, Any], notes: list[str]) -> bool:
     """按对照表搬段，交出是否动过"""
     if not _has_bare_sections(document):
         return False
-    for old, identity, section in _MAPPING:
+    for old, source, section in _MAPPING:
         if old not in document:
             continue
         value = document[old]
         if not isinstance(value, dict):
             notes.append(f"顶层 {old} 不是表，原样保留")
             continue
-        _merge_section(document, identity, section, value, f"[{old}]", notes)
+        _merge_section(document, source, section, value, f"[{old}]", notes)
         del document[old]
     return True
 
 
 def _merge_section(
     document: dict[str, Any],
-    identity: str,
+    source: str,
     section: str,
     value: dict[str, Any],
     origin: str,
@@ -119,19 +119,19 @@ def _merge_section(
 ) -> None:
     """旧段并进来源块，已有键保留新值"""
     blocks: list[Any] = document.setdefault("source", [])
-    block: dict[str, Any] | None = _find_block(blocks, identity)
+    block: dict[str, Any] | None = _find_block(blocks, source)
     if block is None:
-        block = {"id": identity}
+        block = {"id": source}
         blocks.append(block)
     target: dict[str, Any] = block.setdefault(section, {})
-    notes.append(f"搬 {origin} -> {identity}.{section}")
-    _merge_missing(target, value, f"{identity}.{section}", notes)
+    notes.append(f"搬 {origin} -> {source}.{section}")
+    _merge_missing(target, value, f"{source}.{section}", notes)
 
 
-def _find_block(blocks: list[Any], identity: str) -> dict[str, Any] | None:
+def _find_block(blocks: list[Any], source: str) -> dict[str, Any] | None:
     """按身份码找已有来源块"""
     for element in blocks:
-        if isinstance(element, dict) and str(element.get("id", "")) == identity:
+        if isinstance(element, dict) and str(element.get("id", "")) == source:
             return element
     return None
 

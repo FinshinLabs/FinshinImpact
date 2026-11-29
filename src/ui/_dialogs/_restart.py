@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 _window: WaitDialog | None = None  # 进程级唯一实例，窗关了即交还对象
 
 
-def show_restart_wait(owner: "QWidget | None") -> None:
+def show_restart_wait(parent: "QWidget | None") -> None:
     """起一只热重启等待窗
 
     - 窗已在即不开第二只
@@ -25,7 +25,7 @@ def show_restart_wait(owner: "QWidget | None") -> None:
     global _window
     if _window is not None:
         return
-    _window = WaitDialog(EngineMessage.RESTARTING, parent=owner)
+    _window = WaitDialog(EngineMessage.RESTARTING, parent=parent)
     _window.finished.connect(_give_back)
     _window.show()
 

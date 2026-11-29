@@ -81,9 +81,9 @@ def _render_config(config_data: AppConfigData, *, notes: NotesBySection) -> str:
     """
     names = _write_order((*config_data, *notes))
     units: list[str] = []
-    for identity in _identities(names):
-        units.append(f"[[{_SOURCE_TABLE}]]\n{_IDENTITY_KEY} = {_quoted_str(identity)}")
-        for name in (n for n in names if n.rpartition(".")[0] == identity):
+    for source in _identities(names):
+        units.append(f"[[{_SOURCE_TABLE}]]\n{_IDENTITY_KEY} = {_quoted_str(source)}")
+        for name in (n for n in names if n.rpartition(".")[0] == source):
             units.extend(
                 _section_units(
                     (_SOURCE_TABLE, name.rpartition(".")[2]),
@@ -102,9 +102,9 @@ def _identities(names: Iterable[str]) -> list[str]:
     """
     found: list[str] = []
     for name in names:
-        identity = name.rpartition(".")[0]
-        if identity and identity not in found:
-            found.append(identity)
+        source = name.rpartition(".")[0]
+        if source and source not in found:
+            found.append(source)
     return found
 
 
@@ -211,15 +211,15 @@ def _sources(document: Mapping[str, Any]) -> dict[str, Any]:
         if not isinstance(element, Mapping):
             converted[f"{_SOURCE_TABLE}.{index}"] = {}
             continue
-        identity = str(element.get(_IDENTITY_KEY, ""))
-        if identity and identity in first_seen:
+        source = str(element.get(_IDENTITY_KEY, ""))
+        if source and source in first_seen:
             _logger.error(
-                f"配置来源块第 {index + 1} 块身份 {identity} 与第 "
-                f"{first_seen[identity] + 1} 块重复，整块不进配置"
+                f"配置来源块第 {index + 1} 块身份 {source} 与第 "
+                f"{first_seen[source] + 1} 块重复，整块不进配置"
             )
             continue
-        if identity:
-            first_seen.setdefault(identity, index)
+        if source:
+            first_seen.setdefault(source, index)
         stray = {
             key: value
             for key, value in element.items()
@@ -230,12 +230,12 @@ def _sources(document: Mapping[str, Any]) -> dict[str, Any]:
                 f"配置来源块第 {index + 1} 块除 {_IDENTITY_KEY} 还有 "
                 f"{'、'.join(stray)}，整块不进配置"
             )
-            converted[identity or f"{_SOURCE_TABLE}.{index}"] = stray
+            converted[source or f"{_SOURCE_TABLE}.{index}"] = stray
             continue
         for key, value in element.items():
             if key == _IDENTITY_KEY or not isinstance(value, Mapping):
                 continue
-            converted[f"{identity}.{key}"] = value
+            converted[f"{source}.{key}"] = value
     return converted
 
 

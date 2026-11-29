@@ -23,11 +23,11 @@ _SPEC = CredentialSpec(
     desc="这行是输入框下的提示",
     invalid="这行是认不出时的提示",
     item=ConfigPath(source="adapter.fake", section="credential", key="token"),
-    identity=lambda text: f"fake.{text}" if text else "",
+    instance_code=lambda text: f"fake.{text}" if text else "",
 )
 
 _CARD = AdapterManifestDTO(
-    platform=PlatformCode("tg"), deps=(), requires_sdk="", entry="fake_entry"
+    platform=PlatformCode("tg"), deps=(), sdk_requires="", entry="fake_entry"
 )
 
 
@@ -54,8 +54,8 @@ class TestAdapterCredential(unittest.TestCase):
         self.assertEqual(spec.label, "假凭证")
         self.assertEqual(spec.desc, "这行是输入框下的提示")
         self.assertEqual(spec.invalid, "这行是认不出时的提示")
-        self.assertEqual(spec.identity("abc"), "fake.abc")
-        self.assertEqual(spec.identity(""), "")
+        self.assertEqual(spec.instance_code("abc"), "fake.abc")
+        self.assertEqual(spec.instance_code(""), "")
 
     def test_unlisted_platform_gives_none(self) -> None:
         """清单里没有这一平台即交 None"""
