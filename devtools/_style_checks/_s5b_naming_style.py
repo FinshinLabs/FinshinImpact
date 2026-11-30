@@ -18,6 +18,7 @@ if TYPE_CHECKING:
 
 # 命名风格阈值
 _SCATTER_MIN = 3  # 规范"攒够三五件即收"取下限
+_CONSTANT_NAME = re.compile(r"_*[A-Z][A-Z0-9_]*")
 
 
 def check_style(files: list[FileData]) -> list[Finding]:
@@ -49,10 +50,16 @@ def _check_scatter(file: FileData) -> list[Finding]:
 
 
 def _is_plain_assign(node: ast.stmt) -> bool:
-    """单目标赋值判定"""
+    """连续裸常量赋值判定"""
     if isinstance(node, ast.Assign):
-        return len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
-    return isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)
+        if len(node.targets) != 1 or not isinstance(node.targets[0], ast.Name):
+            return False
+        return bool(_CONSTANT_NAME.fullmatch(node.targets[0].id))
+    return (
+        isinstance(node, ast.AnnAssign)
+        and isinstance(node.target, ast.Name)
+        and bool(_CONSTANT_NAME.fullmatch(node.target.id))
+    )
 
 
 def _run_commented(file: FileData, run: list[ast.stmt]) -> bool:

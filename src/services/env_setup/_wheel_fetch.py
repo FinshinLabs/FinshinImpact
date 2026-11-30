@@ -32,7 +32,7 @@ _INDEX_NAME = "downloaded.json"
 
 
 @dataclass(frozen=True, slots=True)
-class DownloadOutcome:
+class _DownloadOutcome:
     """一只发行件的取件结果
 
     - path 在场即指纹已核过
@@ -106,9 +106,9 @@ def is_cached(row: ReleaseRow, target_dir: Path) -> bool:
     return target.is_file() and file_digest(target) == row.sha256
 
 
-def _reject(distribution: str, reason: str) -> DownloadOutcome:
+def _reject(distribution: str, reason: str) -> _DownloadOutcome:
     """拼一条点名到发行件的拒收结果"""
-    return DownloadOutcome(
+    return _DownloadOutcome(
         distribution,
         None,
         CatalogMessage.ITEM_REJECTED.format(name=distribution, reason=reason),
@@ -119,7 +119,7 @@ async def download_release(
     row: ReleaseRow,
     target_dir: Path,
     mirrors: Sequence[str],
-) -> DownloadOutcome:
+) -> _DownloadOutcome:
     """取一只发行件并核指纹
 
     - 落盘件与目录指纹不符即删掉那份件并换下一源
@@ -131,7 +131,7 @@ async def download_release(
     target = target_dir / name
     if is_cached(row, target_dir):
         _record_digest(target_dir, name, row.sha256)
-        return DownloadOutcome(row.distribution, target, "")
+        return _DownloadOutcome(row.distribution, target, "")
 
     steps: list[str] = []
     part = target.with_name(target.name + _PART_SUFFIX)
@@ -155,6 +155,6 @@ async def download_release(
             continue
         part.replace(target)
         _record_digest(target_dir, name, row.sha256)
-        return DownloadOutcome(row.distribution, target, "")
+        return _DownloadOutcome(row.distribution, target, "")
 
     return _reject(row.distribution, "、".join(steps))

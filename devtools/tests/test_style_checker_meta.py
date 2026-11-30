@@ -15,6 +15,7 @@
 - 门面自用导入未在本文件引用报硬性，字符串注解里的前向引用算已用
 - 门面再导出无包外生产消费者报待核，取用方与惰性表键都算出口面
 - 枚举 auto 只在进入排序比较时提示写死数字，只判相等不报
+- 连续裸常量只按大写名成组，小写对象赋值会断开分组
 - 豁免清单只罩待核，路径可写通配符，本轮装载到的路径没命中才判失效转硬性
 - devtools 树可直连私有模块：不报越界，其引用不把 src 公共名算成对外
 - 扫描目标路径写错即报错退出
@@ -322,6 +323,26 @@ class TestEnumAuto(unittest.TestCase):
         """进入小于比较才算比大小，两个 auto 成员都提示"""
         messages = self._messages("level < _Level.HIGH")
         self.assertEqual(len([m for m in messages if "auto()" in m]), 2)
+
+
+class TestConstantScatter(unittest.TestCase):
+    """连续裸常量只按大写名成组"""
+
+    def _messages(self, body: str) -> list[str]:
+        source = _skeleton("src/ui/_probe_constant_scatter.py") + body
+        return _scan([("src/ui/_probe_constant_scatter.py", source)]).get(
+            "命名与门面导出", []
+        )
+
+    def test_lowercase_assignment_breaks_group(self) -> None:
+        """小写对象赋值不算常量，不把相邻常量接成连续组"""
+        messages = self._messages("_logger = object()\n_A = 1\n\n_B = 2\n")
+        self.assertEqual([m for m in messages if "裸常量" in m], [])
+
+    def test_three_upper_constants_flag(self) -> None:
+        """三个未分组大写常量仍报堆积"""
+        messages = self._messages("_A = 1\n_B = 2\n_C = 3\n")
+        self.assertEqual(len([m for m in messages if "裸常量" in m]), 1)
 
 
 class TestMessageClasses(unittest.TestCase):

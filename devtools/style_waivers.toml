@@ -7,27 +7,9 @@
 
 [[waiver]]
 section = "命名与门面导出"
-path = "src/data/_migrations/_0001_baseline.py"
+path = "src/data/_migrations/_[0-9][0-9][0-9][0-9]_*.py"
 match = "apply"
-reason = "迁移脚本由 runner 按属性反射调用，导入图查不到消费方"
-
-[[waiver]]
-section = "命名与门面导出"
-path = "src/data/_migrations/_0002_purge_task_surplus.py"
-match = "apply"
-reason = "同基线脚本，runner 反射调用"
-
-[[waiver]]
-section = "命名与门面导出"
-path = "src/data/_migrations/_0003_purge_session_surplus.py"
-match = "apply"
-reason = "同基线脚本，runner 反射调用"
-
-[[waiver]]
-section = "命名与门面导出"
-path = "src/data/_migrations/_0004_drop_session_summary.py"
-match = "apply"
-reason = "同基线脚本，runner 反射调用"
+reason = "迁移脚本由 runner 按文件名反射调用，导入图查不到消费方"
 
 [[waiver]]
 section = "命名与门面导出"
@@ -48,6 +30,18 @@ match = "CheckDialog"
 reason = "界面类方法互传控件引用，拆开即跨模块来回传引用，规范明文不拆"
 
 [[waiver]]
+section = "拆分粒度"
+path = "src/ui/_dialogs/_file/_resolve.py"
+match = "FileResolveDialog"
+reason = "复核窗方法互传控件与比对状态，拆开即跨模块来回传引用"
+
+[[waiver]]
+section = "拆分粒度"
+path = "src/ui/_dialogs/_settings/__init__.py"
+match = "SettingsDialog"
+reason = "设置面板方法互传表单状态，拆开即跨模块来回传引用"
+
+[[waiver]]
 section = "文案类"
 path = "src/skin/messages/_check.py"
 match = "启动"
@@ -61,27 +55,15 @@ reason = "同上，校验发起原因与保存按钮文案撞字"
 
 [[waiver]]
 section = "命名与门面导出"
-path = "src/system/migrations/_0001_old_layout.py"
+path = "src/system/migrations/_[0-9][0-9][0-9][0-9]_*.py"
 match = "matches"
 reason = "迁移脚本由 runner 按文件名反射调用，导入图查不到消费方"
 
 [[waiver]]
 section = "命名与门面导出"
-path = "src/system/migrations/_0001_old_layout.py"
+path = "src/system/migrations/_[0-9][0-9][0-9][0-9]_*.py"
 match = "apply"
-reason = "同上一份脚本，runner 反射调用迁移动作"
-
-[[waiver]]
-section = "命名与门面导出"
-path = "src/system/migrations/_0002_ai_layout.py"
-match = "matches"
-reason = "迁移脚本由 runner 按文件名反射调用，导入图查不到消费方"
-
-[[waiver]]
-section = "命名与门面导出"
-path = "src/system/migrations/_0002_ai_layout.py"
-match = "apply"
-reason = "同上一份脚本，runner 反射调用迁移动作"
+reason = "同迁移族脚本，runner 反射调用迁移动作"
 
 [[waiver]]
 section = "命名与门面导出"

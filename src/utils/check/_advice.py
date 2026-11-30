@@ -15,6 +15,7 @@ from finshin_sdk.contracts import (
 )
 from skin.messages import CheckMessage, DialogMessage
 
+# 网页正文洗成纯文字时的标签与样式判据
 _PAGE_HEADS = ("<!doctype", "<html")
 _STATUS_PREFIX = re.compile(r"^(HTTP \d{3})\s+")
 _HIDDEN_TAGS = frozenset({"script", "style"})

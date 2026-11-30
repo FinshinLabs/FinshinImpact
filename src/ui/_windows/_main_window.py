@@ -47,6 +47,7 @@ def _result_owner(fallback: QWidget) -> QWidget | None:
     - 交回 None 表示此刻该等
     """
     modal = QApplication.activeModalWidget()
+
     # 判据见 BaseDialog.RESULT_WINDOW
     if isinstance(modal, BaseDialog) and modal.RESULT_WINDOW:
         return None

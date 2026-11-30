@@ -86,6 +86,7 @@ class BotManager:
             return
         await self._applier.apply_config()
         gui_bridge.startup_ready.emit()
+
         # 复核期间的生效提示攒到最后统一报，避免与逐条复核窗叠在一起
         summary = self._applier.take_startup_applied()
         if summary is not None:

@@ -51,7 +51,7 @@
 
 - 🤖 **开发前先看**：[代码规范](docs/coding-style.md) 与 [开发手册](docs/development.md)，交给 AI 编码工具时把这两份喂给它，改完按规范自查。
 - 🧭 **仓库导航**：[写作规范](docs/writing-style.md)、[规范扫描器](docs/style-checker.md)、[测试](docs/testing.md)、[发布工作流](docs/release-workflow.md)、[打包教程](docs/packaging.md)、[`.gitmessage`](.gitmessage)、[工程经验](docs/lessons/README.md)。
-- 🧩 **插件写法**：见 [开发手册的插件声明](docs/development.md#插件声明)，配置字段表单源在接口包 [`FinshinSDK`](https://github.com/FinshinLabs/FinshinSDK)。
+- 🧩 **插件写法**：见 [开发手册的插件声明](docs/development-plugin.md#插件声明)，配置字段表单源在接口包 [`FinshinSDK`](https://github.com/FinshinLabs/FinshinSDK)。
 
 ## ⬆️ 旧版迁移<a id="旧版迁移"></a>
 

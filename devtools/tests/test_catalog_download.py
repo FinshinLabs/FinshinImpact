@@ -52,7 +52,7 @@ class TestDownloadRelease(unittest.IsolatedAsyncioTestCase):
 
     async def _download(
         self, fetch: AsyncMock, row: ReleaseRow | None = None
-    ) -> _rel_mod.DownloadOutcome:
+    ) -> _rel_mod._DownloadOutcome:
         """喂取件替跑一遍下载"""
         with patch.object(_rel_mod.GitClient, "get_file", fetch):
             return await _rel_mod.download_release(

@@ -1,7 +1,7 @@
 """桌面打开与窗口激活
 
-- open_path 用系统默认程序打开文件或目录
-- activate_explorer 按标题寻找既有资源管理器窗口并置前
+- _open_path 用系统默认程序打开文件或目录
+- _activate_explorer 按标题寻找既有资源管理器窗口并置前
 - open_directory 先置前同名窗口，没有再打开目录
 - drop_topmost 只摘窗口的置顶层级，不动显示状态与属主 z 序
 """
@@ -22,11 +22,12 @@ _HWND_NOTOPMOST = -2  # 摘出置顶层
 _SWP_NOMOVE = 0x0002
 _SWP_NOSIZE = 0x0001
 _SWP_NOACTIVATE = 0x0010
+
 # 不加这条，置顶窗摘下来时属主窗会被一起顶到别的程序上面
 _SWP_NOOWNERZORDER = 0x0200
 
 
-def open_path(target: Path) -> None:
+def _open_path(target: Path) -> None:
     """用系统默认程序打开文件或目录"""
     if sys.platform != "win32":
         return
@@ -35,11 +36,11 @@ def open_path(target: Path) -> None:
 
 def open_directory(target: Path) -> None:
     """先置前同名资源管理器窗口，没有再交给系统打开目录"""
-    if not activate_explorer(target.name):
-        open_path(target)
+    if not _activate_explorer(target.name):
+        _open_path(target)
 
 
-def activate_explorer(title: str) -> bool:
+def _activate_explorer(title: str) -> bool:
     """激活标题匹配的资源管理器窗口
 
     - 非 Windows 或未找到一律回 False，调用方决定后续

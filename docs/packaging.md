@@ -31,7 +31,7 @@ FinshinImpact\
 ### 依赖清单
 
 - 要装的库出自 `pyproject.toml` 的核心依赖，`runtime\.installed` 记清单摘要，清单没变下次跳过安装。
-- 启动器装依赖只追加，删库入口见 [装卸纪律](development.md#装卸纪律)，下载缓存放 `runtime\uv-cache`，装完不删，手动清理走选窗"环境维护"里的"清理下载缓存"。
+- 启动器装依赖只追加，删库入口见 [装卸纪律](development-plugin.md#装卸纪律)，下载缓存放 `runtime\uv-cache`，装完不删，手动清理走选窗"环境维护"里的"清理下载缓存"。
 
 ## 构建
 

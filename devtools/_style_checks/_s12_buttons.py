@@ -13,6 +13,7 @@ from ._common import Finding
 if TYPE_CHECKING:
     from ._common import FileData
 
+# 按钮样式越界扫描入口与选择器
 _SECTION = "按钮样式"
 _QSS_DIR = "src/skin/qss/"
 _BUTTON_FILE = "src/skin/qss/_buttons.py"

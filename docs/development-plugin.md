@@ -1,0 +1,79 @@
+# 开发手册（插件作者）
+
+面向随包插件与外部插件的作者，环境搭建、子仓与更新见 [开发手册](development.md)，适配器写法见 [开发手册（适配器作者）](development-adapter.md)。
+
+## 新增插件（代码声明流程）
+
+### 插件目录与基类
+
+- 建目录 `src/bundled/<Name>/`，`__init__.py` 里写一只 `BasePlugin` 子类，一只模块只准有一只。
+- 插件与适配器契约从 `finshin_sdk.contracts` 取，配置类型从 `finshin_sdk.domain.config` 取，标识类型从 `finshin_sdk.domain.ids` 取。
+- 入口类写一只 `contract()`，交一份 `PluginContract`：来源声明必交，路由、常驻循环、可排队动作与时机订阅都可以不交，不交即没有那一类能力，交出的清单按交出顺序生效。
+- `bind_config(view)` 在实例创建后与来源保存成功后接收当前视图。视图按 `ConfigRef` 读值，并交出 `source`、`owner_id` 与文件型正文读写方法。
+- `routes` 交按顺序判定的路由，谓词只吃归一后的处理上下文，`loops` 交无参常驻协程，`actions` 交可排队动作。
+- 动作名写成 `插件名.动作`，前段不等于自己的插件名整只拒装，循环随 Bot 服务起停，异常日志等停服收拢时落，循环本身不重跑。
+- `BasePlugin`、`PluginContract`、`MessageRoute`、`QueuedAction`、`EventSubscription` 与 `HandlerContext` 从 `finshin_sdk.contracts` 取，共用守卫、谓词与话术放 `src/bundled/_shared/`。
+
+### 时机订阅
+
+- `PluginContract.subscriptions` 交 `EventSubscription(时机, 覆盖项, 协程)`，同一时机按交出顺序跑。
+- 时机只有 `Moment.ENGINE_STARTING` 与 `Moment.CONFIG_APPLIED`：启动时机在轮询开跑前召，覆盖项交空元组、不看变化。应用时机在配置应用后召，覆盖项写要响应本次改动的配置项，必须逐项在本插件来源声明里，宿主只在本次改动命中覆盖项时召它。
+- 协程收 `MomentEvent`，要说话从它的 `capability.say` 拿，异常由装载侧兜住并记插件名与时机名，平台接着跑。
+
+### 插件声明
+
+- 目录内放 `declaration.py`，交一个 `PluginDeclaration`：
+
+```python
+from finshin_sdk.contracts import CommandHelp, PluginDeclaration, SectionHelp
+
+DECLARATION = PluginDeclaration(
+    title="示例",
+    summary="一句话说明",
+    assets=(),
+    help=(
+        SectionHelp(
+            section="示例",
+            commands=(CommandHelp(cmd="demo", desc="示例命令"),),
+        ),
+    ),
+)
+```
+
+- 文件顶层只许 `finshin_sdk` 导入、赋值与 `def`，默认值与装饰器同组检查，违规报「文件:行号」，读取时不执行插件包 `__init__.py`。
+- 缺文件、`DECLARATION` 形状不合法或接口包区间不满足，整只插件不收。
+- 恒启用与加载档位由本体随包表决定，表里没有的按常规档，外部插件一律常规档，注册序列与帮助图自动消费声明。
+- 本插件独有顶层库写在同目录 `pyproject.toml` 的 `[project].dependencies` 里并 pin 版本。
+- 外部插件 `[project].name` 必须写成 `finshin-plugin-<目录名>`，`dependencies` 必须写明 `finshin-sdk` 区间，缺声明、没写区间或本机不在区间即不加载，日志写明插件名、要求区间与本机版本。
+- 随包插件取目录名，不查接口包区间，依赖写在项目根 `pyproject.toml`。
+- 命令可见性由 `SectionHelp.commands` 决定，未写贡献的命令按未知命令拦截。
+
+### 命令输入
+
+- 可选输入写在 `CommandHelp.flags`，纯开关如 `FlagHelp(name="-i", desc="说明")`，`-h` 全命令默认可用。
+- 带值开关写 `default`，例如 `FlagHelp(name="-t", desc="说明", default=0.0)`，命令没写即落默认值，只认整数、小数与非空文本，真假值、空文本或数组整只拒收，开关数量不设上限。
+- 默认值类型即开关取值类型，整数拒小数，小数把 `5` 转成 `5.0`，文本原样交出，收不进即判多余输入，范围由命令自己判，判不过回一句要什么。
+- 值取开关后紧接的一段，后跟别的开关即缺值，位置参数只认第一只开关前的片段，`args` 写命令后面要带的内容，写了即收开关之前的全部片段，没写一段都不收。
+- 平台层只交出原顺序片段，多余输入在私聊与群里回用法，群里引用发起消息，频道静默，命令缺参的补救归命令侧。
+- 分步输入的中止串取 `finshin_sdk.domain` 的 `StepInput.STOP`。
+
+### 权限与提示
+
+- 权限档写 `CommandHelp.role`，取 `CommandRole.OWNER` / `CommandRole.ADMIN` / `CommandRole.MEMBER`，不写即 `CommandRole.MEMBER`，装配时与 `require_role(CommandRole.X)` 比对，不符整份拒装。
+- 对话门槛仍写进判定函数读 `role_of`，命令声明不认，帮助图按档位自动追加（仅主人）/（需授权），`SectionHelp.note` 只写字段表达不了的规矩。
+
+### 装库链路
+
+- 插件库按 `[project].dependencies` 收集，资源取 `PluginDeclaration.assets`，选定实例后启动前统一结算，pip 包与资源逐个实测，缺哪补哪。
+- 装完才放行启动，失败的启用插件移出启用集并弹窗，随包插件不在启用集里，失败时同样弹窗，实例未保存插件选择时仅随包插件参与结算与运行。
+
+### 装卸纪律
+
+- 禁用只改启用集，不删已装库，删库只由选窗"环境维护"里的手动依赖同步执行。
+
+## 外部插件
+
+1. 建目录 `finshin/plugin/<Name>/`，声明同上，`[project].name` 写 `finshin-plugin-<Name>`，代码放插件目录或其 `src`，导入名是 `plugin.<Name>`。
+2. 装载前扫描源码，引了本体整只拒装并写明第一处位置，同名随包插件优先，被顶掉的在加载记录末尾显示"重名"按钮，点开写明插件名被谁占用。
+3. 命令名被拿走的整只不装载，显示"冲突"按钮，点开逐条写明哪条命令被哪只插件占用，随包插件优先，两只外部插件同时勾选同命令则整组不装载。
+4. 勾选与取消当场重算，不用重启或再保存，路由整套装载，摘不掉单独一条命令。
