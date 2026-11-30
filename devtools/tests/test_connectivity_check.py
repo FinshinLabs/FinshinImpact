@@ -1113,14 +1113,14 @@ class TestResultWindowParent(unittest.TestCase):
         from unittest.mock import MagicMock
 
         from ui._dialogs import (
+            FileResolveDialog,
+            FileSyncDialog,
             NoticeDialog,
-            PersonaResolveDialog,
-            PersonaSyncDialog,
         )
         from ui._primitives import BaseDialog
 
         self.assertFalse(BaseDialog.RESULT_WINDOW)
-        for window in (NoticeDialog, PersonaResolveDialog, PersonaSyncDialog):
+        for window in (NoticeDialog, FileResolveDialog, FileSyncDialog):
             self.assertTrue(window.RESULT_WINDOW)
 
         modal = MagicMock(spec=NoticeDialog)

@@ -1,10 +1,11 @@
 """信号处理
 
 - asyncio 线程执行 GUI 信号回调
-- 持有配置应用与人设定稿两个任务句柄，同一时间只跑一次配置应用
+- 持有配置应用与文件定稿两个任务句柄，同一时间只跑一次配置应用
 """
 
 import asyncio
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from finshin_sdk.domain.config import ConfigRef
@@ -28,7 +29,7 @@ class SignalHandler:
         # 当前在途的配置应用任务，串行化防重入
         self._apply_task: asyncio.Task[None] | None = None
 
-        # 在途的人设落盘任务，停服时一并取消
+        # 在途的文件落盘任务，停服时一并取消
         self._commit_task: asyncio.Task[None] | None = None
 
     def handle_source(self, request: SourceSaveRequest) -> None:
@@ -81,20 +82,45 @@ class SignalHandler:
             host._logger.info("关闭已取消，恢复配置事件响应")
             host._shutdown = False
 
-    def handle_persona_committed(
-        self, text: str, label: str, source: str, item: ConfigRef
+    def handle_file_committed(
+        self,
+        text: str,
+        label: str,
+        source: str,
+        item: ConfigRef,
+        root: Path | None,
     ) -> None:
-        """人设正文定稿
-
-        - 关闭流程中不落盘
-        """
+        """文件正文定稿"""
         host = self._host
         if host._shutdown:
-            host._logger.info("关闭流程中忽略人设定稿请求")
+            host._logger.info("关闭流程中忽略文件定稿请求")
             return
         self._commit_task = host._loop.create_task(
-            host._applier.commit_persona(text, label, source, item)
+            host._applier.commit_file_config(
+                text,
+                label,
+                source,
+                item,
+                root,
+                dispatch=not host._starting,
+                notify=not host._starting,
+                summarize=host._starting,
+            )
         )
+
+    def handle_file_template_reviewed(
+        self, source: str, item: ConfigRef, root: Path | None
+    ) -> None:
+        """记下已看过的模板"""
+        self._commit_task = self._host._loop.create_task(
+            self._host._applier.acknowledge_file_template(source, item, root)
+        )
+
+    def handle_file_reviews_finished(self) -> None:
+        """放行启动流程"""
+        future = self._host._file_reviews_done
+        if future is not None and not future.done():
+            future.set_result(None)
 
     def handle_shutdown(self) -> None:
         """停止服务并放行 GUI 退出"""

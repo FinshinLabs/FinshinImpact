@@ -1,6 +1,7 @@
 """配置 Schema 组装
 
 - 按装配好的来源表组装界面结构
+- 主文件后缀从模板名派生
 """
 
 from finshin_sdk.contracts import FieldSpec, SectionSpec
@@ -39,9 +40,16 @@ def _build_field(spec: FieldSpec) -> FieldSchema:
         required=spec.required,
         bounds=spec.bounds,
         visible_when=spec.visible_when,
-        suffix=spec.suffix,
+        suffix=_template_suffix(spec.template),
         template=spec.template,
     )
+
+
+def _template_suffix(template: str) -> str:
+    """从模板文件名派生主文件后缀"""
+    name = template.replace("\\", "/").rsplit("/", 1)[-1]
+    _, dot, suffix = name.rpartition(".")
+    return dot + suffix if dot else ""
 
 
 def _build_options(spec: FieldSpec) -> tuple[tuple[str, str], ...]:

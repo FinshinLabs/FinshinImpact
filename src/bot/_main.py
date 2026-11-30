@@ -19,6 +19,7 @@ from exceptions import (
     AdapterOutOfDateError,
     describe_error,
 )
+from finshin_sdk.domain.config import ConfigRef
 from skin.messages import (
     CheckMessage,
     MiscMessage,
@@ -90,17 +91,6 @@ class Main:
             profile = get_profile()
             if profile:
                 window.setWindowTitle(f"{WINDOW.title} - {profile}")
-            window.show()
-            app.processEvents()
-
-            # 主窗已就位，收起引导层的启动等待窗
-            if self._on_ready is not None:
-                self._on_ready()
-            self.logger.info(
-                CheckMessage.READY_COST.format(cost=time.monotonic() - self._t0)
-            )
-            self.logger.debug("GUI 加载完成")
-
             self._wire_signals(window, instances)
 
             loop_thread = threading.Thread(
@@ -152,8 +142,7 @@ class Main:
 
         - 先收起引导提示卡，再弹报错窗
         """
-        if self._close_wait is not None:
-            self._close_wait()
+        self._pop_wait()
         show_popup(WINDOW.title, body)
 
     def _wire_signals(
@@ -193,30 +182,78 @@ class Main:
         # 通知弹窗：(文案, 是否致命) Queued 投递到 GUI 线程，致命确认后直退
         gui_bridge.request_notice.connect(window.show_notice, "通知弹窗", queued=True)
 
-        # 人设更新提示：Queued 投递到 GUI 线程，点覆盖才改写实例副本
-        gui_bridge.request_persona_update.connect(
-            window.show_persona_update, "人设覆盖提示", queued=True
+        gui_bridge.file_committed.connect(
+            self._manager.on_file_committed, "文件落盘", queued=True
+        )
+        gui_bridge.file_template_reviewed.connect(
+            self._manager.on_file_template_reviewed, "模板已查看", queued=True
+        )
+        gui_bridge.file_reviews_finished.connect(
+            self._manager.on_file_reviews_finished, "文件复核完成", queued=True
+        )
+        gui_bridge.startup_ready.connect(
+            partial(self._startup_ready, window), "启动完成", queued=True
         )
 
-        # 人设正文定稿：Queued 投递到 Bot 线程，落盘、换正文与清历史一次做完
-        gui_bridge.persona_committed.connect(
-            self._manager.on_persona_committed, "人设落盘"
+        # 模板更新与正文复核进主窗队列，弹窗前先收启动提示卡
+        gui_bridge.request_file_update.connect(
+            partial(self._show_file_update, window), "模板复核", queued=True
+        )
+        gui_bridge.request_file_resolve.connect(
+            partial(self._show_file_resolve, window), "正文复核", queued=True
         )
 
-        # 外部改动人设：Queued 投递到 GUI 线程，开合一拍板窗
-        gui_bridge.request_persona_resolve.connect(
-            window.show_persona_resolve, "人设拍板", queued=True
-        )
-
-        # 人设已生效：Queued 投递到 GUI 线程，正文加粗，来源与清空结果不容易看漏
-        gui_bridge.request_persona_applied.connect(
-            partial(window.show_notice, bold=True), "人设已生效", queued=True
+        # 文件已生效：只报所选正文，不额外承诺清历史或清记录
+        gui_bridge.request_file_applied.connect(
+            partial(window.show_notice, bold=True), "文件已生效", queued=True
         )
 
         # 向导内"退出程序"按钮：携带向导窗口，确认框以其为父级
         gui_bridge.request_exit.connect(
             shutdown_controller.request_exit_from, "弹窗退出"
         )
+
+    def _show_file_update(
+        self, window: BotGUI, source: str, item: ConfigRef, root: object
+    ) -> None:
+        """模板复核入队，先收启动提示卡"""
+        self._pop_wait()
+        window.show_file_update(source, item, root)
+
+    def _show_file_resolve(
+        self,
+        window: BotGUI,
+        old: str,
+        new: str,
+        old_label: str,
+        new_label: str,
+        source: str,
+        item: ConfigRef,
+        root: object,
+    ) -> None:
+        """正文复核入队，先收启动提示卡"""
+        self._pop_wait()
+        window.show_file_resolve(old, new, old_label, new_label, source, item, root)
+
+    def _pop_wait(self) -> None:
+        """收起引导提示卡
+
+        - 复核窗在启动完成前弹出，卡片置顶会压住它
+        """
+        if self._close_wait is not None:
+            self._close_wait()
+
+    def _startup_ready(self, window: BotGUI) -> None:
+        """启动复核结束后显示主窗"""
+        window.show()
+        window.raise_()
+        window.activateWindow()
+        if self._on_ready is not None:
+            self._on_ready()
+        self.logger.info(
+            CheckMessage.READY_COST.format(cost=time.monotonic() - self._t0)
+        )
+        self.logger.debug("GUI 加载完成")
 
     def _cleanup(self) -> None:
         """统一清理资源

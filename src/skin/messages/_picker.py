@@ -1,5 +1,7 @@
 """选 bot 窗口文案"""
 
+from ._misc import MiscMessage
+
 
 class PickerMessage:
     """选 bot 窗口文案
@@ -11,9 +13,7 @@ class PickerMessage:
     # 用：ui._guide 选择窗、启动提示卡与引导期弹窗标题
     TITLE = "选择机器人"
     HINT = "选择要启动的机器人，或新建一个"
-    DELETE_CONFIRM = (
-        "确定删除实例 {label}？\n该实例的配置、人设与数据一并删除，无法撤销"
-    )
+    DELETE_CONFIRM = "确定删除实例 {label}？\n该实例的配置与数据一并删除，无法撤销"
     DELETE_FAIL = "删除失败，文件可能正被占用\n请先关闭该实例的运行窗口后重试"
 
     # 用：bootstrap._slot 引导锁被占弹窗
@@ -27,7 +27,7 @@ class PickerMessage:
 
     # 用：ui._guide._picker 窗底部按钮行
     BTN_NEW = "新建"
-    BTN_EDIT = "编辑"
+    BTN_EDIT = MiscMessage.BTN_EDIT
     BTN_DELETE = "删除"
     BTN_START = "启动"
     BTN_PLUGINS = "插件设置"

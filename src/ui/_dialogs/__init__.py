@@ -1,6 +1,6 @@
 """弹窗子包门面
 
-- 代发提示、等待、关闭确认与配置、检查、断连、版本变化、人设对账各类业务弹窗
+- 代发提示、等待、关闭确认与配置、检查、断连、版本变化、文件对账各类业务弹窗
 - 代发自家两窗之间的常驻浮顶件
 - 代发常驻检查窗的取用与判空
 """
@@ -11,9 +11,9 @@ from ._check import (
     current_check_window,
     open_check_window,
 )
+from ._file import FileResolveDialog, FileSyncDialog
 from ._link import LinkDialog
 from ._notice import NoticeDialog
-from ._persona import PersonaResolveDialog, PersonaSyncDialog
 from ._release_notes import ReleaseNotesDialog
 from ._restart import close_restart_wait, finish_restart_wait, show_restart_wait
 from ._settings import ChangeConfirmDialog, ConfigMode, SettingsDialog

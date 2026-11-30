@@ -20,6 +20,7 @@ class NoticeDialog(BaseDialog):
     - critical 为真时改标题与按钮文案
     - 标题缺省按 critical 取通用提示或致命错误，调用点可覆盖
     - bold 为真时正文加粗
+    - on_top 为真时短暂压住随后弹出的系统窗口，到点自动退回
     """
 
     RESULT_WINDOW = True
@@ -33,6 +34,7 @@ class NoticeDialog(BaseDialog):
         title: str | None = None,
         bold: bool = False,
         must_confirm: bool = False,
+        on_top: bool = False,
     ) -> None:
         self._must_confirm = must_confirm
         super().__init__(
@@ -40,6 +42,8 @@ class NoticeDialog(BaseDialog):
             title=title
             or (NOTICE_DIALOG.fatal_title if critical else NOTICE_DIALOG.title),
         )
+        if on_top:
+            self.hold_on_top()
         self.setStyleSheet(build_notice_dialog_qss())
         if must_confirm:
             self.set_closable(False)
@@ -102,8 +106,14 @@ class NoticeDialog(BaseDialog):
         *,
         title: str | None = None,
         bold: bool = False,
+        on_top: bool = False,
     ) -> None:
         """模态展示一行提示，只认确认按钮"""
         NoticeDialog(
-            text, parent=parent, title=title, bold=bold, must_confirm=True
+            text,
+            parent=parent,
+            title=title,
+            bold=bold,
+            must_confirm=True,
+            on_top=on_top,
         ).exec()

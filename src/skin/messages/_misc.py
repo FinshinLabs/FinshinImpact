@@ -44,6 +44,7 @@ class MiscMessage:
     ENTRY_NOTES = "版本变化"
 
     # 只作按钮文案，不挂窗口标题
+    BTN_EDIT = "编辑"
     BTN_CLEAR = "清空仪表盘"
     BTN_LOG = "查看日志"
     BTN_SHUTDOWN = "关闭机器人"
@@ -51,15 +52,15 @@ class MiscMessage:
     # 用：bootstrap 单实例冲突弹窗
     ALREADY_RUNNING = "机器人已在运行，请勿重复启动"
 
-    # 用：ui/_dialogs 人设对账判不出未改动时的一键覆盖弹窗正文
-    PERSONA_OUTDATED = (
+    # 用：ui/_dialogs/_file 模板对账判不出未改动时的一键覆盖弹窗正文
+    FILE_OUTDATED = (
         "内置模板已更新，本次没有替换\n"
         "点「{button}」可直接换新\n"
-        "或自行打开人设文件对照修改"
+        "或自行打开{label}文件对照修改"
     )
 
-    # 用：ui/_dialogs 一键覆盖失败时弹窗
-    PERSONA_APPLY_FAIL = "人设文件覆盖失败，文件可能被占用或没有写入权限"
+    # 用：ui/_dialogs/_file 一键覆盖失败时弹窗
+    FILE_APPLY_FAIL = "{label}文件覆盖失败，文件可能被占用或没有写入权限"
 
     # 用：ui/_windows/_assembly.py 主窗口工具栏（文案, 按钮键），顺序即排布顺序
     TOOLBAR_BUTTONS: list[tuple[str, ToolbarKey]] = [

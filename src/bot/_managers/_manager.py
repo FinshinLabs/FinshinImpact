@@ -5,15 +5,19 @@
 """
 
 import asyncio
+from concurrent.futures import Future
+from pathlib import Path
 
 from finshin_sdk.domain.config import ConfigRef
+from skin.messages import DialogMessage
+from ui import gui_bridge
 from utils.config import ProbeRecord, SourceSaveRequest
 from utils.logger import get_logger
 
 from ..error_guard import error_guard
 from ._apply import ConfigApplier, get_token_func
 from ._config_sources import config_sources
-from ._initialization import InitializationManager
+from ._initialization import FileContentReview, InitializationManager
 from ._service import ServiceManager
 from ._settings import SettingsManager
 from ._signal import SignalHandler
@@ -32,6 +36,8 @@ class BotManager:
 
         # asyncio 线程私有状态
         self._shutdown = False
+        self._starting = True
+        self._file_reviews_done: Future[None] | None = None
 
         # 配置应用器持有生效通道与指纹，其读取函数供引擎与校验注入子管理器
         self._applier = ConfigApplier(self)
@@ -42,21 +48,73 @@ class BotManager:
     @error_guard("Bot 启动", catch_all=True)
     async def start(self) -> None:
         """启动服务"""
+        self._starting = True
         await self._initializer.execute()
         await self._settings_manager.execute()
+        updates, reviews = self._initializer.scan_file_configs()
+        for update in updates:
+            await self._applier.commit_file_config(
+                update.text,
+                DialogMessage.SETUP_FILE_LABEL_TEMPLATE,
+                update.source,
+                update.item,
+                update.root,
+                dispatch=False,
+                notify=False,
+            )
+        self._file_reviews_done = Future()
+        for review in reviews:
+            if isinstance(review, FileContentReview):
+                gui_bridge.request_file_resolve.emit(
+                    review.old,
+                    review.new,
+                    review.old_label,
+                    review.new_label,
+                    review.source,
+                    review.item,
+                    review.root,
+                )
+            else:
+                gui_bridge.request_file_update.emit(
+                    review.source, review.item, review.root
+                )
+        if reviews:
+            await asyncio.wrap_future(self._file_reviews_done)
+        self._file_reviews_done = None
+        self._starting = False
+        if self._shutdown:
+            return
         await self._applier.apply_config()
+        gui_bridge.startup_ready.emit()
+        # 复核期间的生效提示攒到最后统一报，避免与逐条复核窗叠在一起
+        summary = self._applier.take_startup_applied()
+        if summary is not None:
+            gui_bridge.request_file_applied.emit(summary)
 
-        self._initializer.detect_external_persona()
-        for source, item, text in self._initializer.sync_persona():
-            await self._applier.commit_persona(text, "内置模板", source, item)
-
-    def on_persona_committed(
-        self, text: str, label: str, source: str, item: ConfigRef
+    def on_file_committed(
+        self,
+        text: str,
+        label: str,
+        source: str,
+        item: ConfigRef,
+        root: Path | None,
     ) -> None:
-        """人设正文定稿回调"""
+        """文件正文定稿回调"""
         self._loop.call_soon_threadsafe(
-            self._signals.handle_persona_committed, text, label, source, item
+            self._signals.handle_file_committed, text, label, source, item, root
         )
+
+    def on_file_template_reviewed(
+        self, source: str, item: ConfigRef, root: Path | None
+    ) -> None:
+        """模板已查看回调"""
+        self._loop.call_soon_threadsafe(
+            self._signals.handle_file_template_reviewed, source, item, root
+        )
+
+    def on_file_reviews_finished(self) -> None:
+        """文件复核队列清空回调"""
+        self._loop.call_soon_threadsafe(self._signals.handle_file_reviews_finished)
 
     def on_config_finish(self) -> None:
         """关闭配置面板前应用待办"""

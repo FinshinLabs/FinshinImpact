@@ -16,7 +16,6 @@ class DialogMessage:
     SETUP_VERIFIED_OK = "新配置已生效"
     SETUP_ALL_PASSED = '全部检测通过，点 "完成" 生效，或继续修改其他来源'
     SETUP_RECHECK_OK = "没改动，只重验了一遍"
-    SETUP_HISTORY_RESET = "主人已变更，全部对话历史与记录文件已清空"
     SETUP_RESET = "恢复默认"
     SETUP_RESET_ICON = "↺"
     SETUP_SAVE_SOURCE = "保存本类"
@@ -34,51 +33,46 @@ class DialogMessage:
     BTN_RETURN = "返回"
     BTN_DISCARD = "丢弃"
 
-    # 用：人设入口行、预览窗与正文编辑窗
-    SETUP_PERSONA_TITLE = "人设预览"
-    SETUP_PERSONA_LABEL = "人设正文"
-    SETUP_PERSONA_PREVIEW = "预览人设"
-    SETUP_PERSONA_EDIT = "编辑人设"
-    SETUP_PERSONA_OPEN_FILE = "打开本地文件"
-    SETUP_PERSONA_OPEN_FILE_TIP = (
-        "已打开人设文件所在目录。请修改其中的 {name}，改完回到这里点「{button}」读入新内容。"
-        "不点也会在下一轮对话按盘上正文生效"
+    # 用：文件型配置项入口行、预览窗与正文编辑窗
+    SETUP_FILE_PREVIEW_TITLE = "{label}预览"
+    SETUP_FILE_PREVIEW = "预览"
+    SETUP_FILE_EDIT = MiscMessage.BTN_EDIT
+    SETUP_FILE_OPEN_FILE = "本地文件"
+    SETUP_FILE_OPEN_FILE_TIP = (
+        "已打开{label}所在目录\n请修改 {name} 后点「{button}」读入新内容"
     )
-    SETUP_PERSONA_OPEN_DIR_FAIL = "打开人设目录失败"
-    SETUP_PERSONA_FILE_CREATE_FAIL = "人设文件无法创建，检查目录是否可写"
-    SETUP_PERSONA_FILE_READ_FAIL = "人设文件为空或无法读取，检查内容与权限"
-    SETUP_PERSONA_FILE_MISSING = (
-        "本地文件读不到或内容为空，可能已被改名或删除；请先恢复该文件再试"
-    )
-    SETUP_PERSONA_EDITOR_TITLE = "人设正文编辑"
-    SETUP_PERSONA_EDITOR_TIP = (
-        "正文里的 {OWNER_ID} 是主人 id 占位符，运行时自动填入，请勿改动\n"
-        "选定即生效，正文变了会清空对话历史与记录文件"
-    )
-    SETUP_PERSONA_USE_TEMPLATE = "从模板读取"
-    SETUP_PERSONA_NO_TEMPLATE = "内置模板无法读取"
+    SETUP_FILE_OPEN_DIR_FAIL = "打开{label}目录失败"
+    SETUP_FILE_CREATE_FAIL = "无法创建{label}文件，检查目录是否可写"
+    SETUP_FILE_READ_FAIL = "{label}文件无法读取，检查内容与权限"
+    SETUP_FILE_EDITOR_TITLE = "{label}编辑"
+    SETUP_FILE_EDITOR_TIP = "确认后先比对内容，选定一份才会写入本地文件"
+    SETUP_FILE_USE_TEMPLATE = "从模板读取"
+    SETUP_FILE_NO_TEMPLATE = "内置模板无法读取"
+    SETUP_FILE_NO_CHANGE = "内容未改动"
 
-    # 用：人设正文拍板窗
-    SETUP_PERSONA_RESOLVE_TITLE = "人设正文有变化"
-    SETUP_PERSONA_RESOLVE_TEXT = "两份正文不同，选一份继续"
-    SETUP_PERSONA_RESOLVE_USE = "用这份"
-    SETUP_PERSONA_RESOLVE_BACK = "再看看"
-    SETUP_PERSONA_RESOLVE_CONFIRM_TEXT = "确认选用「{label}」？"
-    SETUP_PERSONA_RESOLVE_SAME = "正文与当前生效一致，未作改动"
-    SETUP_PERSONA_RESOLVE_SKIP = "…… 未改动 {n} 行"
-    SETUP_PERSONA_RESOLVE_EXPAND = "展开未改动"
-    SETUP_PERSONA_RESOLVE_COLLAPSE = "收起未改动"
+    # 用：文件型配置项正文拍板窗
+    SETUP_FILE_RESOLVE_TITLE = "{label}有变化"
+    SETUP_FILE_RESOLVE_TEXT = "两份正文不同，选一份继续"
+    SETUP_FILE_RESOLVE_USE = "用这份"
+    SETUP_FILE_RESOLVE_BACK = "再看看"
+    SETUP_FILE_RESOLVE_CONFIRM_TEXT = "确认选用「{label}」？"
+    SETUP_FILE_RESOLVE_SAME = "内容与当前生效一致，未作改动"
+    SETUP_FILE_RESOLVE_SKIP = "…… 未改动 {n} 行"
+    SETUP_FILE_RESOLVE_EXPAND = "展开未改动"
+    SETUP_FILE_RESOLVE_COLLAPSE = "收起未改动"
 
     # 用：拍板窗栏名，兼作「已生效」提示里的来源词
-    SETUP_PERSONA_LABEL_SAVED = "上次生效"
-    SETUP_PERSONA_LABEL_ACTIVE = "当前生效"
-    SETUP_PERSONA_LABEL_FILE = "文件内容"
-    SETUP_PERSONA_LABEL_EDITED = "面板内容"
-    SETUP_PERSONA_LABEL_TEMPLATE = "内置模板"
+    SETUP_FILE_LABEL_SAVED = "上次生效"
+    SETUP_FILE_LABEL_ACTIVE = "当前生效"
+    SETUP_FILE_LABEL_FILE = "文件内容"
+    SETUP_FILE_LABEL_EDITED = "面板内容"
+    SETUP_FILE_LABEL_TEMPLATE = "内置模板"
 
-    # 用：Bot 人设落盘后弹的「已生效」提示
-    PERSONA_APPLIED_RESET = "人设已生效\n来源：{source}\n全部对话历史与记录文件已清空"
-    PERSONA_APPLIED_KEPT = "人设已生效\n正文未变，历史与记录文件未改动"
+    # 用：文件型配置项落盘后的「已生效」提示
+    FILE_APPLIED = "内容已生效\n采用：{label}"
+
+    # 用：启动复核攒到最后的汇总，{lines} 一行一项「字段名：来源」
+    FILES_APPLIED = "内容已生效\n{lines}"
 
     # 用：主窗弹窗与引导期选窗共用的按钮字段
     BTN_CANCEL = "取消"
@@ -105,9 +99,9 @@ class DialogMessage:
     CONFIRM_YES = "是"
     CONFIRM_NO = "否"
 
-    # 用：skin/theme/_dialogs.py 通知弹窗的人设对账字段
-    PERSONA_APPLY = "用内置模板覆盖"
-    PERSONA_KEEP = "保留我的人设"
+    # 用：skin/theme/_dialogs.py 文件模板对账弹窗的文案字段
+    FILE_APPLY = "用内置模板覆盖"
+    FILE_KEEP = "保留当前文件"
 
     # 用：skin/theme/_dialogs.py 版本变化弹窗的文案字段
     RELEASE_NOTES_TITLE = MiscMessage.ENTRY_NOTES

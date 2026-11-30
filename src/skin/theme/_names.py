@@ -17,7 +17,7 @@ class ObjectName(StrEnum):
     RELEASE_NOTES_LIST = "release_notes_list"
     RELEASE_NOTES_VIEW = "release_notes_view"
     LIST_WIDGET = "list_widget"
-    PERSONA_PREVIEW = "persona_preview"
+    FILE_PREVIEW = "file_preview"
     TAB_CONTAINER = "settings_tab_container"
     CATEGORY_LIST = "settings_category_list"
     LINK_HEAD = "link_head"

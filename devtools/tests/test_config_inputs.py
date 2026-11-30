@@ -2,12 +2,14 @@
 
 - 文本输入按单行和多行选控件并保持取值回填语义
 - 下拉与列表输入遵守统一取值回填协议
-- 文件入口行按参数建标题和动作按钮
-- 人设入口绑定来源视图，字段装配统一创建控件
+- 文件入口行按字段建标题与预览、编辑、本地文件三钮
+- 页签按声明顺序给每个文件字段各挂一行入口
+- 主文件后缀按模板文件名派生
 """
 
 import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -29,6 +31,7 @@ from PySide6.QtWidgets import (  # noqa: E402
     QLineEdit,
     QPushButton,
     QTextEdit,
+    QWidget,
 )
 
 from finshin_sdk.contracts import ProbeSpec  # noqa: E402
@@ -40,11 +43,9 @@ from skin.theme import (  # noqa: E402
     ButtonStyle,
     button_object_name,
 )
+from ui._dialogs import _file_row as file_row  # noqa: E402
 from ui._dialogs import _settings as settings_mod  # noqa: E402
-from ui._dialogs._file_row import ConfigFileRow  # noqa: E402
-from ui._dialogs._persona import PersonaPreviewRow  # noqa: E402
-from ui._dialogs._persona import _edit as persona_edit  # noqa: E402
-from ui._dialogs._persona import _panel as persona_panel  # noqa: E402
+from ui._dialogs._file import _edit as file_edit  # noqa: E402
 from ui._dialogs._settings import _list_widget as list_widget  # noqa: E402
 from ui._dialogs._settings._field import FieldBuilder  # noqa: E402
 from ui._dialogs._settings._inputs import (  # noqa: E402
@@ -52,9 +53,10 @@ from ui._dialogs._settings._inputs import (  # noqa: E402
     TextInput,
 )
 from ui._dialogs._settings._list_widget import ConfigListRow  # noqa: E402
-from ui._primitives import ButtonSpec  # noqa: E402
+from utils.config._schema import _template_suffix  # noqa: E402
 from utils.config.models import FieldSchema, TabSchema  # noqa: E402
 from utils.config.sources import SectionTable  # noqa: E402
+from utils.config_state import SourceConfigView  # noqa: E402
 
 
 def _field(
@@ -85,6 +87,19 @@ class ConfigInputsTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.app = QApplication.instance() or QApplication([])
+
+    def test_template_suffix_is_derived_from_filename(self) -> None:
+        cases = [
+            ("persona.md", ".md"),
+            ("persona.example.md", ".md"),
+            ("cfg.v2.json", ".json"),
+            ("Dockerfile", ""),
+            ("a.b/c.md", ".md"),
+            ("a.b\\c.md", ".md"),
+        ]
+        for template, expected in cases:
+            with self.subTest(template=template):
+                self.assertEqual(_template_suffix(template), expected)
 
     def test_text_input_selects_editor_and_restores_values(self) -> None:
         single = TextInput(_field("value", "", str), "abc")
@@ -162,25 +177,10 @@ class ConfigInputsTest(unittest.TestCase):
         self.assertEqual(row.value(), ["b"])
         self.assertEqual(changes, [["b"]])
 
-    def test_file_row_builds_title_and_parameterized_actions(self) -> None:
-        calls: list[str] = []
-        row = ConfigFileRow(
-            "文件入口",
-            (
-                ButtonSpec(
-                    "预览",
-                    ButtonStyle.PRIMARY,
-                    size=ButtonSize.SMALL,
-                    on_click=lambda: calls.append("预览"),
-                ),
-                ButtonSpec(
-                    "编辑",
-                    ButtonStyle.OUTLINE,
-                    size=ButtonSize.LARGE,
-                    on_click=lambda: calls.append("编辑"),
-                ),
-            ),
-        )
+    def test_file_row_builds_title_and_fixed_actions(self) -> None:
+        field = _field("persona", "", str, template="persona.md")
+        field.label = "对话"
+        row = file_row.ConfigFileRow(field)
         layout = row.layout()
         margins = layout.contentsMargins()
         self.assertEqual(
@@ -190,199 +190,395 @@ class ConfigInputsTest(unittest.TestCase):
         self.assertEqual(layout.spacing(), SETTINGS_DIALOG.desc_spacing)
         title = layout.itemAt(0).widget()
         self.assertIsInstance(title, QLabel)
-        self.assertEqual(title.text(), "文件入口")
+        self.assertEqual(title.text(), "对话")
         self.assertEqual(
             title.alignment(),
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
         )
         buttons = row.findChildren(QPushButton)
-        self.assertEqual([button.text() for button in buttons], ["预览", "编辑"])
         self.assertEqual(
-            buttons[0].objectName(),
-            button_object_name(ButtonStyle.PRIMARY, ButtonSize.SMALL),
+            [button.text() for button in buttons], ["预览", "编辑", "本地文件"]
         )
-        self.assertEqual(
-            buttons[1].objectName(),
-            button_object_name(ButtonStyle.OUTLINE, ButtonSize.LARGE),
-        )
-        buttons[0].click()
-        buttons[1].click()
-        self.assertEqual(calls, ["预览", "编辑"])
+        for button in buttons:
+            self.assertEqual(
+                button.objectName(),
+                button_object_name(ButtonStyle.PRIMARY, ButtonSize.SMALL),
+            )
 
-    def test_persona_row_injects_owner_only_in_preview(self) -> None:
+    def test_file_row_injects_owner_only_in_preview(self) -> None:
         view = SimpleNamespace(
             owner_id="owner-id", read_applied=lambda _item: "主人 {OWNER_ID}"
         )
-        row = PersonaPreviewRow()
-        self.assertIsInstance(row, ConfigFileRow)
+        field = _field("persona", "", str, template="persona.md")
+        row = file_row.ConfigFileRow(field)
         row.bind(view, ConfigRef("chat", "persona"))
-        self.assertEqual(
-            [button.text() for button in row.findChildren(QPushButton)],
-            [
-                SETTINGS_DIALOG.persona_preview_text,
-                SETTINGS_DIALOG.persona_edit_text,
-                SETTINGS_DIALOG.persona_open_file_text,
-            ],
-        )
-        with patch.object(persona_panel, "_PersonaPreviewDialog") as preview:
+        with patch.object(file_row, "FilePreviewDialog") as preview:
             row.findChildren(QPushButton)[0].click()
-        preview.assert_called_once_with("主人 owner-id", parent=row.window())
+        preview.assert_called_once_with(
+            "主人 owner-id", view, ConfigRef("chat", "persona"), parent=row.window()
+        )
         preview.return_value.exec.assert_called_once_with()
 
-    def test_persona_open_file_reveals_dir_and_resolves_disk(self) -> None:
-        target = Path("config") / "plugin.ai.chat.persona" / "main.md"
+    def test_empty_applied_text_stays_empty(self) -> None:
+        view = SimpleNamespace(
+            read_applied=lambda _item: "",
+            read_text=MagicMock(return_value="盘上正文"),
+            template_text=MagicMock(return_value="内置模板"),
+        )
+        row = file_row.ConfigFileRow(_field("persona", "", str, template="persona.md"))
+        row.bind(view, ConfigRef("chat", "persona"))
+
+        self.assertEqual(row._applied(), "")
+        view.read_text.assert_not_called()
+        view.template_text.assert_not_called()
+
+    def test_unchanged_edit_only_notifies(self) -> None:
+        view = SimpleNamespace(read_applied=lambda _item: "同一正文")
+        item = ConfigRef("chat", "persona")
+        row = file_row.ConfigFileRow(_field("persona", "", str, template="persona.md"))
+        row.bind(view, item)
+        with (
+            patch.object(file_row.FileEditorDialog, "edit", return_value="同一正文"),
+            patch.object(file_row.NoticeDialog, "notify") as notify,
+            patch.object(file_row.FileResolveDialog, "resolve") as resolve,
+        ):
+            row.findChildren(QPushButton)[1].click()
+        notify.assert_called_once_with(
+            SETTINGS_DIALOG.file_no_change, parent=row.window()
+        )
+        resolve.assert_not_called()
+
+    def test_changed_edit_opens_resolve(self) -> None:
+        view = SimpleNamespace(read_applied=lambda _item: "旧正文")
+        item = ConfigRef("chat", "persona")
+        row = file_row.ConfigFileRow(_field("persona", "", str, template="persona.md"))
+        row.bind(view, item)
+        with (
+            patch.object(file_row.FileEditorDialog, "edit", return_value="新正文"),
+            patch.object(file_row.FileResolveDialog, "resolve") as resolve,
+        ):
+            row.findChildren(QPushButton)[1].click()
+        resolve.assert_called_once_with(
+            "旧正文",
+            "新正文",
+            SETTINGS_DIALOG.file_label_active,
+            SETTINGS_DIALOG.file_label_edited,
+            parent=row.window(),
+            view=view,
+            item=item,
+        )
+
+    def test_file_open_reveals_dir_and_resolves_disk(self) -> None:
+        target = MagicMock(spec=Path)
+        target.name = "main.md"
+        target.parent = MagicMock()
+        target.is_file.return_value = True
         view = SimpleNamespace(
             text_path=lambda _item: target,
             read_text=lambda _item: "盘上正文",
             read_applied=lambda _item: "上次生效",
-            template_text=lambda _item: "内置模板",
         )
         item = ConfigRef("chat", "persona")
-        row = PersonaPreviewRow()
+        field = _field("persona", "", str, template="persona.md")
+        field.label = "对话"
+        row = file_row.ConfigFileRow(field)
         row.bind(view, item)
-
         with (
-            patch.object(persona_panel, "open_directory") as open_dir,
-            patch.object(persona_panel.NoticeDialog, "require") as require,
-            patch.object(persona_panel.PersonaResolveDialog, "resolve") as resolve,
+            patch.object(file_row, "open_directory") as open_dir,
+            patch.object(file_row.NoticeDialog, "require") as require,
+            patch.object(file_row.FileResolveDialog, "resolve") as resolve,
         ):
             row.findChildren(QPushButton)[2].click()
-
         open_dir.assert_called_once_with(target.parent)
         require.assert_called_once_with(
-            SETTINGS_DIALOG.persona_open_file_tip.format(
-                name="main.md", button=NOTICE_DIALOG.ok_text
+            SETTINGS_DIALOG.file_open_file_tip.format(
+                label="对话", name="main.md", button=NOTICE_DIALOG.ok_text
             ),
             parent=row.window(),
+            on_top=True,
         )
         resolve.assert_called_once_with(
             "上次生效",
             "盘上正文",
-            SETTINGS_DIALOG.persona_label_active,
-            SETTINGS_DIALOG.persona_label_file,
+            SETTINGS_DIALOG.file_label_active,
+            SETTINGS_DIALOG.file_label_file,
             parent=row.window(),
             view=view,
             item=item,
         )
 
-    def test_persona_open_missing_file_reports_and_stops(self) -> None:
-        target = Path("config") / "plugin.ai.chat.persona" / "main.md"
-        view = SimpleNamespace(
-            text_path=lambda _item: target,
-            read_text=lambda _item: "",
-            read_applied=lambda _item: "上次生效",
-            template_text=lambda _item: "内置模板",
-        )
-        row = PersonaPreviewRow()
-        row.bind(view, ConfigRef("chat", "persona"))
+    def test_open_file_notice_stays_on_top(self) -> None:
+        dialog = file_row.NoticeDialog("提示", on_top=True)
+        self.addCleanup(dialog.deleteLater)
 
+        self.assertTrue(dialog.windowFlags() & Qt.WindowType.WindowStaysOnTopHint)
+
+    def test_topmost_drops_after_show(self) -> None:
+        """短暂置顶到点走系统层摘旗，窗不关也不藏"""
+        from PySide6.QtTest import QTest
+
+        from ui._primitives import BaseDialog
+
+        dialog = BaseDialog(title="提示")
+        self.addCleanup(dialog.deleteLater)
+        dialog.hold_on_top(50)
+        self.assertTrue(dialog.windowFlags() & Qt.WindowType.WindowStaysOnTopHint)
+
+        dialog.show()
+        with patch("ui._primitives._dialog.drop_topmost") as drop:
+            QTest.qWait(150)
+
+        drop.assert_called_once_with(int(dialog.winId()))
+        self.assertTrue(dialog.isVisible())
+
+    def test_file_open_missing_reports_and_stops(self) -> None:
+        view = SimpleNamespace(text_path=lambda _item: None)
+        field = _field("persona", "", str, template="persona.md")
+        field.label = "对话"
+        row = file_row.ConfigFileRow(field)
+        row.bind(view, ConfigRef("chat", "persona"))
         with (
-            patch.object(persona_panel.NoticeDialog, "notify") as notify,
-            patch.object(persona_panel, "open_directory") as open_dir,
-            patch.object(persona_panel.PersonaResolveDialog, "resolve") as resolve,
+            patch.object(file_row.NoticeDialog, "notify") as notify,
+            patch.object(file_row, "open_directory") as open_dir,
+            patch.object(file_row.FileResolveDialog, "resolve") as resolve,
         ):
             row.findChildren(QPushButton)[2].click()
-
         notify.assert_called_once_with(
-            SETTINGS_DIALOG.persona_file_missing, parent=row.window()
+            SETTINGS_DIALOG.file_read_fail.format(label="对话"), parent=row.window()
         )
         open_dir.assert_not_called()
         resolve.assert_not_called()
 
-    def test_persona_open_directory_failure_reports(self) -> None:
-        target = Path("config") / "plugin.ai.chat.persona" / "main.md"
+    def test_file_open_deleted_meanwhile_reports(self) -> None:
+        """确认后文件被删掉的，按读取失败收场"""
+        stage = tempfile.TemporaryDirectory(prefix="finshin-open-")
+        self.addCleanup(stage.cleanup)
+        target = Path(stage.name) / "config" / "main.md"
         view = SimpleNamespace(
             text_path=lambda _item: target,
-            read_text=lambda _item: "盘上正文",
-            read_applied=lambda _item: "上次生效",
-            template_text=lambda _item: "内置模板",
+            read_text=MagicMock(),
         )
-        row = PersonaPreviewRow()
+        row = file_row.ConfigFileRow(_field("persona", "", str, template="persona.md"))
         row.bind(view, ConfigRef("chat", "persona"))
 
+        def confirm(*args: object, **kwargs: object) -> None:
+            target.unlink()
+
         with (
-            patch.object(
-                persona_panel, "open_directory", side_effect=OSError("被占用")
-            ),
-            patch.object(persona_panel.NoticeDialog, "require") as require,
-            patch.object(persona_panel.NoticeDialog, "notify") as notify,
-            patch.object(persona_panel.PersonaResolveDialog, "resolve") as resolve,
+            patch.object(file_row, "open_directory"),
+            patch.object(file_row.NoticeDialog, "require", side_effect=confirm),
+            patch.object(file_row.NoticeDialog, "notify") as notify,
+            patch.object(file_row.FileResolveDialog, "resolve") as resolve,
         ):
             row.findChildren(QPushButton)[2].click()
-
+        self.assertTrue(target.parent.is_dir())
+        view.read_text.assert_not_called()
         notify.assert_called_once_with(
-            SETTINGS_DIALOG.persona_open_dir_fail, parent=row.window()
+            SETTINGS_DIALOG.file_read_fail.format(label=""), parent=row.window()
+        )
+        resolve.assert_not_called()
+
+    def test_file_open_creates_missing_dir_and_file(self) -> None:
+        """没落过盘的项打开前先补齐目录与空文件"""
+        stage = tempfile.TemporaryDirectory(prefix="finshin-open-")
+        self.addCleanup(stage.cleanup)
+        target = Path(stage.name) / "config" / "demo" / "main.md"
+        view = SimpleNamespace(
+            text_path=lambda _item: target,
+            read_text=lambda _item: "",
+            read_applied=lambda _item: None,
+        )
+        row = file_row.ConfigFileRow(_field("demo", "", str, template="demo.md"))
+        row.bind(view, ConfigRef("proxy", "demo"))
+        with (
+            patch.object(file_row, "open_directory") as open_dir,
+            patch.object(file_row.NoticeDialog, "require"),
+            patch.object(file_row.NoticeDialog, "notify") as notify,
+        ):
+            row.findChildren(QPushButton)[2].click()
+        self.assertTrue(target.is_file())
+        open_dir.assert_called_once_with(target.parent)
+        notify.assert_called_once_with(
+            SETTINGS_DIALOG.file_resolve_same, parent=row.window()
+        )
+
+    def test_file_open_directory_failure_reports(self) -> None:
+        stage = tempfile.TemporaryDirectory(prefix="finshin-open-")
+        self.addCleanup(stage.cleanup)
+        target = Path(stage.name) / "config" / "main.md"
+        view = SimpleNamespace(text_path=lambda _item: target)
+        field = _field("persona", "", str, template="persona.md")
+        field.label = "对话"
+        row = file_row.ConfigFileRow(field)
+        row.bind(view, ConfigRef("chat", "persona"))
+        with (
+            patch.object(file_row, "open_directory", side_effect=OSError("被占用")),
+            patch.object(file_row.NoticeDialog, "require") as require,
+            patch.object(file_row.NoticeDialog, "notify") as notify,
+            patch.object(file_row.FileResolveDialog, "resolve") as resolve,
+        ):
+            row.findChildren(QPushButton)[2].click()
+        notify.assert_called_once_with(
+            SETTINGS_DIALOG.file_open_dir_fail.format(label="对话"), parent=row.window()
         )
         require.assert_not_called()
         resolve.assert_not_called()
 
-    def test_persona_open_confirmed_unchanged_skips_resolve(self) -> None:
-        target = Path("config") / "plugin.ai.chat.persona" / "main.md"
+    def test_file_open_confirmed_unchanged_skips_resolve(self) -> None:
+        target = MagicMock(spec=Path)
+        target.name = "main.md"
+        target.parent = MagicMock()
+        target.is_file.return_value = True
         view = SimpleNamespace(
             text_path=lambda _item: target,
             read_text=lambda _item: "上次生效",
             read_applied=lambda _item: "上次生效",
-            template_text=lambda _item: "内置模板",
         )
-        row = PersonaPreviewRow()
+        row = file_row.ConfigFileRow(_field("persona", "", str, template="persona.md"))
         row.bind(view, ConfigRef("chat", "persona"))
-
         with (
-            patch.object(persona_panel, "open_directory"),
-            patch.object(persona_panel.NoticeDialog, "require"),
-            patch.object(persona_panel.NoticeDialog, "notify") as notify,
-            patch.object(persona_panel.PersonaResolveDialog, "resolve") as resolve,
+            patch.object(file_row, "open_directory"),
+            patch.object(file_row.NoticeDialog, "require"),
+            patch.object(file_row.NoticeDialog, "notify") as notify,
+            patch.object(file_row.FileResolveDialog, "resolve") as resolve,
         ):
             row.findChildren(QPushButton)[2].click()
-
         notify.assert_called_once_with(
-            SETTINGS_DIALOG.persona_resolve_same, parent=row.window()
+            SETTINGS_DIALOG.file_resolve_same, parent=row.window()
         )
         resolve.assert_not_called()
 
-    def test_persona_open_confirmed_unreadable_reports(self) -> None:
-        target = Path("config") / "plugin.ai.chat.persona" / "main.md"
+    def test_file_open_empty_disk_resolves_as_changed(self) -> None:
+        target = MagicMock(spec=Path)
+        target.name = "main.md"
+        target.parent = MagicMock()
+        target.is_file.return_value = True
         view = SimpleNamespace(
             text_path=lambda _item: target,
-            read_text=lambda _item: "盘上正文",
+            read_text=lambda _item: "",
             read_applied=lambda _item: "上次生效",
-            template_text=lambda _item: "内置模板",
         )
-        row = PersonaPreviewRow()
+        row = file_row.ConfigFileRow(_field("persona", "", str, template="persona.md"))
         row.bind(view, ConfigRef("chat", "persona"))
-        view.read_text = MagicMock(side_effect=["盘上正文", ""])
-
         with (
-            patch.object(persona_panel, "open_directory"),
-            patch.object(persona_panel.NoticeDialog, "require"),
-            patch.object(persona_panel.NoticeDialog, "notify") as notify,
-            patch.object(persona_panel.PersonaResolveDialog, "resolve") as resolve,
+            patch.object(file_row, "open_directory"),
+            patch.object(file_row.NoticeDialog, "require"),
+            patch.object(file_row.NoticeDialog, "notify") as notify,
+            patch.object(file_row.FileResolveDialog, "resolve") as resolve,
         ):
             row.findChildren(QPushButton)[2].click()
-
-        notify.assert_called_once_with(
-            SETTINGS_DIALOG.persona_file_read_fail, parent=row.window()
+        notify.assert_not_called()
+        resolve.assert_called_once_with(
+            "上次生效",
+            "",
+            SETTINGS_DIALOG.file_label_active,
+            SETTINGS_DIALOG.file_label_file,
+            parent=row.window(),
+            view=view,
+            item=ConfigRef("chat", "persona"),
         )
-        resolve.assert_not_called()
 
-    def test_persona_template_uses_passed_baseline(self) -> None:
-        view = SimpleNamespace(template_text=lambda _item: "内置模板")
+    def test_file_open_rereads_after_confirmation(self) -> None:
+        target = MagicMock(spec=Path)
+        target.name = "main.md"
+        target.parent = MagicMock()
+        target.is_file.return_value = True
+        view = SimpleNamespace(
+            text_path=lambda _item: target,
+            read_text=MagicMock(return_value="盘上正文"),
+            read_applied=lambda _item: "上次生效",
+        )
+        row = file_row.ConfigFileRow(_field("persona", "", str, template="persona.md"))
+        row.bind(view, ConfigRef("chat", "persona"))
+
+        def confirm(*args: object, **kwargs: object) -> None:
+            view.read_text.assert_not_called()
+
+        with (
+            patch.object(file_row, "open_directory"),
+            patch.object(file_row.NoticeDialog, "require", side_effect=confirm),
+            patch.object(file_row.NoticeDialog, "notify") as notify,
+            patch.object(file_row.FileResolveDialog, "resolve") as resolve,
+        ):
+            row._on_open_file_clicked()
+        self.assertEqual(view.read_text.call_count, 1)
+        notify.assert_not_called()
+        resolve.assert_called_once_with(
+            "上次生效",
+            "盘上正文",
+            SETTINGS_DIALOG.file_label_active,
+            SETTINGS_DIALOG.file_label_file,
+            parent=row.window(),
+            view=view,
+            item=ConfigRef("chat", "persona"),
+        )
+
+    def test_source_view_invalid_utf8_reads_as_empty(self) -> None:
+        view = SourceConfigView(MagicMock(), "plugin.ai")
+        with (
+            patch.object(view, "text_path", return_value=Path("main.md")),
+            patch.object(
+                Path,
+                "read_text",
+                side_effect=UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid"),
+            ),
+        ):
+            self.assertEqual(view.read_text(ConfigRef("chat", "persona")), "")
+
+    def test_file_template_uses_passed_baseline(self) -> None:
+        view = SimpleNamespace(
+            template_text=lambda _item: "内置模板",
+            field_label=lambda _item: "对话",
+            field_desc=lambda _item: "",
+        )
         item = ConfigRef("chat", "persona")
-        dialog = persona_edit.PersonaEditorDialog("编辑中", "当前基准", view, item)
+        dialog = file_edit.FileEditorDialog("编辑中", "当前基准", view, item)
         self.addCleanup(dialog.deleteLater)
-
-        with patch.object(persona_edit.PersonaResolveDialog, "resolve") as resolve:
+        with patch.object(file_edit.FileResolveDialog, "resolve") as resolve:
             dialog._on_use_template()
-
         resolve.assert_called_once_with(
             "当前基准",
             "内置模板",
-            SETTINGS_DIALOG.persona_label_active,
-            SETTINGS_DIALOG.persona_label_template,
+            SETTINGS_DIALOG.file_label_active,
+            SETTINGS_DIALOG.file_label_template,
             parent=None,
             view=view,
             item=item,
         )
+
+    def test_tab_mounts_every_file_field_in_declaration_order(self) -> None:
+        first = _field("first", "", str, template="first.md")
+        first.label = "第一份"
+        value = _field("value", "", str)
+        second = _field("second", "", str, template="second.txt")
+        second.label = "第二份"
+        tab = TabSchema("字段", "data", "plugin.ai", "AI", (first, value, second))
+        builder = settings_mod._chrome.ChromeBuilder.__new__(
+            settings_mod._chrome.ChromeBuilder
+        )
+        builder._fields = MagicMock()
+        builder._fields.build.return_value = QWidget()
+        builder._errors = {}
+        view = SimpleNamespace()
+        with (
+            patch.object(settings_mod._chrome, "current_plan", return_value=None),
+            patch.object(
+                settings_mod._chrome, "config_view", return_value=view
+            ) as view_factory,
+        ):
+            page = builder._create_tab(tab)
+        self.addCleanup(page.deleteLater)
+        rows = page.findChildren(file_row.ConfigFileRow)
+        self.assertEqual(
+            [row.layout().itemAt(0).widget().text() for row in rows],
+            ["第一份", "第二份"],
+        )
+        self.assertEqual(
+            [row._item for row in rows],
+            [ConfigRef("data", "first"), ConfigRef("data", "second")],
+        )
+        self.assertEqual(view_factory.call_count, 2)
+        builder._fields.build.assert_called_once_with(tab, value, {})
 
     def test_probe_plans_receives_source_section_values(self) -> None:
         item = ConfigRef("api", "url")

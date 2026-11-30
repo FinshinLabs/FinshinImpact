@@ -153,12 +153,12 @@ class NoticeDialogTheme:
     fatal_head: str = DialogMessage.NOTICE_FATAL_HEAD
     fatal_ok: str = DialogMessage.NOTICE_FATAL_OK
 
-    # 人设对账弹窗文案
-    persona_title: str = DialogMessage.NOTICE_TITLE
-    persona_text: str = MiscMessage.PERSONA_OUTDATED
-    persona_apply_text: str = DialogMessage.PERSONA_APPLY
-    persona_keep_text: str = DialogMessage.PERSONA_KEEP
-    persona_apply_fail: str = MiscMessage.PERSONA_APPLY_FAIL
+    # 文件模板对账弹窗文案
+    file_title: str = DialogMessage.NOTICE_TITLE
+    file_text: str = MiscMessage.FILE_OUTDATED
+    file_apply_text: str = DialogMessage.FILE_APPLY
+    file_keep_text: str = DialogMessage.FILE_KEEP
+    file_apply_fail: str = MiscMessage.FILE_APPLY_FAIL
 
 
 @dataclass(frozen=True)

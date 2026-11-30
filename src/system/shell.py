@@ -3,6 +3,7 @@
 - open_path 用系统默认程序打开文件或目录
 - activate_explorer 按标题寻找既有资源管理器窗口并置前
 - open_directory 先置前同名窗口，没有再打开目录
+- drop_topmost 在系统层把窗口摘出置顶层，不动显示状态
 """
 
 import ctypes
@@ -15,6 +16,12 @@ from pathlib import Path
 _EXPLORER_CLASSES = {"CabinetWClass", "ExploreWClass"}  # 资源管理器窗口类名
 _SW_RESTORE = 9  # 显示并恢复窗口
 _WINDOW_TEXT_LEN = 256  # GetClassNameW/GetWindowTextW 缓冲上限
+
+# 窗口层级操作参数
+_HWND_NOTOPMOST = -2  # 摘出置顶层，保持普通层级
+_SWP_NOMOVE = 0x0002
+_SWP_NOSIZE = 0x0001
+_SWP_NOACTIVATE = 0x0010
 
 
 def open_path(target: Path) -> None:
@@ -65,3 +72,24 @@ def activate_explorer(title: str) -> bool:
     user32.ShowWindow(found[0], _SW_RESTORE)
     user32.SetForegroundWindow(found[0])
     return True
+
+
+def drop_topmost(hwnd: int) -> bool:
+    """把窗口从置顶层摘下来，不动显示状态与焦点
+
+    - 非 Windows 或句柄为空一律回 False
+    - 走系统层标志，Qt 侧记录的窗口标志保持不变
+    """
+    if sys.platform != "win32" or not hwnd:
+        return False
+    return bool(
+        ctypes.windll.user32.SetWindowPos(
+            wintypes.HWND(hwnd),
+            wintypes.HWND(_HWND_NOTOPMOST),
+            0,
+            0,
+            0,
+            0,
+            _SWP_NOMOVE | _SWP_NOSIZE | _SWP_NOACTIVATE,
+        )
+    )

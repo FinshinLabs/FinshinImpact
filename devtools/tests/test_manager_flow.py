@@ -677,11 +677,11 @@ class TestTokenFatal(ManagerFlowTestBase):
             disconnect()
 
 
-class TestCommitPersona(ManagerFlowTestBase):
-    """人设正文一次独立落盘
+class TestCommitFileConfig(ManagerFlowTestBase):
+    """文件正文一次独立落盘
 
-    - 正文与生效存档都写成才换正文
-    - 正文变了才清历史，提示窗写明来源
+    - 正文与生效存档都写成才报成功
+    - 正文变了才派发订阅，提示只写所选栏名
     - 派发失败留下待办，下次关面板继续重试
     """
 
@@ -701,66 +701,122 @@ class TestCommitPersona(ManagerFlowTestBase):
             write_text=_write,
             template_text=lambda _item: "模板正文",
             stamp_template=lambda _item: None,
+            field_label=lambda _item: "对话",
         )
         self.enterContext(patch.object(_apply, "config_view", return_value=view))
         notice = self.enterContext(patch.object(_apply.gui_bridge, "request_notice"))
         applied_notice = self.enterContext(
-            patch.object(_apply.gui_bridge, "request_persona_applied")
+            patch.object(_apply.gui_bridge, "request_file_applied")
         )
         return saved, applied_notice, notice
 
-    async def test_changed_body_clears_and_reports_source(self) -> None:
-        """正文换版即清历史，提示窗写来源栏名"""
+    async def test_changed_body_dispatches_and_reports_source(self) -> None:
+        """正文换版即派发，提示窗写所选栏名"""
         saved, applied_notice, _ = self._stage({"v": "旧正文"})
+        root = Path("templates")
 
-        await self.manager._applier.commit_persona(
-            "新正文", "面板内容", "plugin.ai", PERSONA_ITEM
+        await self.manager._applier.commit_file_config(
+            "新正文", "面板内容", "plugin.ai", PERSONA_ITEM, root
         )
 
         self.assertEqual(saved["v"], "新正文")
-        self.dispatch.assert_awaited_once()
-        self.assertEqual(
-            self.dispatch.await_args.args,
-            (_apply.Moment.CONFIG_APPLIED, frozenset((PERSONA_ITEM,))),
+        self.dispatch.assert_awaited_once_with(
+            _apply.Moment.CONFIG_APPLIED, frozenset((PERSONA_ITEM,))
         )
         applied_notice.emit.assert_called_once_with(
-            DialogMessage.PERSONA_APPLIED_RESET.format(source="面板内容")
+            DialogMessage.FILE_APPLIED.format(label="面板内容")
         )
 
-    async def test_same_body_keeps_history(self) -> None:
-        """正文与现在用的一样即只结清文件，历史不动"""
+    async def test_same_body_does_not_dispatch(self) -> None:
+        """正文与现在用的一样即只结清文件，不派发订阅"""
         saved, applied_notice, _ = self._stage({"v": "同一正文"})
 
-        await self.manager._applier.commit_persona(
-            "同一正文", "文件内容", "plugin.ai", PERSONA_ITEM
+        await self.manager._applier.commit_file_config(
+            "同一正文", "文件内容", "plugin.ai", PERSONA_ITEM, None
         )
 
         self.assertEqual(saved["v"], "同一正文")
         self.dispatch.assert_not_awaited()
-        applied_notice.emit.assert_called_once_with(DialogMessage.PERSONA_APPLIED_KEPT)
+        applied_notice.emit.assert_called_once_with(
+            DialogMessage.FILE_APPLIED.format(label="文件内容")
+        )
+
+    async def test_startup_commit_defers_dispatch_and_notice(self) -> None:
+        """服务未起时静默落盘，待办留给启动后的应用流程"""
+        saved, applied_notice, _ = self._stage({"v": "旧正文"})
+
+        await self.manager._applier.commit_file_config(
+            "新正文",
+            "内置模板",
+            "plugin.ai",
+            PERSONA_ITEM,
+            None,
+            dispatch=False,
+            notify=False,
+        )
+
+        self.assertEqual(saved["v"], "新正文")
+        self.dispatch.assert_not_awaited()
+        _apply.write_pending.assert_called_once()
+        applied_notice.emit.assert_not_called()
+
+    async def test_startup_commit_summarizes_one_notice(self) -> None:
+        """复核期间记账不逐条弹，取走时合成一条汇总并清空"""
+        saved, applied_notice, _ = self._stage({"v": "旧正文"})
+
+        await self.manager._applier.commit_file_config(
+            "新正文",
+            "面板内容",
+            "plugin.ai",
+            PERSONA_ITEM,
+            None,
+            dispatch=False,
+            notify=False,
+            summarize=True,
+        )
+        await self.manager._applier.commit_file_config(
+            "又一份",
+            "文件内容",
+            "plugin.ai",
+            PERSONA_ITEM,
+            None,
+            dispatch=False,
+            notify=False,
+            summarize=True,
+        )
+
+        applied_notice.emit.assert_not_called()
+        summary = self.manager._applier.take_startup_applied()
+        self.assertEqual(
+            summary,
+            DialogMessage.FILES_APPLIED.format(lines="对话：面板内容\n对话：文件内容"),
+        )
+        self.assertIsNone(
+            self.manager._applier.take_startup_applied(), "取走后不得重复上报"
+        )
 
     async def test_write_failure_leaves_body(self) -> None:
-        """主文件与生效存档没都写成即通知失败，正文与历史都不动"""
+        """主文件与生效存档没都写成即通知失败，正文不动"""
         saved, applied_notice, notice = self._stage({"v": "旧正文"}, write_ok=False)
 
-        await self.manager._applier.commit_persona(
-            "新正文", "面板内容", "plugin.ai", PERSONA_ITEM
+        await self.manager._applier.commit_file_config(
+            "新正文", "面板内容", "plugin.ai", PERSONA_ITEM, None
         )
 
         self.assertEqual(saved["v"], "旧正文")
         self.dispatch.assert_not_awaited()
         notice.emit.assert_called_once_with(
-            DialogMessage.SETUP_PERSONA_FILE_CREATE_FAIL, False
+            DialogMessage.SETUP_FILE_CREATE_FAIL.format(label="对话"), False
         )
         applied_notice.emit.assert_not_called()
 
     async def test_failed_dispatch_keeps_pending_for_retry(self) -> None:
-        """清理派发失败即留下待办，不在本轮假报成功"""
+        """订阅派发失败即留下待办，不在本轮假报成功"""
         saved, applied_notice, notice = self._stage({"v": "旧正文"})
         self.dispatch.return_value = False
 
-        await self.manager._applier.commit_persona(
-            "新正文", "面板内容", "plugin.ai", PERSONA_ITEM
+        await self.manager._applier.commit_file_config(
+            "新正文", "面板内容", "plugin.ai", PERSONA_ITEM, None
         )
 
         self.assertEqual(saved["v"], "新正文")

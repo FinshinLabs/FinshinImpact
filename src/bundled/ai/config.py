@@ -152,9 +152,9 @@ _CHAT_SECTION = SectionSpec(
             value_type=str,
             default="",
             label="人设正文",
-            desc="随插件包交的人设模板",
+            desc="正文里的 {OWNER_ID} 是主人 id 占位符，运行时自动填入，请勿改动\n"
+            "正文变化会清空对话历史",
             template="persona.md",
-            suffix=".md",
         ),
     ),
 )

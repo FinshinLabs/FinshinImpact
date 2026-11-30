@@ -73,6 +73,11 @@ class SourceConfigView(SourceConfig):
         return SourceCode(self._source)
 
     @property
+    def template_root(self) -> Path | None:
+        """本视图使用的模板根目录"""
+        return self._template_root
+
+    @property
     def owner_id(self) -> str:
         """当前实例主人"""
         return read_owner(get_profile())
@@ -109,18 +114,26 @@ class SourceConfigView(SourceConfig):
             return ""
         try:
             return path.read_text(encoding="utf-8")
-        except OSError:
+        except (OSError, UnicodeDecodeError):
             return ""
 
-    def read_applied(self, item: ConfigRef) -> str:
-        """读上次生效正文，读不到回空串"""
+    def read_applied(self, item: ConfigRef) -> str | None:
+        """读上次生效正文，缺失或读不懂时回 None"""
         path = self.text_path(item)
         if path is None:
-            return ""
+            return None
         try:
             return applied_path(path).read_text(encoding="utf-8")
-        except OSError:
-            return ""
+        except (OSError, UnicodeDecodeError):
+            return None
+
+    def field_label(self, item: ConfigRef) -> str:
+        """读文件型配置项的展示名"""
+        return self._manager_field(self._path(item))[1].label
+
+    def field_desc(self, item: ConfigRef) -> str:
+        """读文件型配置项的说明"""
+        return self._manager_field(self._path(item))[1].desc
 
     def template_text(self, item: ConfigRef) -> str:
         """读随插件包交的模板，无模板回空串"""
@@ -162,11 +175,8 @@ class SourceConfigView(SourceConfig):
             return False
         if path.is_file():
             return True
-        try:
-            cached = applied_path(path).read_text(encoding="utf-8")
-        except OSError:
-            cached = ""
-        if cached:
+        cached = self.read_applied(item)
+        if cached is not None:
             return write_text_pair(path, cached)
         text = self.template_text(item)
         if not text or not write_text_pair(path, text):

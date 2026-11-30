@@ -1,4 +1,4 @@
-"""人设正文拍板窗
+"""文件型配置项正文拍板窗
 
 - 左右两栏比对两份正文，两份一致即只提示一句
 - 未拍板不许关窗，拍完进二次确认才交出选定正文
@@ -21,14 +21,14 @@ from skin.qss import build_change_dialog_qss
 from skin.theme import CHANGE_DIALOG, SETTINGS_DIALOG, ButtonStyle
 from utils.config_state import SourceConfigView
 
-from ..._bridge import gui_bridge
-from ..._primitives import BaseDialog, make_button, set_margins
+from ..._primitives import make_button, set_margins
 from .._diff import diff_html, make_long_diff_cell, split_diff_aligned, to_lines
 from .._notice import NoticeDialog
+from ._base import FileConfigDialog
 
 
-class PersonaResolveDialog(BaseDialog):
-    """人设正文拍板窗
+class FileResolveDialog(FileConfigDialog):
+    """文件正文拍板窗
 
     - 两栏比对旧新两份正文，栏名由调用方给
     - 未改动段折起，两栏滚动作同进退
@@ -49,13 +49,17 @@ class PersonaResolveDialog(BaseDialog):
         view: SourceConfigView,
         item: ConfigRef,
     ) -> None:
-        super().__init__(parent=parent, title=SETTINGS_DIALOG.persona_resolve_title)
-        self.setStyleSheet(build_change_dialog_qss())
-        self._view = view
-        self._item = item
+        label = view.field_label(item)
+        super().__init__(
+            SETTINGS_DIALOG.file_resolve_title.format(label=label),
+            build_change_dialog_qss(),
+            view,
+            item,
+            parent,
+        )
         self.setMinimumSize(
-            SETTINGS_DIALOG.persona_resolve_width,
-            SETTINGS_DIALOG.persona_resolve_height,
+            SETTINGS_DIALOG.file_resolve_width,
+            SETTINGS_DIALOG.file_resolve_height,
         )
         self.setWindowFlags(self.windowFlags() & ~Qt.WindowType.WindowCloseButtonHint)
 
@@ -96,19 +100,19 @@ class PersonaResolveDialog(BaseDialog):
         - 拍完的正文由窗自己发信号，调用方不取回值
         """
         if old == new:
-            NoticeDialog.notify(SETTINGS_DIALOG.persona_resolve_same, parent=parent)
+            NoticeDialog.notify(SETTINGS_DIALOG.file_resolve_same, parent=parent)
             return
-        PersonaResolveDialog(
+        FileResolveDialog(
             old, new, old_label, new_label, parent, view=view, item=item
         ).exec()
 
     def _make_tip_row(self) -> QHBoxLayout:
         """提示语与折叠开关同排"""
         row = QHBoxLayout()
-        row.addWidget(QLabel(SETTINGS_DIALOG.persona_resolve_text))
+        row.addWidget(QLabel(SETTINGS_DIALOG.file_resolve_text))
         row.addStretch()
         self._btn_fold = make_button(
-            SETTINGS_DIALOG.persona_resolve_expand, ButtonStyle.OUTLINE
+            SETTINGS_DIALOG.file_resolve_expand, ButtonStyle.OUTLINE
         )
         self._btn_fold.clicked.connect(self._toggle_fold)
         row.addWidget(self._btn_fold)
@@ -123,11 +127,11 @@ class PersonaResolveDialog(BaseDialog):
         columns = QHBoxLayout()
         columns.setSpacing(SETTINGS_DIALOG.tab_spacing)
         self._btn_old = make_button(
-            SETTINGS_DIALOG.persona_resolve_use, ButtonStyle.OUTLINE
+            SETTINGS_DIALOG.file_resolve_use, ButtonStyle.OUTLINE
         )
         self._btn_old.clicked.connect(lambda: self._on_use(self._btn_old))
         self._btn_new = make_button(
-            SETTINGS_DIALOG.persona_resolve_use,
+            SETTINGS_DIALOG.file_resolve_use,
             ButtonStyle.PRIMARY,
             default=True,
         )
@@ -157,11 +161,11 @@ class PersonaResolveDialog(BaseDialog):
 
         - 折叠开关的字面与可见性一并更新
         """
-        context = SETTINGS_DIALOG.persona_resolve_context if self._folded else None
+        context = SETTINGS_DIALOG.file_resolve_context if self._folded else None
         left, right = split_diff_aligned(
             to_lines(self._old),
             to_lines(self._new),
-            SETTINGS_DIALOG.persona_resolve_skip,
+            SETTINGS_DIALOG.file_resolve_skip,
             context,
         )
         if self._folded:
@@ -171,9 +175,9 @@ class PersonaResolveDialog(BaseDialog):
             cell.setHtml(diff_html(lines, mono))
         self._btn_fold.setVisible(self._has_skip)
         self._btn_fold.setText(
-            SETTINGS_DIALOG.persona_resolve_expand
+            SETTINGS_DIALOG.file_resolve_expand
             if self._folded
-            else SETTINGS_DIALOG.persona_resolve_collapse
+            else SETTINGS_DIALOG.file_resolve_collapse
         )
 
     def _toggle_fold(self) -> None:
@@ -185,7 +189,7 @@ class PersonaResolveDialog(BaseDialog):
         """两栏横竖滚动联动
 
         - 补位之后两栏行数相同，值相等即同一行落在同一高度
-        - 两栏纵横各一对滚动条互抄数值
+        - 两栏纵横各一对滚动条按比例联动
         """
         pairs = (
             (
@@ -200,15 +204,20 @@ class PersonaResolveDialog(BaseDialog):
         for left, right in pairs:
             for source, target in ((left, right), (right, left)):
                 source.valueChanged.connect(
-                    lambda value, to=target: self._follow_scroll(value, to)
+                    lambda value, src=source, to=target: self._follow_scroll(
+                        value, src, to
+                    )
                 )
 
-    def _follow_scroll(self, value: int, target: QScrollBar) -> None:
-        """一栏滚动值抄给另一栏"""
+    def _follow_scroll(
+        self, value: int, source: QScrollBar, target: QScrollBar
+    ) -> None:
+        """按滚动比例把一栏的位置抄给另一栏"""
         if self._syncing:
             return
         self._syncing = True
-        target.setValue(value)
+        maximum = source.maximum()
+        target.setValue(round(target.maximum() * value / maximum) if maximum else 0)
         self._syncing = False
 
     def _make_confirm_row(self) -> QWidget:
@@ -224,9 +233,7 @@ class PersonaResolveDialog(BaseDialog):
         self._confirm_tip = QLabel("")
         layout.addWidget(self._confirm_tip)
         layout.addStretch()
-        btn_back = make_button(
-            SETTINGS_DIALOG.persona_resolve_back, ButtonStyle.OUTLINE
-        )
+        btn_back = make_button(SETTINGS_DIALOG.file_resolve_back, ButtonStyle.OUTLINE)
         btn_back.clicked.connect(self._restore_choose)
         self._btn_commit = make_button(
             SETTINGS_DIALOG.confirm_text, ButtonStyle.PRIMARY
@@ -249,7 +256,7 @@ class PersonaResolveDialog(BaseDialog):
         )
         label = self._new_label if is_new else self._old_label
         self._confirm_tip.setText(
-            SETTINGS_DIALOG.persona_resolve_confirm_text.format(label=label)
+            SETTINGS_DIALOG.file_resolve_confirm_text.format(label=label)
         )
         self._toggle_stage(confirm=True)
 
@@ -273,9 +280,7 @@ class PersonaResolveDialog(BaseDialog):
 
     def _on_commit(self) -> None:
         """确认即发落盘信号并收窗"""
-        gui_bridge.persona_committed.emit(
-            self._chosen[0], self._chosen[1], str(self._view.source), self._item
-        )
+        self._commit(self._chosen[0], self._chosen[1])
         self.accept()
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802

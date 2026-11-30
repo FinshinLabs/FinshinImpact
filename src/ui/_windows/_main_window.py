@@ -5,7 +5,6 @@
 
 import logging
 from collections.abc import Callable
-from pathlib import Path
 
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
@@ -26,17 +25,13 @@ from skin.theme import (
     ObjectName,
     WindowTheme,
 )
-from utils.config_state import config_view
 from utils.logger import get_logger
 
-from .._dialogs import (
-    NoticeDialog,
-    PersonaResolveDialog,
-    PersonaSyncDialog,
-)
+from .._dialogs import NoticeDialog
 from .._lifecycle import Ticker
 from .._primitives import BaseDialog, make_button
 from ._dashboard import DashboardWidget, TextHandler
+from ._file_reviews import FileReviewQueue
 
 # 通知重试
 _NOTICE_RETRY_DELAY_MS = 800  # 模态占用时 0.8 秒后重弹
@@ -96,6 +91,7 @@ class BotGUI(QMainWindow):
         self._text_handler: logging.Handler = TextHandler(self._dashboard, formatter)
 
         self._build_ui()
+        self._file_reviews = FileReviewQueue(self)
 
     def _build_ui(self) -> None:
         """组装窗口的整体布局结构"""
@@ -216,24 +212,11 @@ class BotGUI(QMainWindow):
         if critical and self._shutdown_handler is not None:
             self._shutdown_handler()
 
-    def show_persona_update(self, source: str, item: ConfigRef, root: object) -> None:
-        """弹出内置模板更新提示"""
-        parent = _result_owner(self)
-        if parent is None:
-            Ticker.after(
-                _NOTICE_RETRY_DELAY_MS,
-                lambda: self.show_persona_update(source, item, root),
-            )
-            return
+    def show_file_update(self, source: str, item: ConfigRef, root: object) -> None:
+        """模板复核入队"""
+        self._file_reviews.add_template(source, item, root)
 
-        PersonaSyncDialog.notify_update(
-            parent=parent,
-            source=source,
-            item=item,
-            root=root if isinstance(root, Path) else None,
-        )
-
-    def show_persona_resolve(
+    def show_file_resolve(
         self,
         old: str,
         new: str,
@@ -243,23 +226,7 @@ class BotGUI(QMainWindow):
         item: ConfigRef,
         root: object,
     ) -> None:
-        """弹出人设拍板窗"""
-        parent = _result_owner(self)
-        if parent is None:
-            Ticker.after(
-                _NOTICE_RETRY_DELAY_MS,
-                lambda: self.show_persona_resolve(
-                    old, new, old_label, new_label, source, item, root
-                ),
-            )
-            return
-
-        PersonaResolveDialog.resolve(
-            old,
-            new,
-            old_label,
-            new_label,
-            parent=parent,
-            view=config_view(source, root if isinstance(root, Path) else None),
-            item=item,
+        """正文复核入队"""
+        self._file_reviews.add_content(
+            old, new, old_label, new_label, source, item, root
         )

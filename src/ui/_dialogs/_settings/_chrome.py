@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 )
 
 from finshin_sdk.contracts import FieldErrors
-from finshin_sdk.domain.config import ConfigPath, ConfigRef
+from finshin_sdk.domain.config import ConfigPath
 from skin.theme import GLOBAL, SETTINGS_DIALOG, ButtonStyle, ObjectName
 from utils.config.models import AppSchema, TabSchema, tabs_by_source
 from utils.config.sources import current_plan
@@ -33,7 +33,7 @@ from ..._primitives import (
     clear_layout,
     make_scroller,
 )
-from .._persona import PersonaPreviewRow
+from .._file_row import ConfigFileRow
 from ._field import FieldBuilder
 from ._inputs import ComboInput
 from ._source_button import SourceButtons
@@ -209,13 +209,16 @@ class ChromeBuilder:
         main_layout = QVBoxLayout(container)
         main_layout.setSpacing(SETTINGS_DIALOG.tab_spacing)
         rows: dict[ConfigPath, QWidget] = {}
+        plan = current_plan()
+        root = plan.template_roots.get(tab_schema.source) if plan is not None else None
         for field in tab_schema.fields:
             if field.template:
-                continue
-            row = self._fields.build(tab_schema, field, self._errors)
+                row = ConfigFileRow(field)
+                row.bind(config_view(tab_schema.source, root), tab_schema.ref_of(field))
+            else:
+                row = self._fields.build(tab_schema, field, self._errors)
             rows[tab_schema.path_of(field)] = row
             main_layout.addWidget(row)
-        self._mount_persona_row(tab_schema, main_layout)
         self._mount_field_visibility(tab_schema, rows)
         main_layout.addStretch()
         scroll = make_scroller(container)
@@ -263,17 +266,6 @@ class ChromeBuilder:
 
             controller_input.changed.connect(sync)
             sync()
-
-    def _mount_persona_row(self, tab: TabSchema, layout: QVBoxLayout) -> None:
-        """文件型配置项挂正文入口行"""
-        item = next((field for field in tab.fields if field.template), None)
-        if item is None:
-            return
-        plan = current_plan()
-        root = plan.template_roots.get(tab.source) if plan is not None else None
-        row = PersonaPreviewRow()
-        row.bind(config_view(tab.source, root), ConfigRef(tab.section, item.key))
-        layout.addWidget(row)
 
     def _build_bottom_buttons(self, is_setup: bool, can_discard: bool) -> QHBoxLayout:
         """按模式构建底部按钮"""

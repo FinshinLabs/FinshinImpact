@@ -45,19 +45,18 @@ class SettingsDialogTheme:
     reset_btn_size: int = 26  # 恢复默认图标按钮边长
     reset_btn_font: int = 15  # 恢复默认图标字号
 
-    # 人设预览
-    persona_preview_height: int = 420  # 预览弹窗正文固定高度
-    persona_preview_width: int = 520  # 预览与编辑弹窗正文固定宽度
-    persona_editor_height: int = 420  # 编辑弹窗正文固定高度
-    persona_resolve_width: int = 900  # 拍板弹窗最小宽度，两栏并排
-    persona_resolve_height: int = 460  # 拍板弹窗最小高度
-    persona_resolve_context: int = 3  # 折叠未改动时每侧保留的上下文行数
+    # 文件预览
+    file_preview_height: int = 420  # 预览弹窗正文最小高度
+    file_preview_width: int = 520  # 预览与编辑弹窗正文固定宽度
+    file_editor_height: int = 420  # 编辑弹窗正文最小高度
+    file_resolve_width: int = 900  # 拍板弹窗最小宽度，两栏并排
+    file_resolve_height: int = 460  # 拍板弹窗最小高度
+    file_resolve_context: int = 3  # 折叠未改动时每侧保留的上下文行数
 
     # 提示文案
     verified_ok: str = DialogMessage.SETUP_VERIFIED_OK
     setup_all_passed: str = DialogMessage.SETUP_ALL_PASSED
     recheck_ok: str = DialogMessage.SETUP_RECHECK_OK
-    history_reset: str = DialogMessage.SETUP_HISTORY_RESET
 
     # 按钮文案
     cancel_text: str = DialogMessage.BTN_CANCEL
@@ -71,38 +70,37 @@ class SettingsDialogTheme:
     save_source_text: str = DialogMessage.SETUP_SAVE_SOURCE
     source_saved: str = DialogMessage.SETUP_SOURCE_SAVED
 
-    # 人设正文文案
-    persona_title: str = DialogMessage.SETUP_PERSONA_TITLE
-    persona_label: str = DialogMessage.SETUP_PERSONA_LABEL
-    persona_preview_text: str = DialogMessage.SETUP_PERSONA_PREVIEW
-    persona_edit_text: str = DialogMessage.SETUP_PERSONA_EDIT
-    persona_open_file_text: str = DialogMessage.SETUP_PERSONA_OPEN_FILE
-    persona_open_file_tip: str = DialogMessage.SETUP_PERSONA_OPEN_FILE_TIP
-    persona_open_dir_fail: str = DialogMessage.SETUP_PERSONA_OPEN_DIR_FAIL
-    persona_file_read_fail: str = DialogMessage.SETUP_PERSONA_FILE_READ_FAIL
-    persona_file_missing: str = DialogMessage.SETUP_PERSONA_FILE_MISSING
-    persona_close_text: str = DialogMessage.BTN_CLOSE
-    persona_editor_title: str = DialogMessage.SETUP_PERSONA_EDITOR_TITLE
-    persona_editor_tip: str = DialogMessage.SETUP_PERSONA_EDITOR_TIP
-    persona_use_template: str = DialogMessage.SETUP_PERSONA_USE_TEMPLATE
-    persona_no_template: str = DialogMessage.SETUP_PERSONA_NO_TEMPLATE
+    # 文件正文文案
+    file_preview_title: str = DialogMessage.SETUP_FILE_PREVIEW_TITLE
+    file_preview_text: str = DialogMessage.SETUP_FILE_PREVIEW
+    file_edit_text: str = DialogMessage.SETUP_FILE_EDIT
+    file_open_file_text: str = DialogMessage.SETUP_FILE_OPEN_FILE
+    file_open_file_tip: str = DialogMessage.SETUP_FILE_OPEN_FILE_TIP
+    file_open_dir_fail: str = DialogMessage.SETUP_FILE_OPEN_DIR_FAIL
+    file_read_fail: str = DialogMessage.SETUP_FILE_READ_FAIL
+    file_close_text: str = DialogMessage.BTN_CLOSE
+    file_editor_title: str = DialogMessage.SETUP_FILE_EDITOR_TITLE
+    file_editor_tip: str = DialogMessage.SETUP_FILE_EDITOR_TIP
+    file_use_template: str = DialogMessage.SETUP_FILE_USE_TEMPLATE
+    file_no_template: str = DialogMessage.SETUP_FILE_NO_TEMPLATE
+    file_no_change: str = DialogMessage.SETUP_FILE_NO_CHANGE
 
-    # 人设拍板弹窗
-    persona_resolve_title: str = DialogMessage.SETUP_PERSONA_RESOLVE_TITLE
-    persona_resolve_text: str = DialogMessage.SETUP_PERSONA_RESOLVE_TEXT
-    persona_resolve_use: str = DialogMessage.SETUP_PERSONA_RESOLVE_USE
-    persona_resolve_back: str = DialogMessage.SETUP_PERSONA_RESOLVE_BACK
-    persona_resolve_confirm_text: str = DialogMessage.SETUP_PERSONA_RESOLVE_CONFIRM_TEXT
-    persona_resolve_same: str = DialogMessage.SETUP_PERSONA_RESOLVE_SAME
-    persona_resolve_skip: str = DialogMessage.SETUP_PERSONA_RESOLVE_SKIP
-    persona_resolve_expand: str = DialogMessage.SETUP_PERSONA_RESOLVE_EXPAND
-    persona_resolve_collapse: str = DialogMessage.SETUP_PERSONA_RESOLVE_COLLAPSE
+    # 文件拍板弹窗
+    file_resolve_title: str = DialogMessage.SETUP_FILE_RESOLVE_TITLE
+    file_resolve_text: str = DialogMessage.SETUP_FILE_RESOLVE_TEXT
+    file_resolve_use: str = DialogMessage.SETUP_FILE_RESOLVE_USE
+    file_resolve_back: str = DialogMessage.SETUP_FILE_RESOLVE_BACK
+    file_resolve_confirm_text: str = DialogMessage.SETUP_FILE_RESOLVE_CONFIRM_TEXT
+    file_resolve_same: str = DialogMessage.SETUP_FILE_RESOLVE_SAME
+    file_resolve_skip: str = DialogMessage.SETUP_FILE_RESOLVE_SKIP
+    file_resolve_expand: str = DialogMessage.SETUP_FILE_RESOLVE_EXPAND
+    file_resolve_collapse: str = DialogMessage.SETUP_FILE_RESOLVE_COLLAPSE
 
-    # 人设栏名，兼作「已生效」提示里的来源词
-    persona_label_active: str = DialogMessage.SETUP_PERSONA_LABEL_ACTIVE
-    persona_label_file: str = DialogMessage.SETUP_PERSONA_LABEL_FILE
-    persona_label_edited: str = DialogMessage.SETUP_PERSONA_LABEL_EDITED
-    persona_label_template: str = DialogMessage.SETUP_PERSONA_LABEL_TEMPLATE
+    # 文件栏名，兼作「已生效」提示里的来源词
+    file_label_active: str = DialogMessage.SETUP_FILE_LABEL_ACTIVE
+    file_label_file: str = DialogMessage.SETUP_FILE_LABEL_FILE
+    file_label_edited: str = DialogMessage.SETUP_FILE_LABEL_EDITED
+    file_label_template: str = DialogMessage.SETUP_FILE_LABEL_TEMPLATE
 
     # SETUP 提示文案
     setup_tip: str = DialogMessage.SETUP_TIP

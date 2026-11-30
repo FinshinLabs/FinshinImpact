@@ -24,9 +24,9 @@ QLabel {{
     color: {BODY.color};
 }}"""
 
-# 人设预览区
+# 文件预览区
 DIALOG_PREVIEW_QSS = f"""\
-QTextEdit#{ObjectName.PERSONA_PREVIEW} {{
+QTextEdit#{ObjectName.FILE_PREVIEW} {{
     background-color: {SETTINGS_DIALOG.tab_bg};
 }}"""
 

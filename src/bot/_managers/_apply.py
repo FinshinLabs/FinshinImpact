@@ -5,6 +5,7 @@
 - 插件来源重绑后派发配置应用，适配器来源留到关面板前重启
 """
 
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from exceptions import ConfigOutputError
@@ -86,6 +87,7 @@ class ConfigApplier:
         self._last_applied: tuple[str, str | None] | None = None
         self._resolved_proxy: str | None = None
         self._pending_restart = False
+        self._startup_applied: list[str] = []
 
     @error_guard("配置校验")
     async def apply_config(
@@ -317,21 +319,30 @@ class ConfigApplier:
             return
         self._request_setup(errors)
 
-    async def commit_persona(
-        self, text: str, label: str, source: str, item: ConfigRef
+    async def commit_file_config(
+        self,
+        text: str,
+        label: str,
+        source: str,
+        item: ConfigRef,
+        root: Path | None,
+        *,
+        dispatch: bool = True,
+        notify: bool = True,
+        summarize: bool = False,
     ) -> None:
-        """人设正文落盘，正文变化才派发清理"""
-        host = self._host
-        entry = next(
-            entry
-            for entry in host._settings_manager.sources
-            if source_identity(entry.kind, entry.code) == source
-        )
-        view = config_view(source, entry.template_root)
+        """文件正文落盘，正文变化才派发订阅
+
+        - summarize 为真时记账待汇总，不逐条弹生效提示
+        """
+        view = config_view(source, root)
         changed = view.read_applied(item) != text
         if not view.write_text(item, text):
             gui_bridge.request_notice.emit(
-                DialogMessage.SETUP_PERSONA_FILE_CREATE_FAIL, False
+                DialogMessage.SETUP_FILE_CREATE_FAIL.format(
+                    label=view.field_label(item)
+                ),
+                False,
             )
             return
         if text == view.template_text(item):
@@ -339,15 +350,31 @@ class ConfigApplier:
         if changed:
             pending, previous = _combined_pending("dispatch", (item,))
             write_pending(pending)
-            if not await self._dispatch_now(pending, previous, (item,)):
+            if dispatch and not await self._dispatch_now(pending, previous, (item,)):
                 gui_bridge.request_notice.emit(CheckMessage.CONFIG_APPLY_FAILED, False)
                 return
-        tip = (
-            DialogMessage.PERSONA_APPLIED_RESET.format(source=label)
-            if changed
-            else DialogMessage.PERSONA_APPLIED_KEPT
-        )
-        gui_bridge.request_persona_applied.emit(tip)
+        if summarize:
+            self._startup_applied.append(f"{view.field_label(item)}：{label}")
+        if notify:
+            tip = DialogMessage.FILE_APPLIED.format(label=label)
+            gui_bridge.request_file_applied.emit(tip)
+
+    async def acknowledge_file_template(
+        self, source: str, item: ConfigRef, root: Path | None
+    ) -> None:
+        """保留原文件时记下已看过的模板"""
+        config_view(source, root).stamp_template(item)
+
+    def take_startup_applied(self) -> str | None:
+        """取走启动复核期间的生效记账，转成一条汇总
+
+        - 没有记过账回 None
+        """
+        if not self._startup_applied:
+            return None
+        lines = "\n".join(self._startup_applied)
+        self._startup_applied.clear()
+        return DialogMessage.FILES_APPLIED.format(lines=lines)
 
     def _request_setup(self, field_errors: FieldErrors | None = None) -> None:
         """弹出强制配置向导"""

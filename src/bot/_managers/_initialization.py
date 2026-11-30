@@ -4,6 +4,8 @@
 """
 
 from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
 
 from data import (
     SUPPORTED_SCHEMA,
@@ -15,15 +17,49 @@ from data import (
 from finshin_sdk.domain.config import ConfigRef
 from skin.messages import DialogMessage
 from system.digest import text_digest
-from ui import gui_bridge
 from utils.config.files import stamp_path
 from utils.config.sources import SourceEntry, source_identity
-from utils.config_state import SourceConfigView, config_manager, config_view
+from utils.config_state import SourceConfigView, config_view
 from utils.init_files import init_project_files
 from utils.lifecycle import register_lifecycle
 from utils.paths import DB_BACKUP_DIR, DB_FILE
 
 from ._base import BaseManager
+
+
+@dataclass(frozen=True)
+class _FileUpdate:
+    """未改副本的自动更新"""
+
+    source: str
+    item: ConfigRef
+    root: Path | None
+    text: str
+
+
+@dataclass(frozen=True)
+class _FileTemplateReview:
+    """模板更新复核"""
+
+    source: str
+    item: ConfigRef
+    root: Path | None
+
+
+@dataclass(frozen=True)
+class FileContentReview:
+    """盘上正文复核"""
+
+    source: str
+    item: ConfigRef
+    root: Path | None
+    old: str
+    new: str
+    old_label: str
+    new_label: str
+
+
+_FileReview = _FileTemplateReview | FileContentReview
 
 
 class InitializationManager(BaseManager):
@@ -48,22 +84,23 @@ class InitializationManager(BaseManager):
     def _file_views(
         self,
     ) -> tuple[tuple[SourceEntry, SourceConfigView, ConfigRef], ...]:
-        """列出本轮声明里的文件型配置项"""
+        """按来源、页签与字段顺序列出文件型配置项"""
         items: list[tuple[SourceEntry, SourceConfigView, ConfigRef]] = []
         for entry in self._sources():
             source = source_identity(entry.kind, entry.code)
             view = config_view(source, entry.template_root)
-            for tab in config_manager.schema:
-                if tab.source != source:
-                    continue
+            for tab in entry.sections:
                 for field in tab.fields:
                     if field.template:
                         items.append((entry, view, ConfigRef(tab.section, field.key)))
         return tuple(items)
 
-    def sync_persona(self) -> tuple[tuple[str, ConfigRef, str], ...]:
-        """按模板戳决定自动更新、提示或保持不变"""
-        updates: list[tuple[str, ConfigRef, str]] = []
+    def scan_file_configs(
+        self,
+    ) -> tuple[tuple[_FileUpdate, ...], tuple[_FileReview, ...]]:
+        """一次收齐自动更新与待复核项"""
+        updates: list[_FileUpdate] = []
+        reviews: list[_FileReview] = []
         for entry, view, item in self._file_views():
             template = view.template_text(item)
             target = view.text_path(item)
@@ -76,39 +113,34 @@ class InitializationManager(BaseManager):
                 stamp = ""
             try:
                 disk = target.read_bytes().decode("utf-8")
-                normalized = disk.replace("\r\n", "\n")
-                disk_digest = text_digest(normalized)
             except (OSError, UnicodeDecodeError):
+                continue
+            normalized = disk.replace("\r\n", "\n")
+            applied = view.read_applied(item)
+            if applied is None:
+                applied = template
+            source = str(view.source)
+            if normalized != applied:
+                reviews.append(
+                    FileContentReview(
+                        source,
+                        item,
+                        entry.template_root,
+                        applied,
+                        normalized,
+                        DialogMessage.SETUP_FILE_LABEL_SAVED,
+                        DialogMessage.SETUP_FILE_LABEL_FILE,
+                    )
+                )
                 continue
             if normalized == template or stamp == digest:
                 view.stamp_template(item, digest)
                 continue
-            if disk_digest == stamp:
-                updates.append((str(view.source), item, template))
-                continue
-            source = str(view.source)
-            gui_bridge.request_persona_update.emit(source, item, entry.template_root)
-            return ()
-        return tuple(updates)
-
-    def detect_external_persona(self) -> None:
-        """外部正文与生效存档不同即开拍板窗"""
-        for entry, view, item in self._file_views():
-            disk = view.read_text(item)
-            if not disk:
-                continue
-            applied = view.read_applied(item) or view.template_text(item)
-            if disk == applied:
-                continue
-            gui_bridge.request_persona_resolve.emit(
-                applied,
-                disk,
-                DialogMessage.SETUP_PERSONA_LABEL_SAVED,
-                DialogMessage.SETUP_PERSONA_LABEL_FILE,
-                str(view.source),
-                item,
-                entry.template_root,
-            )
+            if text_digest(normalized) == stamp:
+                updates.append(_FileUpdate(source, item, entry.template_root, template))
+            else:
+                reviews.append(_FileTemplateReview(source, item, entry.template_root))
+        return tuple(updates), tuple(reviews)
 
     async def _migrate_database(self) -> None:
         """补做迁移并拒绝读不懂的库结构"""

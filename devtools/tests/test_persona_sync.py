@@ -3,7 +3,7 @@
 - 主文件缺失时先用生效存档补建，无存档才从模板铺底并记模板戳
 - 写入只保存原文，主人占位符不替换
 - 未改副本自动换新，改过的副本只提示
-- 外部正文与生效存档不同才发拍板信号
+- 外部正文与生效存档不同才列为正文复核
 - 发送模型才注入主人，存档与版本比较都用原文
 """
 
@@ -74,16 +74,7 @@ class _StageBase(unittest.TestCase):
 
         self.initialization = _initialization
         self.stack.enter_context(
-            patch.object(_initialization, "config_manager", self.manager)
-        )
-        self.stack.enter_context(
             patch.object(_initialization, "config_view", return_value=self.view)
-        )
-        self.update = self.stack.enter_context(
-            patch.object(_initialization.gui_bridge, "request_persona_update")
-        )
-        self.resolve = self.stack.enter_context(
-            patch.object(_initialization.gui_bridge, "request_persona_resolve")
         )
         self.initializer = _initialization.InitializationManager(lambda: (self.entry,))
 
@@ -102,9 +93,9 @@ class _StageBase(unittest.TestCase):
         self.write_template(text)
         self.assertTrue(self.view.ensure_text(PERSONA_ITEM))
 
-    def sync(self) -> tuple[tuple[str, object, str], ...]:
+    def sync(self) -> tuple[tuple[object, ...], tuple[object, ...]]:
         """跑一次模板对账"""
-        return self.initializer.sync_persona()
+        return self.initializer.scan_file_configs()
 
 
 class TestEnsureText(_StageBase):
@@ -131,6 +122,18 @@ class TestEnsureText(_StageBase):
         template.assert_not_called()
         self.assertEqual(self.copy.read_text(encoding="utf-8"), _EDITED)
         self.assertEqual(self.applied.read_text(encoding="utf-8"), _EDITED)
+        self.assertFalse(self.stamp.exists())
+
+    def test_missing_copy_restored_from_empty_applied_cache(self) -> None:
+        """生效正文为空时按空串补主文件，不退回模板"""
+        self.write_template(_V1)
+        self.applied.parent.mkdir(parents=True)
+        self.applied.write_text("", encoding="utf-8")
+
+        self.assertTrue(self.view.ensure_text(PERSONA_ITEM))
+
+        self.assertEqual(self.copy.read_text(encoding="utf-8"), "")
+        self.assertEqual(self.view.read_applied(PERSONA_ITEM), "")
         self.assertFalse(self.stamp.exists())
 
     def test_existing_copy_kept(self) -> None:
@@ -196,46 +199,46 @@ class TestSyncPersona(_StageBase):
         self.write_template(_V1)
         self.write_copy(_V1)
 
-        self.assertEqual(self.sync(), ())
+        self.assertEqual(self.sync(), ((), ()))
 
         self.assertEqual(self.stamp.read_text(encoding="utf-8"), text_digest(_V1))
-        self.update.emit.assert_not_called()
 
     def test_untouched_copy_auto_updated(self) -> None:
         """副本仍是旧模板原文即交回自动换新"""
         self.seed(_V1)
         self.write_template(_V2)
 
-        updates = self.sync()
+        updates, reviews = self.sync()
 
-        self.assertEqual(updates, (("plugin.ai", PERSONA_ITEM, _V2),))
-        self.update.emit.assert_not_called()
+        self.assertEqual(reviews, ())
+        self.assertEqual(len(updates), 1)
+        self.assertEqual(updates[0].text, _V2)
+        self.assertEqual(updates[0].root, self.template.parent)
 
-    def test_edited_copy_notifies_without_stamp_change(self) -> None:
-        """改过的副本不覆盖，只发本版更新提示"""
+    def test_edited_copy_requests_review_without_stamp_change(self) -> None:
+        """改过的副本不覆盖，只交回复核项"""
         self.seed(_V1)
         self.write_copy(_EDITED)
         self.write_template(_V2)
         stamp = self.stamp.read_text(encoding="utf-8")
 
-        self.assertEqual(self.sync(), ())
+        updates, reviews = self.sync()
 
+        self.assertEqual(updates, ())
+        self.assertEqual(len(reviews), 1)
+        self.assertEqual(reviews[0].source, "plugin.ai")
+        self.assertEqual(reviews[0].item, PERSONA_ITEM)
         self.assertEqual(self.copy.read_text(encoding="utf-8"), _EDITED)
         self.assertEqual(self.stamp.read_text(encoding="utf-8"), stamp)
-        self.update.emit.assert_called_once_with(
-            "plugin.ai", PERSONA_ITEM, self.template.parent
-        )
 
     def test_current_stamp_does_not_repeat_prompt(self) -> None:
         """同一版模板已提示过即不再打扰"""
         self.seed(_V1)
-        self.write_copy(_EDITED)
+        self.view.write_text(PERSONA_ITEM, _EDITED)
         self.write_template(_V2)
         self.view.stamp_template(PERSONA_ITEM)
 
-        self.assertEqual(self.sync(), ())
-
-        self.update.emit.assert_not_called()
+        self.assertEqual(self.sync(), ((), ()))
 
     def test_next_template_notifies_again(self) -> None:
         """模板再换版，改过的副本重新提示"""
@@ -244,23 +247,23 @@ class TestSyncPersona(_StageBase):
         self.write_template(_V2)
         self.sync()
         self.view.stamp_template(PERSONA_ITEM)
-        self.update.emit.reset_mock()
         self.write_template(_V3)
 
-        self.sync()
+        _, reviews = self.sync()
 
-        self.update.emit.assert_called_once()
+        self.assertEqual(len(reviews), 1)
 
     def test_legacy_copy_without_stamp_only_notifies(self) -> None:
         """无戳副本无从证明未改动，只提示"""
         self.write_template(_V2)
         self.write_copy(_V1)
 
-        self.sync()
+        updates, reviews = self.sync()
 
+        self.assertEqual(updates, ())
+        self.assertEqual(len(reviews), 1)
         self.assertEqual(self.copy.read_text(encoding="utf-8"), _V1)
         self.assertFalse(self.stamp.exists())
-        self.update.emit.assert_called_once()
 
     def test_crlf_counts_as_untouched(self) -> None:
         """只换 CRLF 行尾仍按未改动自动更新"""
@@ -268,45 +271,65 @@ class TestSyncPersona(_StageBase):
         self.copy.write_bytes(_V1.encode("utf-8").replace(b"\n", b"\r\n"))
         self.write_template(_V2)
 
-        self.assertEqual(self.sync(), (("plugin.ai", PERSONA_ITEM, _V2),))
+        updates, reviews = self.sync()
+
+        self.assertEqual(reviews, ())
+        self.assertEqual([row.text for row in updates], [_V2])
+
+    def test_external_edit_wins_over_template_review(self) -> None:
+        """同项外部正文变化只交一次正文复核"""
+        self.seed(_V1)
+        self.write_template(_V2)
+        self.write_copy(_EDITED)
+
+        updates, reviews = self.sync()
+
+        self.assertEqual(updates, ())
+        self.assertEqual(len(reviews), 1)
+        self.assertEqual(reviews[0].old, _V1)
+        self.assertEqual(reviews[0].new, _EDITED)
 
 
 class TestExternalDetection(_StageBase):
     """启动比对主文件与生效存档"""
 
-    def test_edited_copy_opens_resolve(self) -> None:
-        """外部正文变化即带两栏名字发拍板信号"""
+    def test_edited_copy_requests_resolve(self) -> None:
+        """外部正文变化即带两栏名字发复核项"""
         self.seed(_V1)
         self.write_copy(_EDITED)
 
-        self.initializer.detect_external_persona()
+        _, reviews = self.sync()
 
-        self.resolve.emit.assert_called_once_with(
-            _V1,
-            _EDITED,
-            DialogMessage.SETUP_PERSONA_LABEL_SAVED,
-            DialogMessage.SETUP_PERSONA_LABEL_FILE,
-            "plugin.ai",
-            PERSONA_ITEM,
-            self.template.parent,
-        )
+        self.assertEqual(len(reviews), 1)
+        self.assertEqual(reviews[0].old, _V1)
+        self.assertEqual(reviews[0].new, _EDITED)
+        self.assertEqual(reviews[0].old_label, DialogMessage.SETUP_FILE_LABEL_SAVED)
+        self.assertEqual(reviews[0].new_label, DialogMessage.SETUP_FILE_LABEL_FILE)
+        self.assertEqual(reviews[0].source, "plugin.ai")
+        self.assertEqual(reviews[0].item, PERSONA_ITEM)
+        self.assertEqual(reviews[0].root, self.template.parent)
 
     def test_same_text_stays_silent(self) -> None:
         """主文件与存档一致不打扰"""
         self.seed()
 
-        self.initializer.detect_external_persona()
+        self.assertEqual(self.sync(), ((), ()))
 
-        self.resolve.emit.assert_not_called()
+    def test_empty_applied_body_stays_silent(self) -> None:
+        """空正文已生效时按空串比对"""
+        self.seed(_V1)
+        self.view.write_text(PERSONA_ITEM, "")
+
+        self.assertEqual(self.sync(), ((), ()))
+
+        self.assertEqual(self.copy.read_text(encoding="utf-8"), "")
 
     def test_missing_file_stays_silent(self) -> None:
         """主文件缺失不拿空串开拍板窗"""
         self.seed()
         self.copy.unlink()
 
-        self.initializer.detect_external_persona()
-
-        self.resolve.emit.assert_not_called()
+        self.assertEqual(self.sync(), ((), ()))
 
 
 class TestAIConfigPersona(_StageBase):
@@ -370,14 +393,20 @@ class TestAIConfigPersona(_StageBase):
 
 
 class TestStartupOrder(unittest.TestCase):
-    """启动先起服务，再处理外部改动与模板更新"""
+    """启动先收齐文件更新与复核，再起服务"""
 
     def test_order_and_commits(self) -> None:
-        """外部比对在模板对账前，自动更新逐项提交"""
+        """自动更新静默落盘，复核清空后才应用配置"""
         from bot._managers import BotManager
 
         order: list[str] = []
-        commits: list[str] = []
+        commits: list[tuple[str, bool, bool]] = []
+        review = SimpleNamespace(
+            source="plugin.ai", item=PERSONA_ITEM, root=Path("templates")
+        )
+        update = SimpleNamespace(
+            source="plugin.ai", item=PERSONA_ITEM, root=Path("templates"), text=_V2
+        )
 
         async def execute() -> None:
             order.append("init")
@@ -388,27 +417,48 @@ class TestStartupOrder(unittest.TestCase):
         async def apply_config() -> None:
             order.append("apply")
 
-        async def commit(text: str, label: str, source: str, item: object) -> None:
-            commits.append(text)
+        async def commit(
+            text: str,
+            label: str,
+            source: str,
+            item: object,
+            root: object,
+            *,
+            dispatch: bool,
+            notify: bool,
+        ) -> None:
+            commits.append((text, dispatch, notify))
 
         manager = BotManager.__new__(BotManager)
         manager._shutdown = False
         manager._initializer = SimpleNamespace(
             execute=execute,
-            detect_external_persona=lambda: order.append("detect"),
-            sync_persona=lambda: (
-                order.append("sync") or (("plugin.ai", PERSONA_ITEM, _V2),)
-            ),
+            scan_file_configs=lambda: order.append("scan") or ((update,), (review,)),
         )
         manager._applier = SimpleNamespace(
-            apply_config=apply_config, commit_persona=commit
+            apply_config=apply_config, commit_file_config=commit
         )
         manager._settings_manager = SimpleNamespace(execute=load_config)
 
-        asyncio.run(manager.start())
+        def finish_review(*args: object) -> None:
+            order.append("review")
+            future = manager._file_reviews_done
+            if future is not None:
+                future.set_result(None)
 
-        self.assertEqual(order, ["init", "settings", "apply", "detect", "sync"])
-        self.assertEqual(commits, [_V2])
+        with (
+            patch("bot._managers._manager.gui_bridge.request_file_update") as request,
+            patch("bot._managers._manager.gui_bridge.startup_ready") as ready,
+        ):
+            request.emit.side_effect = finish_review
+            asyncio.run(manager.start())
+
+        self.assertEqual(order, ["init", "settings", "scan", "review", "apply"])
+        self.assertEqual(commits, [(_V2, False, False)])
+        request.emit.assert_called_once_with(
+            "plugin.ai", PERSONA_ITEM, Path("templates")
+        )
+        ready.emit.assert_called_once()
 
 
 class TestDiffFold(unittest.TestCase):
@@ -424,11 +474,11 @@ class TestDiffFold(unittest.TestCase):
         new = self.old[:]
         new[2] = "第 2 行改过"
         left, right = split_diff_aligned(
-            self.old, new, DialogMessage.SETUP_PERSONA_RESOLVE_SKIP, context=3
+            self.old, new, DialogMessage.SETUP_FILE_RESOLVE_SKIP, context=3
         )
         self.assertEqual(len(left), len(right))
         hints = [text for line in left for kind, text in line if kind == "skip"]
-        self.assertEqual(hints, [DialogMessage.SETUP_PERSONA_RESOLVE_SKIP.format(n=31)])
+        self.assertEqual(hints, [DialogMessage.SETUP_FILE_RESOLVE_SKIP.format(n=31)])
 
     def test_short_equal_run_stays(self) -> None:
         old = [f"第 {i} 行" for i in range(1, 9)]
@@ -436,7 +486,7 @@ class TestDiffFold(unittest.TestCase):
         new[2] = "第 3 行改过"
         new[5] = "第 6 行改过"
         left, _ = split_diff_aligned(
-            old, new, DialogMessage.SETUP_PERSONA_RESOLVE_SKIP, context=3
+            old, new, DialogMessage.SETUP_FILE_RESOLVE_SKIP, context=3
         )
         self.assertNotIn("skip", self._kinds(left))
         self.assertEqual(len(left), 8)
@@ -445,7 +495,7 @@ class TestDiffFold(unittest.TestCase):
         new = self.old[:]
         new[2] = "第 2 行改过"
         left, right = split_diff_aligned(
-            self.old, new, DialogMessage.SETUP_PERSONA_RESOLVE_SKIP, context=None
+            self.old, new, DialogMessage.SETUP_FILE_RESOLVE_SKIP, context=None
         )
         self.assertEqual([len(left), len(right)], [40, 40])
         self.assertNotIn("skip", self._kinds(left))
@@ -453,7 +503,7 @@ class TestDiffFold(unittest.TestCase):
     def test_delete_pads_the_other_side(self) -> None:
         new = self.old[:2] + self.old[5:]
         left, right = split_diff_aligned(
-            self.old, new, DialogMessage.SETUP_PERSONA_RESOLVE_SKIP, context=None
+            self.old, new, DialogMessage.SETUP_FILE_RESOLVE_SKIP, context=None
         )
         self.assertEqual(len(left), len(right))
         self.assertEqual(self._kinds(right).count("blank"), 3)
