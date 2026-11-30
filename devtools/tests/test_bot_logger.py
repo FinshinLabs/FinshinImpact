@@ -16,7 +16,7 @@ from system.profile_env import set_profile  # noqa: E402
 
 set_profile("tg.000000")
 
-from utils.logger import BotLogger  # noqa: E402
+from utils.logger import _BotLogger  # noqa: E402
 
 _TRACEBACK_HEAD = "Traceback (most recent call last)"
 
@@ -31,7 +31,7 @@ class TestDebugChain(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.logger = cast(BotLogger, logging.getLogger("Bot.TestLogger"))
+        cls.logger = cast(_BotLogger, logging.getLogger("Bot.TestLogger"))
 
     def test_exception_in_the_air_stays_single_line(self) -> None:
         try:
@@ -58,7 +58,7 @@ class TestSendErrorChain(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.logger = cast(BotLogger, logging.getLogger("Bot.TestSender"))
+        cls.logger = cast(_BotLogger, logging.getLogger("Bot.TestSender"))
 
     def test_panel_line_has_no_chain(self) -> None:
         try:

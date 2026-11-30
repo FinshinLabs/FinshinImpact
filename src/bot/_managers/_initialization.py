@@ -17,8 +17,7 @@ from data import (
 from finshin_sdk.domain.config import ConfigRef
 from skin.messages import DialogMessage
 from system.digest import text_digest
-from utils.config.files import stamp_path
-from utils.config.sources import SourceEntry, source_identity
+from utils.config import SourceEntry, read_template_stamp, source_identity
 from utils.config_state import SourceConfigView, config_view
 from utils.init_files import init_project_files
 from utils.lifecycle import register_lifecycle
@@ -107,10 +106,7 @@ class InitializationManager(BaseManager):
             if not template or target is None:
                 continue
             digest = text_digest(template)
-            try:
-                stamp = stamp_path(target).read_text(encoding="utf-8").strip()
-            except OSError:
-                stamp = ""
+            stamp = read_template_stamp(target)
             try:
                 disk = target.read_bytes().decode("utf-8")
             except (OSError, UnicodeDecodeError):

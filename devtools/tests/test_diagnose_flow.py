@@ -89,7 +89,7 @@ def _stubbed_round(
 
 
 async def _run(frames: list[dict], plan: object) -> None:
-    await diagnose_mod.diagnose_flow(
+    await diagnose_mod._diagnose_flow(
         plan,
         frames.append,
         engine_preload=lambda: None,  # type: ignore[arg-type]

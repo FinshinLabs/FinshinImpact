@@ -8,8 +8,8 @@
 from collections.abc import Callable
 from typing import Any
 
-from PySide6.QtCore import Qt, QThread, Signal
-from PySide6.QtGui import QCloseEvent, QFont, QTextCursor
+from PySide6.QtCore import QThread, Signal
+from PySide6.QtGui import QFont, QTextCursor
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QPlainTextEdit,
@@ -22,7 +22,11 @@ from skin.qss import build_bootstrap_qss
 from skin.theme import FONT, ButtonStyle, ObjectName
 
 from .._lifecycle import ensure_app
-from .._primitives import BaseDialog, make_button
+from .._primitives import (
+    BaseDialog,
+    ClosePolicy,
+    make_button,
+)
 
 # 日志字号
 _LOG_FONT_SIZE = 9
@@ -79,14 +83,15 @@ class _ProgressDialog(BaseDialog):
 
     def __init__(self, title: str, fn: _TaskCallback) -> None:
         """起窗即启动任务线程"""
-        super().__init__(title=title)
+        super().__init__(
+            title=title,
+            close_policy=ClosePolicy.LOCK,
+            close_button=False,
+        )
         self._seen = 0
         self._task = _Task(fn, title)
         self.setStyleSheet(build_bootstrap_qss())
         self.resize(_WINDOW_WIDTH, _LOG_HEIGHT)
-
-        # × 构造时摘除且全程不恢复：模态期间改窗口标志会重建句柄致 exec 卡死
-        self.setWindowFlags(self.windowFlags() & ~Qt.WindowType.WindowCloseButtonHint)
 
         layout = QVBoxLayout(self)
         self._log = QPlainTextEdit()
@@ -146,19 +151,7 @@ class _ProgressDialog(BaseDialog):
     def _finish(self) -> None:
         self._button.setText(PluginMessage.BTN_DONE)
         self._button.setEnabled(True)
-
-    def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
-        """任务未完禁关窗"""
-        if not self._task.done:
-            event.ignore()
-            return
-        super().closeEvent(event)
-
-    def reject(self) -> None:
-        """Esc 等隐式关闭同样禁关"""
-        if not self._task.done:
-            return
-        super().reject()
+        self.set_close_policy(ClosePolicy.FREE)
 
 
 def run_with_progress(title: str, fn: _TaskCallback) -> list[Any]:

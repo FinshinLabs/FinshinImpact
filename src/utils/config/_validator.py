@@ -7,7 +7,7 @@
 from finshin_sdk.contracts import FieldErrors
 from skin.messages import ConfigMessage
 
-from .models import (
+from ._models import (
     AppConfigData,
     AppSchema,
     FieldSchema,

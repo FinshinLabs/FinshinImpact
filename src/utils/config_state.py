@@ -8,18 +8,22 @@ from exceptions import ConfigAttrError, ConfigPathMissingError
 from finshin_sdk.contracts import SourceConfig
 from finshin_sdk.domain.config import ConfigPath, ConfigRef
 from finshin_sdk.domain.ids import SourceCode
-from system.atomic_write import write_text_atomic
 from system.digest import text_digest
 from system.profile_env import get_profile, read_owner
 
-from .config.files import (
-    applied_path,
-    main_text_path,
-    stamp_path,
-    write_text_pair,
+from .config import (
+    AppConfigData,
+    AppSchema,
+    FieldSchema,
+    SectionTable,
+    TabSchema,
+    current_plan,
+    is_filled,
+    main_config_path,
+    read_applied_text,
+    write_config_text,
+    write_template_stamp,
 )
-from .config.models import AppConfigData, AppSchema, FieldSchema, TabSchema, is_blank
-from .config.sources import SectionTable, current_plan
 from .logger import get_logger
 
 T = TypeVar("T")
@@ -90,7 +94,7 @@ class SourceConfigView(SourceConfig):
         if item.key in values:
             value: Any = values[item.key]
         else:
-            if field.required and is_blank(field.default):
+            if field.required and not is_filled(field.default):
                 raise ConfigPathMissingError(path, item.key) from None
             value = deepcopy(field.default)
 
@@ -122,10 +126,7 @@ class SourceConfigView(SourceConfig):
         path = self.text_path(item)
         if path is None:
             return None
-        try:
-            return applied_path(path).read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
-            return None
+        return read_applied_text(path)
 
     def field_label(self, item: ConfigRef) -> str:
         """读文件型配置项的展示名"""
@@ -154,7 +155,7 @@ class SourceConfigView(SourceConfig):
         path = self.text_path(item)
         if path is None:
             return False
-        return write_text_pair(path, text)
+        return write_config_text(path, text)
 
     def stamp_template(self, item: ConfigRef, digest: str | None = None) -> bool:
         """记下当前模板指纹"""
@@ -163,7 +164,7 @@ class SourceConfigView(SourceConfig):
             return False
         value = digest if digest is not None else text_digest(self.template_text(item))
         try:
-            write_text_atomic(stamp_path(path), value)
+            write_template_stamp(path, value)
         except OSError:
             return False
         return True
@@ -177,9 +178,9 @@ class SourceConfigView(SourceConfig):
             return True
         cached = self.read_applied(item)
         if cached is not None:
-            return write_text_pair(path, cached)
+            return write_config_text(path, cached)
         text = self.template_text(item)
-        if not text or not write_text_pair(path, text):
+        if not text or not write_config_text(path, text):
             return False
         return self.stamp_template(item, text_digest(text))
 
@@ -201,7 +202,7 @@ class SourceConfigView(SourceConfig):
         tab, field = self._manager_field(path)
         if not field.template:
             return None
-        target = main_text_path(self._source, tab.section, field.key, field.suffix)
+        target = main_config_path(self._source, tab.section, field.key, field.suffix)
         if target is None:
             _logger.error(f"文件型配置 {path.dotted} 的后缀或目录越界")
         return target

@@ -15,10 +15,10 @@ from finshin_sdk.dto import OutboundPayloadDTO
 
 from ..._shared.access import require_role
 from ..._shared.filters import CommandMatch
-from ..._shared.messages import BotMessage
-from ..config import AIConfig
+from .._chat import ChatMessage
+from .._config import AIConfig
+from .._utils import make_session_key
 from ..core import clear_session, purge_stale
-from ..utils import make_session_key
 
 
 def _get_file_path(key: SessionKey, record_dir: Path) -> Path:
@@ -37,13 +37,13 @@ async def _history_impl(
     file_path = _get_file_path(key, config.record_dir)
 
     if not file_path.exists():
-        await ctx.respond(BotMessage.HISTORY_EMPTY)
+        await ctx.respond(ChatMessage.HISTORY_EMPTY)
         return
 
     await ctx.respond(
         OutboundPayloadDTO(
             kind=ContentKind.DOCUMENT,
-            text=BotMessage.HISTORY_CAPTION,
+            text=ChatMessage.HISTORY_CAPTION,
             local_path=str(file_path),
             file_name=file_path.name,
         )
@@ -60,7 +60,7 @@ async def _clear_impl(
     key = make_session_key(ctx.event.principal)
     await clear_session(key)
     _get_file_path(key, config.record_dir).unlink(missing_ok=True)
-    await ctx.respond(BotMessage.HISTORY_MEMORY_CLEARED)
+    await ctx.respond(ChatMessage.HISTORY_MEMORY_CLEARED)
 
 
 _clear_history = require_role(CommandRole.ADMIN)(_clear_impl)

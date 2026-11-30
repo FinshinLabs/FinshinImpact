@@ -17,8 +17,8 @@ from finshin_sdk.dto import MessageDTO, SessionDTO, SessionPatchDTO
 from utils.logger import get_logger
 from utils.paths import DB_FILE
 
-from ..config import AIConfig
-from ..utils import matches_persona
+from .._config import AIConfig
+from .._utils import matches_persona
 
 # 同会话两路并发写会算出同一个序号，写入按会话键串行
 _write_locks: dict[SessionKey, asyncio.Lock] = defaultdict(asyncio.Lock)
@@ -42,7 +42,7 @@ async def _repo() -> SessionRepository:
     return _session_repo
 
 
-async def read_session(session_key: SessionKey) -> SessionDTO:
+async def _read_session(session_key: SessionKey) -> SessionDTO:
     """读会话快照
 
     - 库里没建过这串会话即返回空快照
@@ -146,11 +146,11 @@ async def purge_stale(
     - 首条记录的人设与当前不符即清空历史与落盘记录
     - 清理前先记一行日志
     """
-    snapshot = await read_session(session_key)
+    snapshot = await _read_session(session_key)
     if snapshot.messages and not matches_persona(persona, snapshot.messages):
         _logger.info("库内人设与生效正文不符，按兜底清全部历史与记录")
         await _purge_history(record_dir)
-        snapshot = await read_session(session_key)
+        snapshot = await _read_session(session_key)
     return snapshot
 
 

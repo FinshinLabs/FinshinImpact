@@ -2,7 +2,7 @@
 #
 # 扫描器判据查不到真实消费面、或人工评审后确认不改的待核条目在此登记。
 # 只罩已裁定永久不改的。预留待接的符号与尚未拍板的取舍留在待核池子，不签进本清单。
-# 只罩待核，不罩硬性。匹配键为分节加路径，match 为消息里的稳定子串，故意不写行号防漂移。
+# 只罩待核，不罩硬性。匹配键为分节加路径，路径可写通配符，match 为消息里的稳定子串，故意不写行号防漂移。
 # 全量扫描时一条都没命中即转一条硬性「失效豁免」报出，代码改完要顺手删掉对应条目。
 
 [[waiver]]
@@ -48,24 +48,6 @@ match = "CheckDialog"
 reason = "界面类方法互传控件引用，拆开即跨模块来回传引用，规范明文不拆"
 
 [[waiver]]
-section = "拆分粒度"
-path = "src/utils/check/_verify.py"
-match = "run_channels"
-reason = "并发汇聚点，按通道拆函数要多传一层 channel 引用，评审 70 行不改"
-
-[[waiver]]
-section = "枚举"
-path = "src/ui/_dialogs/_settings/__init__.py"
-match = "ConfigMode"
-reason = "纯分支标识只判相等，不比大小也不落盘，auto 属规范允许形态"
-
-[[waiver]]
-section = "枚举"
-path = "src/bootstrap/_slot.py"
-match = "_SlotResult"
-reason = "启动资格结果只作分支标识，只判相等，不比大小也不落盘，auto 属规范允许形态"
-
-[[waiver]]
 section = "文案类"
 path = "src/skin/messages/_check.py"
 match = "启动"
@@ -103,18 +85,24 @@ reason = "同上一份脚本，runner 反射调用迁移动作"
 
 [[waiver]]
 section = "命名与门面导出"
-path = "src/bundled/ai/declaration.py"
+path = "src/bundled/*/declaration.py"
 match = "DECLARATION"
-reason = "插件读取器按文件名加载后取 DECLARATION，导入图查不到这个消费方"
+reason = "插件读取器按文件名加载后取 DECLARATION，声明件同形，导入图查不到这个消费方"
 
 [[waiver]]
 section = "命名与门面导出"
-path = "src/bundled/grant/declaration.py"
-match = "DECLARATION"
-reason = "插件读取器按文件名加载后取 DECLARATION，导入图查不到这个消费方"
+path = "src/bootstrap/__init__.py"
+match = "`main`"
+reason = "打包生成的主脚本 from bootstrap import main，导入图查不到这个消费方"
 
 [[waiver]]
 section = "命名与门面导出"
-path = "src/bundled/help/declaration.py"
-match = "DECLARATION"
-reason = "插件读取器按文件名加载后取 DECLARATION，导入图查不到这个消费方"
+path = "src/exceptions/_config.py"
+match = "`ConfigError`"
+reason = "配置异常族基类只供同族子类继承，族名保留，下划线会带进 traceback"
+
+[[waiver]]
+section = "命名与门面导出"
+path = "src/exceptions/_gui.py"
+match = "`GUIError`"
+reason = "界面异常族基类只供同族子类继承，族名保留，下划线会带进 traceback"

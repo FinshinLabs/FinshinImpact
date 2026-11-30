@@ -15,14 +15,14 @@ from finshin_sdk.contracts import (
     SourceDeclaration,
 )
 
-from ._commands import ROUTES
-from ._services import prewarm
+from ._commands import ROUTES as _ROUTES
+from ._services import prewarm as _prewarm
 
 
 async def _prewarm_menu(event: MomentEvent) -> None:
     """引擎开跑前把帮助图画好"""
     # 画图是同步重活，交线程池防卡事件循环
-    await asyncio.to_thread(prewarm)
+    await asyncio.to_thread(_prewarm)
 
 
 class HelpPlugin(BasePlugin):
@@ -32,7 +32,7 @@ class HelpPlugin(BasePlugin):
         """插件能力与配置来源声明"""
         return PluginContract(
             source=SourceDeclaration(title="帮助", sections=()),
-            routes=ROUTES,
+            routes=_ROUTES,
             subscriptions=(
                 EventSubscription(Moment.ENGINE_STARTING, (), _prewarm_menu),
             ),

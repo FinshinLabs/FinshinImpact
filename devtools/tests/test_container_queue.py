@@ -21,8 +21,8 @@ set_profile("tg.000000")
 
 from config_plan import assemble_for_case  # noqa: E402
 
+from bundled.ai._utils import make_session_key  # noqa: E402
 from bundled.ai.services import _ai_chat, _cleanup  # noqa: E402
-from bundled.ai.utils import make_session_key  # noqa: E402
 from finshin_sdk.contracts import QueuedAction  # noqa: E402
 from finshin_sdk.domain import ChatScope  # noqa: E402
 from finshin_sdk.domain.ids import (  # noqa: E402

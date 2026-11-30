@@ -14,8 +14,6 @@ from finshin_sdk.dto import TaskPatchDTO, TaskRequestDTO
 
 from ._queue import TaskItem
 
-_LedgerFault = Callable[[TaskItem, Exception], None]
-
 
 class TaskLedger:
     """主体级任务账
@@ -23,7 +21,9 @@ class TaskLedger:
     - 中间某条单独失败只进上报
     """
 
-    def __init__(self, db_path: Path, *, on_fault: _LedgerFault) -> None:
+    def __init__(
+        self, db_path: Path, *, on_fault: Callable[[TaskItem, Exception], None]
+    ) -> None:
         self._db_path = db_path
         self._on_fault = on_fault
         self._repos: Repositories | None = None

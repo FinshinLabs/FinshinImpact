@@ -1,7 +1,7 @@
 """日志与文案分节检查
 
 - GUI 可见文案收敛进 skin/messages/，ui 下 f-string 裸写业务话术提示
-- Bot 对话话术收敛进 bundled/_shared/messages.py，插件内长中文提示裸写提示
+- Bot 对话话术按归属收敛：跨插件命令话术进 `_shared`，插件私有话术进各自插件，插件内长中文提示裸写提示
 - 运行日志不收敛：logger/print 调用内中文不报
 - 日志器禁用长级别名，面板列宽只容五字符
 - 日志消息串禁 `%s` 占位传参，要求就地拼好
@@ -56,13 +56,19 @@ def check(files: list[FileData]) -> list[Finding]:
         findings.extend(_check_lazy_log_args(file))
         if file.module.startswith("ui"):
             findings.extend(_check_gui_text(file))
-        if file.module.startswith("bundled") and file.rel not in (
-            "src/bundled/_shared/messages.py",
-        ):
+        if file.module.startswith("bundled") and not _is_message_module(file):
             findings.extend(_check_bot_text(file))
         if file.module.startswith("skin.theme"):
             findings.extend(_check_theme_tokens(file))
     return findings
+
+
+def _is_message_module(file: FileData) -> bool:
+    """定义 XxxMessage 类的文件即文案模块"""
+    return any(
+        isinstance(node, ast.ClassDef) and node.name.endswith("Message")
+        for node in file.tree.body
+    )
 
 
 def _check_log_levels(file: FileData) -> list[Finding]:
@@ -193,7 +199,7 @@ def _check_bot_text(file: FileData) -> list[Finding]:
                 _f(
                     file,
                     node.lineno,
-                    f"插件内裸写对话话术：`{text[:30]}…`，应收敛进 BotMessage",
+                    f"插件内裸写对话话术：`{text[:30]}…`，应收敛进对应插件的文案模块",
                     hard=False,
                 ),
             )

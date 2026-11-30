@@ -41,7 +41,7 @@ from finshin_sdk.dto import (  # noqa: E402
     PrincipalDTO,
 )
 from services.tasks._queue import TaskItem  # noqa: E402
-from services.tasks._service import TaskService  # noqa: E402
+from services.tasks._service import _TaskService  # noqa: E402
 
 _GROUP_CONTAINER = ContainerCode("g100123")
 _OTHER_CONTAINER = ContainerCode("g999")
@@ -114,20 +114,20 @@ class TestTaskService(unittest.IsolatedAsyncioTestCase):
         self.faults: list[tuple[TaskItem, Exception]] = []
         self.ledger = _StubLedger()
 
-    def _service(self, handlers: dict[str, object], **kwargs: int) -> TaskService:
+    def _service(self, handlers: dict[str, object], **kwargs: int) -> _TaskService:
         """把类型到处理函数的映射交进服务，报错全部收进本用例"""
         declared = [
             QueuedAction(kind=kind, run=run)  # type: ignore[arg-type]
             for kind, run in handlers.items()
         ]
-        return TaskService(
+        return _TaskService(
             declared,
             ledger=self.ledger,
             on_fault=lambda item, e: self.faults.append((item, e)),
             **kwargs,
         )
 
-    async def _finish(self, service: TaskService) -> None:
+    async def _finish(self, service: _TaskService) -> None:
         """等所有在跑的消费协程收工"""
         await asyncio.gather(*list(service._runners.values()))
 
@@ -236,7 +236,7 @@ class TestTaskService(unittest.IsolatedAsyncioTestCase):
         async def second(ctx: HandlerContext) -> None:
             order.append("second")
 
-        service = TaskService(
+        service = _TaskService(
             [
                 QueuedAction(kind="demo.chat", run=first),
                 QueuedAction(kind="demo.chat", run=second),

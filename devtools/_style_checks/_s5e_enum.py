@@ -2,7 +2,7 @@
 
 - 枚举基类须为值型 StrEnum/IntEnum
 - IntEnum 成员值须互不相等且随定义顺序严格递增
-- auto() 成员提示人工确认参与大小比较的枚举已写死数字
+- auto() 只在枚举进入 `<`/`>` 等排序比较时提示写死数字
 """
 
 from __future__ import annotations
@@ -15,23 +15,32 @@ from ._common import Finding
 if TYPE_CHECKING:
     from ._common import FileData
 
+# 枚举基类白名单与排序比较算子
 _VALUE_BASES: frozenset[str] = frozenset({"StrEnum", "IntEnum"})
 _ALL_BASES: frozenset[str] = _VALUE_BASES | {"Enum", "Flag", "IntFlag"}
+_ORDER_OPS: tuple[type[ast.cmpop], ...] = (ast.Lt, ast.Gt, ast.LtE, ast.GtE)
 
 
 def check(files: list[FileData]) -> list[Finding]:
     """扫描枚举定义违规"""
     findings: list[Finding] = []
+    ordering = _ordering_names(files)
+    aliases = _import_aliases(files)
     for file in files:
         if file.parse_error:
             continue
         for node in file.tree.body:
             if isinstance(node, ast.ClassDef):
-                findings.extend(_check_class(file, node))
+                findings.extend(_check_class(file, node, ordering, aliases))
     return findings
 
 
-def _check_class(file: FileData, node: ast.ClassDef) -> list[Finding]:
+def _check_class(
+    file: FileData,
+    node: ast.ClassDef,
+    ordering: set[str],
+    aliases: dict[str, set[str]],
+) -> list[Finding]:
     """单个类定义的枚举检查，值型基类再查成员值"""
     bases = {_base_name(base) for base in node.bases}
     if bases & _ALL_BASES:
@@ -45,17 +54,23 @@ def _check_class(file: FileData, node: ast.ClassDef) -> list[Finding]:
                 )
             ]
         if "IntEnum" in bases:
-            return _check_int_values(file, node)
+            return _check_int_values(file, node, ordering, aliases)
         return []
     for sub in node.body:
         if isinstance(sub, ast.ClassDef):
-            return _check_class(file, sub)
+            return _check_class(file, sub, ordering, aliases)
     return []
 
 
-def _check_int_values(file: FileData, node: ast.ClassDef) -> list[Finding]:
+def _check_int_values(
+    file: FileData,
+    node: ast.ClassDef,
+    ordering: set[str],
+    aliases: dict[str, set[str]],
+) -> list[Finding]:
     """IntEnum 成员值互不相等且随定义顺序严格递增"""
     findings: list[Finding] = []
+    ordered = bool((aliases.get(node.name, set()) | {node.name}) & ordering)
     previous: int | None = None
     for item in node.body:
         if not isinstance(item, ast.Assign) or not isinstance(item.value, ast.expr):
@@ -68,14 +83,15 @@ def _check_int_values(file: FileData, node: ast.ClassDef) -> list[Finding]:
             continue
         value = item.value
         if _is_auto(value):
-            findings.append(
-                _f(
-                    file,
-                    item.lineno,
-                    f"`{node.name}.{name}` 用 auto()，参与大小比较须改写成死数字",
-                    hard=False,
+            if ordered:
+                findings.append(
+                    _f(
+                        file,
+                        item.lineno,
+                        f"`{node.name}.{name}` 用 auto()，参与大小比较须改写成死数字",
+                        hard=False,
+                    )
                 )
-            )
             continue
         number = _int_literal(value)
         if number is None:
@@ -92,6 +108,47 @@ def _check_int_values(file: FileData, node: ast.ClassDef) -> list[Finding]:
             )
         previous = number
     return findings
+
+
+def _ordering_names(files: list[FileData]) -> set[str]:
+    """排序比较操作数的根名，含 `模块.枚举.成员` 里的枚举名"""
+    names: set[str] = set()
+    for file in files:
+        if file.parse_error:
+            continue
+        for node in ast.walk(file.tree):
+            if not isinstance(node, ast.Compare):
+                continue
+            if not any(isinstance(op, _ORDER_OPS) for op in node.ops):
+                continue
+            for operand in (node.left, *node.comparators):
+                root = _root_name(operand)
+                if root:
+                    names.add(root)
+    return names
+
+
+def _root_name(expr: ast.expr) -> str:
+    """属性链最左侧的名字，其余表达式回空串"""
+    while isinstance(expr, ast.Attribute):
+        expr = expr.value
+    return expr.id if isinstance(expr, ast.Name) else ""
+
+
+def _import_aliases(files: list[FileData]) -> dict[str, set[str]]:
+    """符号被导入后的本地名，按原名归组"""
+    aliases: dict[str, set[str]] = {}
+    for file in files:
+        if file.parse_error:
+            continue
+        for node in ast.walk(file.tree):
+            if not isinstance(node, ast.ImportFrom):
+                continue
+            for alias in node.names:
+                if alias.name != "*":
+                    local = alias.asname or alias.name
+                    aliases.setdefault(alias.name, set()).add(local)
+    return aliases
 
 
 def _base_name(base: ast.expr) -> str:

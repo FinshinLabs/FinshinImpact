@@ -23,19 +23,19 @@ from system.profile_env import set_profile  # noqa: E402
 
 set_profile("tg.000000")
 
-from bundled.ai.config import (  # noqa: E402
+from bundled.ai._config import (  # noqa: E402
     CONFIG_SOURCE,
     PluginSections,
 )
 from ui._windows import _file_reviews as reviews  # noqa: E402
-from utils.config._schema import build_schema  # noqa: E402
-from utils.config.sources import (  # noqa: E402
+from utils.config import (  # noqa: E402
     SourceEntry,
     SourceKind,
-    assemble,
+    _assemble,
     current_plan,
     source_identity,
 )
+from utils.config._schema import build_schema  # noqa: E402
 from utils.config_state import SourceConfigView, _ConfigManager  # noqa: E402
 
 
@@ -109,13 +109,13 @@ class FileConfigSourcesTest(unittest.TestCase):
             _synthetic_entry(self.root),
         )
         self.manager = _ConfigManager()
-        self.manager._schema = build_schema(assemble(self.entries))
+        self.manager._schema = build_schema(_assemble(self.entries))
         self.manager._schema_plan = current_plan()
         self.manager.load({})
         self.stack = ExitStack()
         self.addCleanup(self.stack.close)
         self.stack.enter_context(
-            patch("utils.config.files.CONFIG_DIR", self.root / "config")
+            patch("utils.config._files.CONFIG_DIR", self.root / "config")
         )
         from bot._managers import _initialization
 
@@ -194,6 +194,7 @@ class FileConfigSourcesTest(unittest.TestCase):
         self.addCleanup(parent.deleteLater)
         queue = reviews.FileReviewQueue(parent)
         opened: list[tuple[str, str, str]] = []
+        focus: list[tuple[object, object]] = []
         pending = list(reviews_found)
 
         def feed(review: object) -> None:
@@ -211,6 +212,7 @@ class FileConfigSourcesTest(unittest.TestCase):
             view = kwargs["view"]
             item = kwargs["item"]
             opened.append((str(view.source), item.section, item.key))
+            focus.append((kwargs["on_top"], kwargs["activate"]))
             if pending:
                 feed(pending.pop(0))
 
@@ -221,6 +223,7 @@ class FileConfigSourcesTest(unittest.TestCase):
             feed(pending.pop(0))
 
         self.assertEqual(opened, self._declared_order())
+        self.assertTrue(focus and all(flag == (True, False) for flag in focus))
         finished.emit.assert_called_once_with()
 
 

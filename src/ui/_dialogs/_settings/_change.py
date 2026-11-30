@@ -14,9 +14,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from finshin_sdk.domain.config import ConfigValue
 from skin.qss import build_change_dialog_qss
 from skin.theme import CHANGE_DIALOG, SETTINGS_DIALOG, ButtonStyle, ObjectName
-from utils.config.models import ConfigValue
 
 from ..._primitives import BaseDialog, make_button
 from .._diff import make_diff_cell, split_diff, to_lines

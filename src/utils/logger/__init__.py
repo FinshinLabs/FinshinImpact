@@ -9,20 +9,23 @@ from typing import cast
 
 from finshin_sdk import LogLevel, bind_logger
 
-from ..paths import BOT_LOG, DEBUG_LOG
-from ._enhancer import BotLogger
-from ._formatter import create_formatter
-from ._handler import create_file_handler
+from ..paths import (
+    BOT_LOG as _BOT_LOG,
+    DEBUG_LOG as _DEBUG_LOG,
+)
+from ._enhancer import BotLogger as _BotLogger
+from ._formatter import create_formatter as _create_formatter
+from ._handler import create_file_handler as _create_file_handler
 
 _initialized = False
 _setup_lock = threading.Lock()
 
 # 派生格式器：文件日志自用，仪表盘那份对外
-_FORMATTER = create_formatter()
-GUI_FORMATTER = create_formatter(marked=True)
+_FORMATTER = _create_formatter()
+GUI_FORMATTER = _create_formatter(marked=True)
 
 
-logging.setLoggerClass(BotLogger)
+logging.setLoggerClass(_BotLogger)
 
 # 档位转标准库日志级别
 _LEVELS: dict[LogLevel, int] = {
@@ -48,12 +51,12 @@ def _public_sink(
 bind_logger(_public_sink)
 
 
-def get_logger(name: str = "") -> BotLogger:
+def get_logger(name: str = "") -> _BotLogger:
     """获取 Bot 日志器"""
     global _initialized
 
     name = "Bot." + name if name else "Bot"
-    logger = cast(BotLogger, logging.getLogger(name))
+    logger = cast(_BotLogger, logging.getLogger(name))
 
     # 快速路径：已初始化，直接返回（无锁开销）
     if _initialized:
@@ -74,8 +77,10 @@ def get_logger(name: str = "") -> BotLogger:
         bot_logger.propagate = False  # 绝对不向根 Logger 冒泡
 
         # 文件 Handler（简化版与详细版）
-        bot_logger.addHandler(create_file_handler(_FORMATTER, BOT_LOG))
-        bot_logger.addHandler(create_file_handler(_FORMATTER, DEBUG_LOG, logging.DEBUG))
+        bot_logger.addHandler(_create_file_handler(_FORMATTER, _BOT_LOG))
+        bot_logger.addHandler(
+            _create_file_handler(_FORMATTER, _DEBUG_LOG, logging.DEBUG)
+        )
 
         _initialized = True  # 此后走无锁快速路径
 

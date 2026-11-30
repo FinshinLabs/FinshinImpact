@@ -24,7 +24,7 @@ set_profile("tg.000000")
 
 from bundled.ai.core import _client  # noqa: E402
 from bundled.ai.core._client import AIClient, StreamUsage  # noqa: E402
-from bundled.ai.services import worker  # noqa: E402
+from bundled.ai.services import _worker  # noqa: E402
 from exceptions import HTTPStatusError  # noqa: E402
 from finshin_sdk.domain.ids import SessionKey  # noqa: E402
 
@@ -86,10 +86,10 @@ async def _collect_with_reading(
         yield {"content": "回话"}
 
     with (
-        patch.object(worker.AIClient, "stream_chat", _fake_stream),
-        patch.object(worker, "_logger", SimpleNamespace(debug=logged.append)),
+        patch.object(_worker.AIClient, "stream_chat", _fake_stream),
+        patch.object(_worker, "_logger", SimpleNamespace(debug=logged.append)),
     ):
-        final_msg, has_error = await worker._collect_reply(
+        final_msg, has_error = await _worker._collect_reply(
             _TURN, SessionKey("tg.000000"), 3, _config()
         )
     return final_msg, has_error, logged

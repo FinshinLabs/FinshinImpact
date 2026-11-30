@@ -90,7 +90,7 @@ class PlatformMessage:
     WAIT_INSTALL = "正在装 {items}…"
     WAIT_REMOVE = "正在卸 {name}…"
 
-    # 用：services.env_setup.wheel_install 装完复核版本对不上
+    # 用：services.env_setup._wheel_install 装完复核版本对不上
     APPLY_MISMATCH = "{name} 装完读到 {found}，不是要装的 {wanted}"
 
     # 用：services.env_setup.platform_apply 这一版要的接口包本机不满足

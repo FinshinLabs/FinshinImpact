@@ -23,8 +23,7 @@ from PySide6.QtWidgets import (
 from finshin_sdk.contracts import FieldErrors
 from finshin_sdk.domain.config import ConfigPath
 from skin.theme import GLOBAL, SETTINGS_DIALOG, ButtonStyle, ObjectName
-from utils.config.models import AppSchema, TabSchema, tabs_by_source
-from utils.config.sources import current_plan
+from utils.config import AppSchema, TabSchema, current_plan, group_tabs_by_source
 from utils.config_state import config_view
 
 from ..._primitives import (
@@ -131,7 +130,7 @@ class ChromeBuilder:
         self._categories.setObjectName(ObjectName.CATEGORY_LIST)
         self._categories.setFixedWidth(SETTINGS_DIALOG.category_width)
 
-        for source, tabs in tabs_by_source(schema).items():
+        for source, tabs in group_tabs_by_source(schema).items():
             title = tabs[0].source_title
             item = QListWidgetItem(title)
             self._categories.addItem(item)

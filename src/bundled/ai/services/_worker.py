@@ -16,11 +16,10 @@ from finshin_sdk.dto import InboundEventDTO
 from finshin_sdk.exceptions import DomainError, MessageVanishedError
 from utils.logger import get_logger
 
-from ..._shared.messages import BotMessage
-from ..config import AIConfig
-from ..core import AIClient, StreamUsage, purge_stale, save_session
-from ..markdown import strip_model_marks
-from ..utils import (
+from .._chat import ChatMessage
+from .._config import AIConfig
+from .._markdown import strip_model_marks
+from .._utils import (
     build_turns,
     compose_user_text,
     fit_history,
@@ -29,6 +28,7 @@ from ..utils import (
     make_session_key,
     open_window,
 )
+from ..core import AIClient, StreamUsage, purge_stale, save_session
 
 _logger = get_logger("Plg.AI.Worker")
 
@@ -127,7 +127,7 @@ async def worker_loop(ctx: HandlerContext, config: AIConfig) -> None:
     limit = config.context_tokens
     history, tokens = fit_history(prompt_text, window[1:], prompt, limit)
     if tokens > limit:
-        await ctx.send(BotMessage.AI_CONTEXT_OVERFLOW, quote=True)
+        await ctx.send(ChatMessage.AI_CONTEXT_OVERFLOW, quote=True)
         return
     window = (window[0], *history)
 
@@ -136,7 +136,7 @@ async def worker_loop(ctx: HandlerContext, config: AIConfig) -> None:
     try:
         final_msg, has_error = await _collect_reply(msg, session_key, tokens, config)
         if has_error or not final_msg:
-            await ctx.send(BotMessage.AI_UNAVAILABLE, quote=True)
+            await ctx.send(ChatMessage.AI_UNAVAILABLE, quote=True)
             return
 
         # 漏网样式在入库前洗掉，发出、落记录与回喂模型的三路拿到的都是纯文本
@@ -159,4 +159,4 @@ async def worker_loop(ctx: HandlerContext, config: AIConfig) -> None:
         raise
     except Exception as e:
         _logger.send_error("Worker 运行时错误", e)
-        await ctx.send(BotMessage.AI_UNAVAILABLE, quote=True)
+        await ctx.send(ChatMessage.AI_UNAVAILABLE, quote=True)

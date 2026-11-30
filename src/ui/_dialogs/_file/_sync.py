@@ -76,10 +76,10 @@ class FileSyncDialog(FileConfigDialog):
             )
             return
         dialog = FileSyncDialog(view, item, parent)
-        dialog.raise_()
-        dialog.activateWindow()
-        accepted = dialog.exec() == dialog.DialogCode.Accepted
-        if accepted:
+
+        # 启动复核不抢前台：短暂置顶让人看得见，到点原地退回
+        result = dialog.present(on_top=True, activate=False)
+        if result == dialog.DialogCode.Accepted:
             dialog._commit(template, SETTINGS_DIALOG.file_label_template)
         else:
             gui_bridge.file_template_reviewed.emit(source, item, view.template_root)

@@ -6,14 +6,18 @@
 """
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from skin.qss import build_wait_dialog_qss
 from skin.theme import GLOBAL, WAIT_DIALOG, ButtonStyle, ObjectName
 
 from .._lifecycle import Ticker
-from .._primitives import BaseDialog, make_button, set_margins
+from .._primitives import (
+    BaseDialog,
+    ClosePolicy,
+    make_button,
+    set_margins,
+)
 
 
 class WaitDialog(BaseDialog):
@@ -22,7 +26,12 @@ class WaitDialog(BaseDialog):
     def __init__(
         self, text: str, parent: QWidget | None = None, cancelable: bool = False
     ) -> None:
-        super().__init__(parent=parent, title=WAIT_DIALOG.title)
+        super().__init__(
+            parent=parent,
+            title=WAIT_DIALOG.title,
+            close_policy=ClosePolicy.LOCK,
+            close_button=False,
+        )
         self._cancelable = cancelable
         self._done = False
         self._idx = 0
@@ -51,12 +60,11 @@ class WaitDialog(BaseDialog):
 
         # 可取消版进行中即亮按钮，一键语义随结果翻转
         if cancelable:
-            self._btn.clicked.connect(self.reject)
+            self._btn.clicked.connect(self._cancel)
         else:
             self._btn.clicked.connect(self.accept)
             self._btn.hide()
         layout.addWidget(self._btn, alignment=Qt.AlignmentFlag.AlignCenter)
-        self.set_closable(cancelable)
 
         self._tick = Ticker(self, WAIT_DIALOG.tick_ms, self._advance)
         self._tick.start()
@@ -83,6 +91,7 @@ class WaitDialog(BaseDialog):
         # 两行内用默认高，多出的行数按行高撑开防截断
         extra = max(0, text.count("\n") - 1) * WAIT_DIALOG.line_height
         self.setFixedSize(WAIT_DIALOG.width, WAIT_DIALOG.height + extra)
+        self.set_close_policy(ClosePolicy.FREE)
 
         if self._cancelable:
             # 结果即终态：收窗交给上层通知弹窗承载全文
@@ -90,14 +99,8 @@ class WaitDialog(BaseDialog):
             return
 
         self._btn.show()
-        self.set_closable(True)  # 结果已出，放行关闭
 
-    def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
-        """关闭等待窗
-
-        - 不可取消版结果未出前拒关，防后台线程失去宿主
-        """
-        if not self._cancelable and not self._done:
-            event.ignore()
-            return
-        super().closeEvent(event)
+    def _cancel(self) -> None:
+        """取消按钮结束等待并关闭"""
+        self.set_close_policy(ClosePolicy.FREE)
+        self.reject()

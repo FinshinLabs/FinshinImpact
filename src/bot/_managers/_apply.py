@@ -6,7 +6,7 @@
 """
 
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from exceptions import ConfigOutputError
 from finshin_sdk.contracts import (
@@ -20,20 +20,17 @@ from system.profile_env import INSTANCE_PROFILE_NAME, get_profile, read_token
 from ui import gui_bridge
 from utils.config import (
     ProbeRecord,
+    SourceKind,
     SourceSaveRequest,
+    discard_pending,
     ensure_source_files,
     load_config,
+    load_pending,
     merge_source_config,
     save_config,
+    save_pending,
+    source_identity,
 )
-from utils.config.pending import (
-    PendingAction,
-    PendingConfig,
-    clear_pending,
-    read_pending,
-    write_pending,
-)
-from utils.config.sources import SourceKind, source_identity
 from utils.config_state import config_manager, config_view
 from utils.network import link_report
 from utils.paths import PLATFORM, PROFILE_DIR
@@ -44,6 +41,8 @@ from ..error_guard import error_guard
 
 if TYPE_CHECKING:
     from ._manager import BotManager
+
+_PendingState = tuple[Literal["restart", "dispatch"], tuple[ConfigRef, ...]]
 
 
 def get_token_func() -> str:
@@ -66,17 +65,17 @@ def _is_token_fatal(errors: FieldErrors) -> bool:
 
 
 def _combined_pending(
-    action: PendingAction, changed: tuple[ConfigRef, ...]
-) -> tuple[PendingConfig, PendingConfig | None]:
+    action: Literal["restart", "dispatch"], changed: tuple[ConfigRef, ...]
+) -> tuple[_PendingState, _PendingState | None]:
     """把新动作并入尚未结清的待办"""
-    previous = read_pending()
+    previous = load_pending()
     items = set(changed)
     if previous is not None:
-        items.update(previous.changed)
+        items.update(previous[1])
     ordered = tuple(sorted(items, key=lambda item: (item.section, item.key)))
-    if action == "restart" or (previous is not None and previous.action == "restart"):
-        return PendingConfig("restart", ordered), previous
-    return PendingConfig("dispatch", ordered), previous
+    if action == "restart" or (previous is not None and previous[0] == "restart"):
+        return ("restart", ordered), previous
+    return ("dispatch", ordered), previous
 
 
 class ConfigApplier:
@@ -105,9 +104,9 @@ class ConfigApplier:
         if host._shutdown:
             return
 
-        pending = read_pending()
-        if pending is not None and pending.action == "restart":
-            clear_pending()
+        pending = load_pending()
+        if pending is not None and pending[0] == "restart":
+            discard_pending()
             self._pending_restart = False
             pending = None
 
@@ -125,7 +124,7 @@ class ConfigApplier:
             if not applied:
                 gui_bridge.request_notice.emit(CheckMessage.CONFIG_APPLY_FAILED, False)
             else:
-                clear_pending()
+                discard_pending()
 
     async def _restart_verified(self, *, force: bool = False) -> None:
         """重启已通过校验的服务"""
@@ -220,8 +219,8 @@ class ConfigApplier:
     async def _write_source(
         self,
         request: SourceSaveRequest,
-        pending: PendingConfig,
-        previous: PendingConfig | None,
+        pending: _PendingState,
+        previous: _PendingState | None,
     ) -> bool:
         """先落待办戳再写配置，任一失败都不报保存成功"""
         host = self._host
@@ -231,16 +230,16 @@ class ConfigApplier:
         )
         stamped = False
         try:
-            write_pending(pending)
+            save_pending(*pending)
             stamped = True
             save_config(candidate)
         except (OSError, ConfigOutputError) as e:
             if stamped:
                 try:
                     if previous is None:
-                        clear_pending()
+                        discard_pending()
                     else:
-                        write_pending(previous)
+                        save_pending(*previous)
                 except OSError:
                     host._logger.error("配置待办恢复失败，详情见日志", exc_info=True)
             host._logger.error(CheckMessage.WRITE_FAILED.format(err=e))
@@ -260,47 +259,48 @@ class ConfigApplier:
         """关面板前做完待重启与待派发"""
         host = self._host
         try:
-            pending = read_pending()
+            pending = load_pending()
             if self._pending_restart:
-                pending = PendingConfig(
-                    "dispatch", pending.changed if pending is not None else ()
+                pending = (
+                    "dispatch",
+                    pending[1] if pending is not None else (),
                 )
-                write_pending(pending)
+                save_pending(*pending)
                 await self._restart_verified(force=True)
                 self._pending_restart = False
             ok = pending is None or await self._dispatch_pending(pending)
             if ok and pending is not None:
-                clear_pending()
+                discard_pending()
         except Exception as exc:
             host._logger.send_error("关闭面板时应用配置失败", exc)
             gui_bridge.config_finished.emit(False)
             return
         gui_bridge.config_finished.emit(ok)
 
-    async def _dispatch_pending(self, pending: PendingConfig) -> bool:
+    async def _dispatch_pending(self, pending: _PendingState) -> bool:
         """按落盘待办重放同一批改动"""
         return await self._host._service_manager.dispatch(
-            Moment.CONFIG_APPLIED, frozenset(pending.changed)
+            Moment.CONFIG_APPLIED, frozenset(pending[1])
         )
 
     async def _dispatch_now(
         self,
-        pending: PendingConfig,
-        previous: PendingConfig | None,
+        pending: _PendingState,
+        previous: _PendingState | None,
         changed: tuple[ConfigRef, ...],
     ) -> bool:
         """立即重放本批改动，成后清待办或恢复原来的待重启"""
         immediate = (
             pending
-            if previous is None or previous.action == "dispatch"
-            else PendingConfig("dispatch", changed)
+            if previous is None or previous[0] == "dispatch"
+            else ("dispatch", changed)
         )
         if not await self._dispatch_pending(immediate):
             return False
-        if previous is None or previous.action == "dispatch":
-            clear_pending()
+        if previous is None or previous[0] == "dispatch":
+            discard_pending()
         else:
-            write_pending(previous)
+            save_pending(*previous)
         return True
 
     async def _settle_failure(self, reload_disk: bool = False) -> None:
@@ -349,7 +349,7 @@ class ConfigApplier:
             view.stamp_template(item)
         if changed:
             pending, previous = _combined_pending("dispatch", (item,))
-            write_pending(pending)
+            save_pending(*pending)
             if dispatch and not await self._dispatch_now(pending, previous, (item,)):
                 gui_bridge.request_notice.emit(CheckMessage.CONFIG_APPLY_FAILED, False)
                 return

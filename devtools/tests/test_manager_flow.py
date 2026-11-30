@@ -42,9 +42,7 @@ from finshin_sdk.domain.config import ConfigPath, ConfigRef  # noqa: E402
 from finshin_sdk.domain.ids import PlatformCode  # noqa: E402
 from skin.messages import DialogMessage  # noqa: E402
 from ui import gui_bridge  # noqa: E402
-from utils.config import SourceSaveRequest  # noqa: E402
-from utils.config.pending import PendingConfig  # noqa: E402
-from utils.config.sources import SourceEntry, SourceKind  # noqa: E402
+from utils.config import SourceEntry, SourceKind, SourceSaveRequest  # noqa: E402
 
 _ADAPTER_LOADED = adapter_present()
 
@@ -96,9 +94,9 @@ class ManagerFlowTestBase(unittest.IsolatedAsyncioTestCase):
             patch.object(type(self.manager._initializer), "execute", new=AsyncMock()),
             patch.object(sm, "execute", new=AsyncMock()),
             patch.object(vm, "stop_service"),
-            patch.object(_apply, "read_pending", return_value=None),
-            patch.object(_apply, "write_pending"),
-            patch.object(_apply, "clear_pending"),
+            patch.object(_apply, "load_pending", return_value=None),
+            patch.object(_apply, "save_pending"),
+            patch.object(_apply, "discard_pending"),
             patch.object(
                 _apply,
                 "enabled_manifests",
@@ -178,26 +176,26 @@ class TestApplyConfig(ManagerFlowTestBase):
 
     async def test_pending_dispatch_clears_after_success(self) -> None:
         """启动补派发成功后清待办，避免下次启动再跑一次"""
-        pending = PendingConfig("dispatch", (PERSONA_ITEM,))
-        with patch.object(_apply, "read_pending", return_value=pending):
+        pending = ("dispatch", (PERSONA_ITEM,))
+        with patch.object(_apply, "load_pending", return_value=pending):
             await self.manager._applier.apply_config()
 
         self.dispatch.assert_awaited_once_with(
             _apply.Moment.CONFIG_APPLIED, frozenset((PERSONA_ITEM,))
         )
-        _apply.clear_pending.assert_called_once_with()
+        _apply.discard_pending.assert_called_once_with()
 
     async def test_failed_pending_dispatch_stays_for_retry(self) -> None:
         """启动补派发失败时保留待办"""
-        pending = PendingConfig("dispatch", (PERSONA_ITEM,))
+        pending = ("dispatch", (PERSONA_ITEM,))
         self.dispatch.return_value = False
         with (
-            patch.object(_apply, "read_pending", return_value=pending),
+            patch.object(_apply, "load_pending", return_value=pending),
             patch.object(_apply.gui_bridge, "request_notice") as notice,
         ):
             await self.manager._applier.apply_config()
 
-        _apply.clear_pending.assert_not_called()
+        _apply.discard_pending.assert_not_called()
         notice.emit.assert_called_once_with(
             _apply.CheckMessage.CONFIG_APPLY_FAILED, False
         )
@@ -304,7 +302,7 @@ class TestApplyConfig(ManagerFlowTestBase):
         with (
             patch.object(_apply, "load_config", return_value={}),
             patch.object(_apply, "merge_source_config", return_value=candidate),
-            patch.object(_apply, "write_pending", side_effect=OSError("disk")),
+            patch.object(_apply, "save_pending", side_effect=OSError("disk")),
             patch.object(_apply, "save_config") as save,
         ):
             await self.manager._applier.apply_source(
@@ -316,14 +314,14 @@ class TestApplyConfig(ManagerFlowTestBase):
 
     async def test_plugin_save_keeps_previous_restart_pending(self) -> None:
         """插件当场派发自己的改动，不吞掉适配器来源的重启待办"""
-        previous = PendingConfig("restart", (PROXY_ITEM,))
+        previous = ("restart", (PROXY_ITEM,))
         candidate = {"plugin.ai.data": {"record_keep": 31.0}}
         with (
-            patch.object(_apply, "read_pending", return_value=previous),
+            patch.object(_apply, "load_pending", return_value=previous),
             patch.object(_apply, "load_config", return_value={}),
             patch.object(_apply, "merge_source_config", return_value=candidate),
             patch.object(_apply, "save_config"),
-            patch.object(_apply, "write_pending") as write,
+            patch.object(_apply, "save_pending") as save,
         ):
             await self.manager._applier.apply_source(
                 SourceSaveRequest(
@@ -337,25 +335,25 @@ class TestApplyConfig(ManagerFlowTestBase):
         self.dispatch.assert_awaited_once_with(
             _apply.Moment.CONFIG_APPLIED, frozenset((RECORD_KEEP_ITEM,))
         )
-        combined = write.call_args_list[0].args[0]
-        self.assertEqual(combined.action, "restart")
-        self.assertEqual(set(combined.changed), {PROXY_ITEM, RECORD_KEEP_ITEM})
-        self.assertEqual(write.call_args_list[1], call(previous))
-        _apply.clear_pending.assert_not_called()
+        combined = save.call_args_list[0].args
+        self.assertEqual(combined[0], "restart")
+        self.assertEqual(set(combined[1]), {PROXY_ITEM, RECORD_KEEP_ITEM})
+        self.assertEqual(save.call_args_list[1], call(*previous))
+        _apply.discard_pending.assert_not_called()
 
     async def test_finish_stamps_dispatch_before_restart(self) -> None:
         """重启前先落待派发戳，重启途中退出也能由下次启动补派发"""
-        previous = PendingConfig("restart", (PROXY_ITEM,))
+        previous = ("restart", (PROXY_ITEM,))
         self.manager._applier._pending_restart = True
 
         async def restart(**_kwargs) -> None:
-            _apply.write_pending.assert_called_once()
-            stamped = _apply.write_pending.call_args.args[0]
-            self.assertEqual(stamped.action, "dispatch")
-            self.assertEqual(stamped.changed, previous.changed)
+            _apply.save_pending.assert_called_once()
+            stamped = _apply.save_pending.call_args.args
+            self.assertEqual(stamped[0], "dispatch")
+            self.assertEqual(stamped[1], previous[1])
 
         with (
-            patch.object(_apply, "read_pending", return_value=previous),
+            patch.object(_apply, "load_pending", return_value=previous),
             patch.object(
                 self.manager._applier,
                 "_restart_verified",
@@ -366,16 +364,16 @@ class TestApplyConfig(ManagerFlowTestBase):
             await self.manager._applier.finish_config()
 
         self.dispatch.assert_awaited_once_with(
-            _apply.Moment.CONFIG_APPLIED, frozenset(previous.changed)
+            _apply.Moment.CONFIG_APPLIED, frozenset(previous[1])
         )
         finished.emit.assert_called_once_with(True)
 
     async def test_finish_restart_failure_reports_and_keeps_pending(self) -> None:
         """重启失败不关面板，待办保留供下次重试"""
-        previous = PendingConfig("restart", (PROXY_ITEM,))
+        previous = ("restart", (PROXY_ITEM,))
         self.manager._applier._pending_restart = True
         with (
-            patch.object(_apply, "read_pending", return_value=previous),
+            patch.object(_apply, "load_pending", return_value=previous),
             patch.object(
                 self.manager._applier,
                 "_restart_verified",
@@ -757,7 +755,7 @@ class TestCommitFileConfig(ManagerFlowTestBase):
 
         self.assertEqual(saved["v"], "新正文")
         self.dispatch.assert_not_awaited()
-        _apply.write_pending.assert_called_once()
+        _apply.save_pending.assert_called_once()
         applied_notice.emit.assert_not_called()
 
     async def test_startup_commit_summarizes_one_notice(self) -> None:
@@ -820,8 +818,8 @@ class TestCommitFileConfig(ManagerFlowTestBase):
         )
 
         self.assertEqual(saved["v"], "新正文")
-        _apply.write_pending.assert_called_once()
-        _apply.clear_pending.assert_not_called()
+        _apply.save_pending.assert_called_once()
+        _apply.discard_pending.assert_not_called()
         notice.emit.assert_called_once_with(
             _apply.CheckMessage.CONFIG_APPLY_FAILED, False
         )

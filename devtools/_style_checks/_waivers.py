@@ -1,6 +1,6 @@
 """待核豁免清单
 
-- 读取清单文件，按分节、路径与消息子串罩住已审过的待核条目
+- 读取清单文件，按分节、路径（可通配）与消息子串罩住已审过的待核条目
 - 条目本轮没罩住任何违规即判失效，回吐给调用方报出
 """
 
@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import tomllib
 from dataclasses import dataclass
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 from ._common import Finding
@@ -35,9 +36,13 @@ class Waiver:
             not finding.hard
             and not _file_size_finding(finding)
             and self.section == finding.section
-            and self.path == finding.rel
+            and self.matches_path(finding.rel)
             and (not self.match or self.match in finding.message)
         )
+
+    def matches_path(self, rel: str) -> bool:
+        """路径可写通配符，一族同形文件共用一条豁免"""
+        return fnmatchcase(rel, self.path)
 
 
 def _file_size_finding(finding: Finding) -> bool:

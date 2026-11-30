@@ -4,8 +4,6 @@
 - 未拍板不许关窗，拍完进二次确认才交出选定正文
 """
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QCloseEvent, QKeyEvent
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -21,7 +19,11 @@ from skin.qss import build_change_dialog_qss
 from skin.theme import CHANGE_DIALOG, SETTINGS_DIALOG, ButtonStyle
 from utils.config_state import SourceConfigView
 
-from ..._primitives import make_button, set_margins
+from ..._primitives import (
+    ClosePolicy,
+    make_button,
+    set_margins,
+)
 from .._diff import diff_html, make_long_diff_cell, split_diff_aligned, to_lines
 from .._notice import NoticeDialog
 from ._base import FileConfigDialog
@@ -56,12 +58,13 @@ class FileResolveDialog(FileConfigDialog):
             view,
             item,
             parent,
+            close_policy=ClosePolicy.LOCK,
+            close_button=False,
         )
         self.setMinimumSize(
             SETTINGS_DIALOG.file_resolve_width,
             SETTINGS_DIALOG.file_resolve_height,
         )
-        self.setWindowFlags(self.windowFlags() & ~Qt.WindowType.WindowCloseButtonHint)
 
         # 选定那份的正文与栏名，栏名兼作落盘提示里的来源词
         self._old = old
@@ -93,6 +96,8 @@ class FileResolveDialog(FileConfigDialog):
         *,
         view: SourceConfigView,
         item: ConfigRef,
+        on_top: bool = False,
+        activate: bool = True,
     ) -> None:
         """两份不一致才开窗比对
 
@@ -104,7 +109,7 @@ class FileResolveDialog(FileConfigDialog):
             return
         FileResolveDialog(
             old, new, old_label, new_label, parent, view=view, item=item
-        ).exec()
+        ).present(on_top=on_top, activate=activate)
 
     def _make_tip_row(self) -> QHBoxLayout:
         """提示语与折叠开关同排"""
@@ -282,17 +287,3 @@ class FileResolveDialog(FileConfigDialog):
         """确认即发落盘信号并收窗"""
         self._commit(self._chosen[0], self._chosen[1])
         self.accept()
-
-    def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
-        """拦下标题栏关闭
-
-        - 关闭事件一律忽略，收窗只走确认按钮
-        """
-        event.ignore()
-
-    def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
-        """拦下 Esc"""
-        if event.key() == Qt.Key.Key_Escape:
-            event.accept()
-            return
-        super().keyPressEvent(event)

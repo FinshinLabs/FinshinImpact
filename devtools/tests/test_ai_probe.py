@@ -19,8 +19,8 @@ from system.profile_env import set_profile  # noqa: E402
 
 set_profile("tg.000000")
 
-from bundled.ai import probe  # noqa: E402
-from bundled.ai.config import SOURCE, PluginKeys, PluginSections  # noqa: E402
+from bundled.ai import _probe  # noqa: E402
+from bundled.ai._config import SOURCE, PluginKeys, PluginSections  # noqa: E402
 from exceptions import (  # noqa: E402
     ConnectionFailedError,
     HTTPBodyError,
@@ -94,10 +94,10 @@ def _run(probe_behave, models_behave=None) -> tuple[ProbeResult, int]:
 
     models = _ModelsCall(models_behave or _returning({"data": []}))
     with (
-        patch.object(probe.AIClient, "probe", classmethod(fake_probe)),
-        patch.object(probe.AIClient, "list_models", models),
+        patch.object(_probe.AIClient, "probe", classmethod(fake_probe)),
+        patch.object(_probe.AIClient, "list_models", models),
     ):
-        result = asyncio.run(probe._run("https://example.invalid/v1", "k", "m"))
+        result = asyncio.run(_probe._run("https://example.invalid/v1", "k", "m"))
     return result, models.calls
 
 
@@ -162,7 +162,7 @@ class ProbeDirectFieldCase(unittest.TestCase):
 
     def test_unknown_exception_log_hides_body(self) -> None:
         """表外异常只给一句，日志只留类名"""
-        with patch.object(probe._logger, "debug") as debug:
+        with patch.object(_probe._logger, "debug") as debug:
             result, _ = _run(_raising(RuntimeError("SECRET-BODY")))
 
         self.assertFalse(result.accepted)
@@ -258,7 +258,7 @@ class ProbeExclusionCase(unittest.TestCase):
 
     def test_models_unknown_exception_log_hides_body(self) -> None:
         """模型列表抛表外异常：日志只留类名"""
-        with patch.object(probe._logger, "debug") as debug:
+        with patch.object(_probe._logger, "debug") as debug:
             _run(
                 _raising(HTTPStatusError(500, '{"error":"server"}')),
                 _raising(RuntimeError("SECRET-BODY")),
@@ -285,7 +285,7 @@ class ProbeFinishCase(unittest.TestCase):
         """有字段错：只交字段错，结论句留空归本体出"""
         errors = {_item(PluginKeys.KEY): _KEY_401}
         result = ProbeResult(accepted=False, detail="HTTP 401 x", field_errors=errors)
-        verdict = probe._finish(_outcome(result))
+        verdict = _probe._finish(_outcome(result))
         self.assertEqual(verdict.failure_detail, "")
         self.assertEqual(verdict.field_errors, errors)
 
@@ -297,14 +297,14 @@ class ProbeFinishCase(unittest.TestCase):
             _item(PluginKeys.MODEL): _UNKNOWN_FIELD,
         }
         result = ProbeResult(accepted=False, detail="x", field_errors=errors)
-        verdict = probe._finish(_outcome(result))
+        verdict = _probe._finish(_outcome(result))
         self.assertEqual(verdict.failure_detail, _UNKNOWN_NOTE)
         self.assertEqual(verdict.field_errors, errors)
 
     def test_no_field_error_gives_empty_verdict(self) -> None:
         """一句字段错都没有：裁决两项都空"""
         result = ProbeResult(accepted=False, detail="HTTP 500 x")
-        verdict = probe._finish(_outcome(result))
+        verdict = _probe._finish(_outcome(result))
         self.assertEqual(verdict.failure_detail, "")
         self.assertEqual(verdict.field_errors, {})
 

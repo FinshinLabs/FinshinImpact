@@ -9,9 +9,13 @@
 - 文档写法两条判据各命中一次，代码区里的链接字面不报
 - 分号只放行 docstring 里单个分号的引用形状，md 围栏与行内代码段照报
 - 文案类判据只收 XxxMessage，同文件的行为枚举不按文案查
+- 插件裸写话术只查非文案模块，定义 XxxMessage 类的文件不报
 - 模块级别名按消费者定私有性，类型构造与被他模块取用的别名不判
-- 门面出口四类硬性各命中一次：私有模块转发公开符号、惰性表指向公开模块、包外经门面取公开子模块符号、声明 `__all__`
-- 豁免清单只罩待核，条目须可解析，本轮装载到的路径没命中才判失效转硬性
+- 门面出口六类硬性各命中一次：私有模块转发公开符号、惰性表指向公开模块、包外经门面取公开子模块符号、声明 `__all__`、门面裸导入、包外取门面私有名
+- 门面自用导入未在本文件引用报硬性，字符串注解里的前向引用算已用
+- 门面再导出无包外生产消费者报待核，取用方与惰性表键都算出口面
+- 枚举 auto 只在进入排序比较时提示写死数字，只判相等不报
+- 豁免清单只罩待核，路径可写通配符，本轮装载到的路径没命中才判失效转硬性
 - devtools 树可直连私有模块：不报越界，其引用不把 src 公共名算成对外
 - 扫描目标路径写错即报错退出
 """
@@ -293,6 +297,33 @@ class TestSectionLive(unittest.TestCase):
                 self.assertIn(section, SECTIONS)
 
 
+class TestEnumAuto(unittest.TestCase):
+    """auto 只在枚举进入排序比较时才提示写死数字"""
+
+    def _messages(self, compare: str) -> list[str]:
+        source = (
+            _skeleton("src/core/_probe_enum_auto.py")
+            + "from enum import IntEnum, auto\n\n\n"
+            + "class _Level(IntEnum):\n"
+            + _CLASS_DOC
+            + "    LOW = auto()\n    HIGH = auto()\n\n\n"
+            + "def _pick(level: _Level) -> bool:\n"
+            + _FUNC_DOC
+            + f"    return {compare}\n"
+        )
+        return _scan([("src/core/_probe_enum_auto.py", source)]).get("枚举", [])
+
+    def test_equality_keeps_auto(self) -> None:
+        """只判相等不算比大小，auto 不提示"""
+        messages = self._messages("level == _Level.LOW")
+        self.assertEqual([m for m in messages if "auto()" in m], [])
+
+    def test_ordering_flags_auto(self) -> None:
+        """进入小于比较才算比大小，两个 auto 成员都提示"""
+        messages = self._messages("level < _Level.HIGH")
+        self.assertEqual(len([m for m in messages if "auto()" in m]), 2)
+
+
 class TestMessageClasses(unittest.TestCase):
     """文案类判据只收 XxxMessage"""
 
@@ -452,6 +483,39 @@ class TestLazyLogArgs(unittest.TestCase):
             ]
         )
         self.assertIsNone(bucket.get("日志与文案"))
+
+
+class TestBotTextModules(unittest.TestCase):
+    """插件裸写话术查业务文件，文案模块按类名自动豁免"""
+
+    def test_naked_copy_in_plugin_flagged(self) -> None:
+        """业务文件里的长中文提示照报"""
+        bucket = _scan(
+            [
+                (
+                    "src/bundled/_probe_bot.py",
+                    _skeleton("src/bundled/_probe_bot.py")
+                    + f"def _go() -> None:\n{_FUNC_DOC}"
+                    + "    _send('请重启程序后再试一次。')\n",
+                )
+            ]
+        )
+        self.assertTrue(
+            any("插件内裸写对话话术" in text for text in bucket.get("日志与文案", []))
+        )
+
+    def test_message_module_exempt(self) -> None:
+        """定义 XxxMessage 类的文件不按裸写查"""
+        source = (
+            _skeleton("src/bundled/_probe_msg.py")
+            + "class ProbeMessage:\n"
+            + _CLASS_DOC
+            + '    # 使用位置\n    RETRY = "请重启程序后再试一次。"\n'
+        )
+        bucket = _scan([("src/bundled/_probe_msg.py", source)])
+        self.assertFalse(
+            any("插件内裸写对话话术" in text for text in bucket.get("日志与文案", []))
+        )
 
 
 class TestChangelogCarrier(unittest.TestCase):
@@ -625,7 +689,7 @@ class TestAliasPrivacy(unittest.TestCase):
 
 
 class TestFacadeOutlets(unittest.TestCase):
-    """门面出口四类硬性"""
+    """门面出口判据"""
 
     _LAZY = (
         "import importlib\n\n"
@@ -638,9 +702,11 @@ class TestFacadeOutlets(unittest.TestCase):
         "    return getattr(module, name)\n"
     )
 
-    def _naming(self, samples: list[tuple[str, str]]) -> list[str]:
+    def _naming(
+        self, samples: list[tuple[str, str]], targets: tuple[str, ...] = ("src",)
+    ) -> list[str]:
         """取命名分节的条目文本"""
-        return _scan(samples).get("命名与门面导出", [])
+        return _scan(samples, targets).get("命名与门面导出", [])
 
     def test_lazy_public_target_flagged(self) -> None:
         """惰性表指向公开模块报硬性"""
@@ -723,6 +789,178 @@ class TestFacadeOutlets(unittest.TestCase):
                     flagged,
                     found,
                 )
+
+    def test_facade_import_requires_explicit_alias(self) -> None:
+        """门面在 TYPE_CHECKING 里裸导入相对模块符号也报硬性"""
+        facade = "src/ui/__init__.py"
+        source = (
+            _skeleton(facade)
+            + "from typing import TYPE_CHECKING\n\n"
+            + "if TYPE_CHECKING:\n"
+            + "    from ._thing import Thing\n"
+        )
+        found = self._naming([(facade, source)])
+        self.assertTrue(any("门面导入 `Thing` 必须写" in text for text in found), found)
+
+    def test_facade_import_explicit_aliases_pass(self) -> None:
+        """代发、自用、子模块导入与 future 导入不误报"""
+        facade = "src/ui/__init__.py"
+        source = (
+            _skeleton(facade)
+            + "from __future__ import annotations\n\n"
+            + "from . import _thing\n"
+            + "from ._thing import Other as Other, Thing as _Thing\n"
+        )
+        found = self._naming([(facade, source)])
+        self.assertFalse(any("门面导入" in text for text in found), found)
+
+    def test_unused_private_facade_import_flagged(self) -> None:
+        """门面自用导入在本文件没被引用即报硬性"""
+        facade = "src/ui/__init__.py"
+        found = self._naming(
+            [(facade, _skeleton(facade) + "from ._thing import Thing as _Thing\n")]
+        )
+        self.assertTrue(
+            any("门面自用导入 `_Thing` 未在本文件引用" in text for text in found),
+            found,
+        )
+
+    def test_private_facade_import_used_passes(self) -> None:
+        """自用导入在文件里被取值即通过"""
+        facade = "src/ui/__init__.py"
+        found = self._naming(
+            [
+                (
+                    facade,
+                    _skeleton(facade)
+                    + "from ._thing import Thing as _Thing\n\n_USE = _Thing\n",
+                )
+            ]
+        )
+        self.assertFalse(any("门面自用导入" in text for text in found), found)
+
+    def test_private_facade_import_annotation_string_passes(self) -> None:
+        """字符串注解里的前向引用算已用"""
+        facade = "src/ui/__init__.py"
+        found = self._naming(
+            [
+                (
+                    facade,
+                    _skeleton(facade)
+                    + 'from ._thing import Thing as _Thing\n\n_USE: "_Thing" = None\n',
+                )
+            ]
+        )
+        self.assertFalse(any("门面自用导入" in text for text in found), found)
+
+    def test_orphan_public_reexport_flagged(self) -> None:
+        """显式代发但包外没人取用报待核"""
+        facade = "src/ui/__init__.py"
+        found = self._naming(
+            [(facade, _skeleton(facade) + "from ._thing import Thing as Thing\n")]
+        )
+        self.assertTrue(
+            any("门面再导出 `Thing` 包外无生产消费者" in text for text in found),
+            found,
+        )
+
+    def test_orphan_lazy_table_key_flagged(self) -> None:
+        """惰性表键也算再导出，包外没人取用同样报待核"""
+        facade = "src/ui/__init__.py"
+        source = _skeleton(facade) + self._LAZY.replace('".thing"', '"._thing"')
+        found = self._naming([(facade, source)])
+        self.assertTrue(
+            any("门面再导出 `Thing` 包外无生产消费者" in text for text in found),
+            found,
+        )
+
+    def test_reexport_with_outside_consumer_passes(self) -> None:
+        """包外生产代码经门面取用即算有消费者"""
+        facade = "src/ui/__init__.py"
+        found = self._naming(
+            [
+                (facade, _skeleton(facade) + "from ._thing import Thing as Thing\n"),
+                (
+                    "src/core/use.py",
+                    _skeleton("src/core/use.py")
+                    + "from ui import Thing\n\n_USE = Thing\n",
+                ),
+            ]
+        )
+        self.assertFalse(any("门面再导出" in text for text in found), found)
+
+    def test_private_facade_import_outside_package_flagged(self) -> None:
+        """包外生产代码在 TYPE_CHECKING 里取门面私有名也报硬性"""
+        """包外生产代码在 TYPE_CHECKING 里取门面私有名也报硬性"""
+        facade = "src/ui/__init__.py"
+        found = self._naming(
+            [
+                (facade, _skeleton(facade) + "from ._thing import Thing as _Thing\n"),
+                (
+                    "src/core/_use.py",
+                    _skeleton("src/core/_use.py")
+                    + "from typing import TYPE_CHECKING\n\n"
+                    + "if TYPE_CHECKING:\n"
+                    + "    from ui import _Thing\n",
+                ),
+            ]
+        )
+        self.assertTrue(
+            any("包外不得经门面 `ui` 取用私有符号 `_Thing`" in text for text in found),
+            found,
+        )
+
+    def test_private_facade_import_same_package_passes(self) -> None:
+        """同一包内取门面私有名不报"""
+        facade = "src/ui/__init__.py"
+        found = self._naming(
+            [
+                (facade, _skeleton(facade) + "from ._thing import Thing as _Thing\n"),
+                (
+                    "src/ui/_use.py",
+                    _skeleton("src/ui/_use.py")
+                    + "from . import _Thing\n\n_USE = _Thing\n",
+                ),
+            ]
+        )
+        self.assertFalse(any("包外不得经门面" in text for text in found), found)
+
+    def test_private_facade_import_test_and_subrepo_skipped(self) -> None:
+        """测试目录与挂载子仓不参与包外私有名检查"""
+        facade = "src/ui/__init__.py"
+        found = self._naming(
+            [
+                (facade, _skeleton(facade) + "from ._thing import Thing as _Thing\n"),
+                (
+                    "devtools/tests/_probe_use.py",
+                    _skeleton("devtools/tests/_probe_use.py")
+                    + "from ui import _Thing\n\n_USE = _Thing\n",
+                ),
+                (
+                    "finshin/sdk/src/_probe_use.py",
+                    _skeleton("finshin/sdk/src/_probe_use.py")
+                    + "from ui import _Thing\n\n_USE = _Thing\n",
+                ),
+            ],
+            ("src", "devtools", "finshin/sdk/src"),
+        )
+        self.assertFalse(any("包外不得经门面" in text for text in found), found)
+
+    def test_private_facade_import_devtools_production_flagged(self) -> None:
+        """devtools 非测试代码仍算包外生产消费者"""
+        facade = "src/ui/__init__.py"
+        found = self._naming(
+            [
+                (facade, _skeleton(facade) + "from ._thing import Thing as _Thing\n"),
+                (
+                    "devtools/_probe_use.py",
+                    _skeleton("devtools/_probe_use.py")
+                    + "from ui import _Thing\n\n_USE = _Thing\n",
+                ),
+            ],
+            ("src", "devtools"),
+        )
+        self.assertTrue(any("包外不得经门面" in text for text in found), found)
 
     def test_private_module_own_definition_passes(self) -> None:
         """私有模块自己定义的名字被取用不报"""
@@ -826,6 +1064,54 @@ class TestWaiverFile(unittest.TestCase):
         )
         self.assertTrue(
             waiver.covers(Finding("注释", "src/ui/_probe.py", 480, message, False))
+        )
+
+    def test_glob_path_covers_family(self) -> None:
+        """路径可写通配符，一族同形文件共用一条豁免"""
+        waiver = Waiver(
+            section="命名与门面导出",
+            path="src/bundled/*/declaration.py",
+            reason="声明件同形",
+            match="DECLARATION",
+        )
+        message = "符号 `DECLARATION` 无任何消费者，应加 `_` 前缀"
+        self.assertTrue(
+            waiver.covers(
+                Finding(
+                    "命名与门面导出",
+                    "src/bundled/help/declaration.py",
+                    9,
+                    message,
+                    False,
+                )
+            )
+        )
+        self.assertFalse(
+            waiver.covers(
+                Finding(
+                    "命名与门面导出",
+                    "src/bundled/help/_other.py",
+                    9,
+                    message,
+                    False,
+                )
+            )
+        )
+
+    def test_glob_waiver_needs_matching_loaded(self) -> None:
+        """通配路径命中本轮装载的文件才判失效"""
+        waiver = Waiver(
+            section="命名与门面导出",
+            path="src/bundled/*/declaration.py",
+            reason="声明件同形",
+        )
+        sections = list(SECTIONS)
+        self.assertEqual(
+            _judged_dead((waiver,), sections, {"src/bundled/help/declaration.py"}),
+            (waiver,),
+        )
+        self.assertEqual(
+            _judged_dead((waiver,), sections, {"src/bundled/help/_other.py"}), ()
         )
 
     def test_entries_carry_reason(self) -> None:

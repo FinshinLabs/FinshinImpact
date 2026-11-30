@@ -23,12 +23,9 @@ from finshin_sdk.domain.config import ConfigPath, ConfigRef  # noqa: E402
 from finshin_sdk.domain.ids import PlatformCode  # noqa: E402
 from skin.messages import CheckMessage, ConfigMessage  # noqa: E402
 from utils.check import local_row  # noqa: E402
+from utils.config import FieldSchema, TabSchema, _assemble, current_plan  # noqa: E402
+from utils.config._models import is_blank as _is_blank  # noqa: E402
 from utils.config._validator import validate_types  # noqa: E402
-from utils.config.models import (  # noqa: E402
-    FieldSchema,
-    TabSchema,
-    is_blank,
-)
 from utils.config_state import SourceConfigView, _ConfigManager  # noqa: E402
 from utils.network import RowId, RowStatus  # noqa: E402
 
@@ -208,9 +205,9 @@ class TestRequiredValidation(unittest.TestCase):
 
     def test_zero_and_false_not_blank(self) -> None:
         """数值 0 与 False 是合法填写"""
-        self.assertFalse(is_blank(0))
-        self.assertFalse(is_blank(False))
-        self.assertFalse(is_blank(0.0))
+        self.assertFalse(_is_blank(0))
+        self.assertFalse(_is_blank(False))
+        self.assertFalse(_is_blank(0.0))
 
     def test_typed_required_key_reports_type_first(self) -> None:
         """必填键填了错类型走类型文案
@@ -284,7 +281,6 @@ class TestConfigManagerFallback(unittest.TestCase):
 
     def _manager(self) -> _ConfigManager:
         """预置 schema 的干净管理器"""
-        from utils.config.sources import current_plan
 
         manager = _ConfigManager()
         manager._schema = _schema()
@@ -404,10 +400,9 @@ class TestRequiredKeysReconcile(unittest.TestCase):
 
         from bot._managers._config_sources import config_sources
         from utils.config._schema import build_schema
-        from utils.config.sources import assemble
 
         with fake_adapter_parts():
-            schema = build_schema(assemble(config_sources()))
+            schema = build_schema(_assemble(config_sources()))
         paths = {
             str(tab.path_of(fld).dotted)
             for tab in schema
@@ -440,7 +435,6 @@ class TestPlatformSchema(unittest.TestCase):
 
         from bot._managers._config_sources import config_sources
         from utils.config._schema import build_schema
-        from utils.config.sources import assemble
 
         source = _declared_section()
         for options, labels in (((), ()), (("first", "second"), ("第一项", "第二项"))):
@@ -457,7 +451,7 @@ class TestPlatformSchema(unittest.TestCase):
                     patch("bot._managers._config_sources.PLATFORM", PlatformCode("qq")),
                     fake_adapter_parts("大类标题", (section,)),
                 ):
-                    tab = build_schema(assemble(config_sources()))[0]
+                    tab = build_schema(_assemble(config_sources()))[0]
                 self.assertEqual(tab.title, "页签标题")
                 self.assertEqual(tab.source, "adapter.qq")
                 self.assertEqual(tab.source_title, "大类标题")
@@ -487,14 +481,13 @@ class TestPlatformSchema(unittest.TestCase):
 
         from bot._managers._config_sources import config_sources
         from utils.config._schema import build_schema
-        from utils.config.sources import assemble
 
         only = _declared_section()
         with (
             patch("bot._managers._config_sources.PLATFORM", PlatformCode("qq")),
             fake_adapter_parts(sections=(only,)),
         ):
-            plan = assemble(config_sources())
+            plan = _assemble(config_sources())
         sections = {tab.section for tab in build_schema(plan)}
         self.assertIn(_CHAT, sections)
         self.assertNotIn("proxy", sections)
@@ -512,7 +505,7 @@ class TestPlatformSchema(unittest.TestCase):
         from utils.config._io import ConfigIO
 
         path = Path(tempfile.mkdtemp()) / "config.toml"
-        with patch("utils.config.CONFIG_FILE", path), fake_adapter_parts():
+        with patch("utils.config._CONFIG_FILE", path), fake_adapter_parts():
             ensure_config(config_sources())
         data = ConfigIO(path).load()
         self.assertIn("plugin.ai.chat", data)

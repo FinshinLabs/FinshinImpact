@@ -8,7 +8,6 @@
 from collections.abc import Callable
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QCloseEvent, QKeyEvent
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -21,7 +20,13 @@ from skin.theme import CHECK_DIALOG, ButtonStyle, ObjectName
 from utils.network import FrameKey, RowStatus, is_conclusion
 
 from .._lifecycle import Ticker
-from .._primitives import BaseDialog, bring_front, make_button, set_margins
+from .._primitives import (
+    BaseDialog,
+    ClosePolicy,
+    bring_front,
+    make_button,
+    set_margins,
+)
 from ._table import RowTable
 
 
@@ -68,12 +73,13 @@ class CheckDialog(BaseDialog):
     """
 
     def __init__(self, parent: QWidget | None = None) -> None:
-        super().__init__(parent=parent, title=CHECK_DIALOG.verify_title)
+        super().__init__(
+            parent=parent,
+            title=CHECK_DIALOG.verify_title,
+            close_policy=ClosePolicy.LOCK,
+            close_button=False,
+        )
         self.setWindowModality(Qt.WindowModality.NonModal)
-
-        # ×开关只在 flags 上，首显前定死，换轮换标题不触 flags 无重建，退出只认按钮
-        flags = self.windowFlags() & ~Qt.WindowType.WindowCloseButtonHint
-        self.setWindowFlags(flags)
 
         self._round: str = ""
         self._aborts = False
@@ -103,7 +109,7 @@ class CheckDialog(BaseDialog):
         layout.addWidget(self._view)
 
         self._btn = make_button(CHECK_DIALOG.cancel_text, ButtonStyle.PRIMARY)
-        self._btn.clicked.connect(self.reject)
+        self._btn.clicked.connect(self._cancel)
 
         # 进行中的出口是「取消」，不可中断轮没按钮，不给假出口
         self._btn.setVisible(False)
@@ -144,6 +150,7 @@ class CheckDialog(BaseDialog):
         self._on_close = on_close
         self._done = False
         self._running = True
+        self.set_close_policy(ClosePolicy.LOCK)
         title, head, _, _ = self._texts(round_id)
         self.setWindowTitle(title)
         self._head.setText(head)
@@ -152,7 +159,7 @@ class CheckDialog(BaseDialog):
         self._btn.setText(CHECK_DIALOG.cancel_text)
         self._btn.setVisible(aborts)
         self._btn.clicked.disconnect()
-        self._btn.clicked.connect(self.reject)
+        self._btn.clicked.connect(self._cancel)
         self._tick.start()
         self.show()
         self.bring_front()
@@ -252,6 +259,7 @@ class CheckDialog(BaseDialog):
             return
         self._done = True
         self._running = False
+        self.set_close_policy(ClosePolicy.FREE)
         self._tick.stop()
         _, _, pass_head, fail_head = self._texts(self._round)
         self._spinner.setText(
@@ -268,27 +276,8 @@ class CheckDialog(BaseDialog):
         self._finish(passed)
         self.accept()
 
-    def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
-        """结果未出时屏蔽 Esc
-
-        - 防止键盘绕过无按钮轮的约束
-        """
-        if not self._done and event.key() == Qt.Key.Key_Escape:
-            event.accept()
-            return
-        super().keyPressEvent(event)
-
-    def reject(self) -> None:
-        """中断关闭
-
-        - 关窗前先复位运行标志
-        """
+    def _cancel(self) -> None:
+        """取消按钮中断当轮并关闭"""
         self._running = False
-        return super().reject()
-
-    def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
-        """结果未出时拒绝关闭"""
-        if not self._done:
-            event.ignore()
-            return
-        super().closeEvent(event)
+        self.set_close_policy(ClosePolicy.FREE)
+        self.reject()

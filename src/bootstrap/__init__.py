@@ -3,4 +3,4 @@
 - 代发启动入口
 """
 
-from ._slot import main
+from ._slot import main as main

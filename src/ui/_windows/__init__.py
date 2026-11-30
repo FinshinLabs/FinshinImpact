@@ -1,14 +1,12 @@
 """主窗与控制器门面
 
-- 代发主窗装配入口、主窗口、断连计时观察器与控制器
+- 代发主窗装配入口、主窗口与控制器
 """
 
-from ._assembly import create_gui
+from ._assembly import create_gui as create_gui
 from ._controllers import (
-    BaseController,
-    SettingsController,
-    ShutdownController,
-    build_controllers,
+    BaseController as BaseController,
+    SettingsController as SettingsController,
+    ShutdownController as ShutdownController,
 )
-from ._link_watcher import LinkWatcher
-from ._main_window import BotGUI
+from ._main_window import BotGUI as BotGUI

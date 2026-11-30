@@ -50,7 +50,7 @@ def detect_system_proxy() -> str | None:
     - ProxyEnable=1 且地址可解析才返回 URL
     """
     reg = read_proxy_registry()
-    if not reg.enable:
+    if not reg[0]:
         return None
-    address = _pick_from_entries(str(reg.server))
+    address = _pick_from_entries(str(reg[1]))
     return _to_url(address) if address else None

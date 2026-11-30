@@ -21,15 +21,18 @@ from skin.messages import CheckMessage
 from ui import gui_bridge
 from utils.check import failure_note, local_row, log_verdict, run_probe_round
 from utils.config import (
+    AppSchema,
     ProbeRecord,
+    SourceEntry,
+    SourceKind,
     ensure_config,
     ensure_source_files,
     get_schema,
     load_config,
+    source_identity,
+    source_values,
     validate_types,
 )
-from utils.config.models import AppSchema, source_values
-from utils.config.sources import SourceEntry, SourceKind, source_identity
 from utils.config_state import config_manager
 from utils.network import (
     FrameKey,

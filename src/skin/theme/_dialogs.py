@@ -143,6 +143,7 @@ class NoticeDialogTheme:
     # 尺寸配置
     width: int = 420
     height: int = 150
+    max_height: int = 420  # 正文再长窗高也封顶，超出的部分在窗内滚动
     pad: int = 24
     spacing: int = 14
 

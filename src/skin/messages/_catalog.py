@@ -37,17 +37,17 @@ class CatalogMessage:
     # 用：services/adapter_catalog.py 同一平台码出现第二行时的说明行
     PLATFORM_DUP = "{code}：同一平台码出现第二行，只认先读到的那行"
 
-    # 用：services/env_setup/wheel_fetch.py 直链末段取不出 wheel 文件名的原因句
+    # 用：services/env_setup/_wheel_fetch.py 直链末段取不出 wheel 文件名的原因句
     BAD_FILE_NAME = "直链末段取不出 wheel 文件名"
 
-    # 用：services/env_setup/wheel_fetch.py 某个源取不到件时的原因句
+    # 用：services/env_setup/_wheel_fetch.py 某个源取不到件时的原因句
     FETCH_FAILED = "{url} 取不到内容"
 
-    # 用：services/env_setup/wheel_fetch.py 落盘件与目录指纹不符时的原因句
+    # 用：services/env_setup/_wheel_fetch.py 落盘件与目录指纹不符时的原因句
     SHA_MISMATCH = "落盘指纹与目录不符"
 
-    # 用：services/env_setup/wheel_fetch.py 写不进盘时的原因句
+    # 用：services/env_setup/_wheel_fetch.py 写不进盘时的原因句
     WRITE_FAILED = "落盘失败"
 
-    # 用：services/env_setup/wheel_install.py 某只 wheel 装不进运行环境时的说明行
+    # 用：services/env_setup/_wheel_install.py 某只 wheel 装不进运行环境时的说明行
     INSTALL_FAILED = "{name} {version} 装不进运行环境"

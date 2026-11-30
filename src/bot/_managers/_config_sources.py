@@ -9,7 +9,7 @@ from pathlib import Path
 
 from finshin_sdk.contracts import SourceDeclaration
 from system.profile_env import INSTANCE_PROFILE_NAME
-from utils.config.sources import SourceEntry, SourceKind
+from utils.config import SourceEntry, SourceKind
 from utils.logger import get_logger
 from utils.paths import PLATFORM, PROFILE_DIR
 from utils.plugin import bind_plugin_config, enabled_manifests, plugin_code_dir

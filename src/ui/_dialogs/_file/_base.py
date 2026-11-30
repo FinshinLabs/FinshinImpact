@@ -10,7 +10,10 @@ from finshin_sdk.domain.config import ConfigRef
 from utils.config_state import SourceConfigView
 
 from ..._bridge import gui_bridge
-from ..._primitives import BaseDialog
+from ..._primitives import (
+    BaseDialog,
+    ClosePolicy,
+)
 
 
 class FileConfigDialog(BaseDialog):
@@ -23,8 +26,16 @@ class FileConfigDialog(BaseDialog):
         view: SourceConfigView,
         item: ConfigRef,
         parent: QWidget | None = None,
+        *,
+        close_policy: ClosePolicy = ClosePolicy.FREE,
+        close_button: bool = True,
     ) -> None:
-        super().__init__(parent=parent, title=title)
+        super().__init__(
+            parent=parent,
+            title=title,
+            close_policy=close_policy,
+            close_button=close_button,
+        )
         self.setStyleSheet(qss)
         self._view = view
         self._item = item

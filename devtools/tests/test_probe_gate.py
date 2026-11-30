@@ -21,6 +21,7 @@ from system.profile_env import set_profile  # noqa: E402
 set_profile("tg.000000")
 
 from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtGui import QCloseEvent  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QPushButton  # noqa: E402
 
@@ -41,14 +42,12 @@ from ui._bridge import gui_bridge  # noqa: E402
 from ui._dialogs import ConfigMode, Round, SettingsDialog  # noqa: E402
 from ui._windows._controllers import _save, _source_probe, _verify  # noqa: E402
 from utils.config import (  # noqa: E402
+    FieldSchema,
     ProbeRecord,
+    TabSchema,
     changed_sections,
     changed_sources,
     validate_types,
-)
-from utils.config.models import (  # noqa: E402
-    FieldSchema,
-    TabSchema,
 )
 from utils.config_state import config_manager  # noqa: E402
 
@@ -629,18 +628,30 @@ class SettingsDialogMarksTest(unittest.TestCase):
                 self.assertEqual(item.text(), category)
                 self.assertEqual(tabs.tabText(0), tab)
 
-    def test_escape_and_close_only_finish_in_edit(self) -> None:
+    def test_escape_close_and_reject_only_finish_in_edit(self) -> None:
         finished: list[bool] = []
         self.dialog.finish_requested.connect(lambda: finished.append(True))
+        self.assertFalse(
+            self.dialog.windowFlags() & Qt.WindowType.WindowCloseButtonHint
+        )
         QTest.keyClick(self.dialog, Qt.Key.Key_Escape)
-        self.dialog.close()
+        event = QCloseEvent()
+        self.dialog.closeEvent(event)
+        self.dialog.reject()
+        self.assertFalse(event.isAccepted())
         self.assertEqual(finished, [])
         self.assertTrue(self.dialog.isVisible())
 
         self.dialog.switch_to_edit()
+        self.assertFalse(
+            self.dialog.windowFlags() & Qt.WindowType.WindowCloseButtonHint
+        )
         QTest.keyClick(self.dialog, Qt.Key.Key_Escape)
-        self.dialog.close()
-        self.assertEqual(finished, [True, True])
+        event = QCloseEvent()
+        self.dialog.closeEvent(event)
+        self.dialog.reject()
+        self.assertFalse(event.isAccepted())
+        self.assertEqual(finished, [True, True, True])
         self.assertTrue(self.dialog.isVisible())
 
 

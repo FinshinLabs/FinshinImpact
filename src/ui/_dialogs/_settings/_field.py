@@ -15,17 +15,16 @@ from PySide6.QtWidgets import (
 )
 
 from finshin_sdk.contracts import FieldErrors
-from finshin_sdk.domain.config import ConfigPath
+from finshin_sdk.domain.config import ConfigPath, ConfigValue
 from skin.qss import build_error_label_qss
 from skin.theme import SETTINGS_DIALOG
-from utils.config.models import (
+from utils.config import (
     AppConfigData,
     AppSchema,
-    ConfigValue,
     FieldSchema,
     TabData,
     TabSchema,
-    is_blank,
+    is_filled,
 )
 
 from ..._primitives import set_margins
@@ -125,7 +124,7 @@ class FieldBuilder:
                 if input_item is None:
                     continue
                 value = section_data.get(field.key, field.default)
-                if field.required and is_blank(value):
+                if field.required and not is_filled(value):
                     value = _BLANK_BY_TYPE.get(type(field.default), "")
                 input_item.set_value(value)
         self.refresh_resets()
@@ -156,9 +155,9 @@ class FieldBuilder:
             )
             return current_value, restore_target, False
 
-        if not present and not is_blank(field.default):
+        if not present and is_filled(field.default):
             return field.default, None, True
-        if not present or is_blank(current_value):
+        if not present or not is_filled(current_value):
             current_value = _BLANK_BY_TYPE.get(type(field.default), "")
         return current_value, None, True
 
@@ -198,7 +197,7 @@ class FieldBuilder:
         v_layout = QVBoxLayout(block)
         set_margins(v_layout, SETTINGS_DIALOG.margin)
         v_layout.setSpacing(SETTINGS_DIALOG.desc_spacing)
-        if required or is_blank(restore_target):
+        if required or not is_filled(restore_target):
             v_layout.addWidget(input_item.widget)
         else:
             row, _ = self._resets.wrap(input_item, item, restore_target)

@@ -17,34 +17,39 @@ from finshin_sdk.contracts import (
     SourceConfig,
 )
 
-from .config import (
-    CHECK_INTERVAL_ITEM,
-    CONFIG_SOURCE,
-    MODEL_ITEM,
-    PERSONA_ITEM,
-    RECORD_KEEP_ITEM,
-    AIConfig,
+from ._config import (
+    CHECK_INTERVAL_ITEM as _CHECK_INTERVAL_ITEM,
+    CONFIG_SOURCE as _CONFIG_SOURCE,
+    MODEL_ITEM as _MODEL_ITEM,
+    PERSONA_ITEM as _PERSONA_ITEM,
+    RECORD_KEEP_ITEM as _RECORD_KEEP_ITEM,
+    AIConfig as _AIConfig,
 )
-from .core import purge_on_persona_changed
-from .handlers import get_routes
-from .services import chat_task_handler, cleanup_loop, report_lost_tasks, wake_cleanup
+from .core import purge_on_persona_changed as _purge_on_persona_changed
+from .handlers import get_routes as _get_routes
+from .services import (
+    chat_task_handler as _chat_task_handler,
+    cleanup_loop as _cleanup_loop,
+    report_lost_tasks as _report_lost_tasks,
+    wake_cleanup as _wake_cleanup,
+)
 
 
-async def _start(config: AIConfig, event: MomentEvent) -> None:
+async def _start(config: _AIConfig, event: MomentEvent) -> None:
     """补发停机交代"""
-    await report_lost_tasks(config, event)
+    await _report_lost_tasks(config, event)
 
 
 class AIPlugin(BasePlugin):
     """对话与记忆命令及清理循环"""
 
     def __init__(self) -> None:
-        self._config: AIConfig | None = None
+        self._config: _AIConfig | None = None
 
     def bind_config(self, view: SourceConfig) -> None:
         """收下当前来源视图，重绑时保持原配置对象"""
         if self._config is None:
-            self._config = AIConfig(view)
+            self._config = _AIConfig(view)
         else:
             self._config.bind(view)
 
@@ -54,21 +59,21 @@ class AIPlugin(BasePlugin):
             raise RuntimeError("AI 插件配置视图未绑定")
         config = self._config
         return PluginContract(
-            source=CONFIG_SOURCE,
-            routes=get_routes(config),
-            loops=(partial(cleanup_loop, config),),
-            actions=(chat_task_handler(config),),
+            source=_CONFIG_SOURCE,
+            routes=_get_routes(config),
+            loops=(partial(_cleanup_loop, config),),
+            actions=(_chat_task_handler(config),),
             subscriptions=(
                 EventSubscription(Moment.ENGINE_STARTING, (), partial(_start, config)),
                 EventSubscription(
                     Moment.CONFIG_APPLIED,
-                    (PERSONA_ITEM,),
-                    partial(purge_on_persona_changed, config),
+                    (_PERSONA_ITEM,),
+                    partial(_purge_on_persona_changed, config),
                 ),
                 EventSubscription(
                     Moment.CONFIG_APPLIED,
-                    (MODEL_ITEM, RECORD_KEEP_ITEM, CHECK_INTERVAL_ITEM),
-                    partial(wake_cleanup, config),
+                    (_MODEL_ITEM, _RECORD_KEEP_ITEM, _CHECK_INTERVAL_ITEM),
+                    partial(_wake_cleanup, config),
                 ),
             ),
         )

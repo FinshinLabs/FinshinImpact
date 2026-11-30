@@ -16,7 +16,7 @@ from utils.logger import get_logger
 from utils.network import BaseClient
 from utils.paths import PROFILE_DIR
 
-from ..config import AIConfig
+from .._config import AIConfig
 
 _logger = get_logger("Plg.AI.Client")
 

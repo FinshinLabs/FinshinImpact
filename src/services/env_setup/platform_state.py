@@ -15,9 +15,9 @@ from system.distributions import SDK_DISTRIBUTION, installed_version
 from system.versions import over_ceiling, requires_met
 
 from ..adapter_catalog import ReleaseRow
+from ._wheel_fetch import is_cached
 from .platform_rows import ComponentBucket, ComponentRow, ComponentSource
 from .toolchain import WHEELS_DIR
-from .wheel_fetch import is_cached
 
 
 class InstallOrigin(StrEnum):

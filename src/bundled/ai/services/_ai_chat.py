@@ -11,9 +11,9 @@ from finshin_sdk.exceptions import MessageVanishedError
 from services.tasks import TaskItem, get_task_service
 from utils.logger import get_logger
 
-from ..config import AIConfig
-from ..utils import make_session_key
-from .worker import worker_loop
+from .._config import AIConfig
+from .._utils import make_session_key
+from ._worker import worker_loop
 
 _logger = get_logger("Plg.AI")
 

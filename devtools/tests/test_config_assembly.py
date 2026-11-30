@@ -24,15 +24,22 @@ set_profile("tg.000000")
 from config_plan import adapter_sections, fake_adapter_parts  # noqa: E402
 
 from bot._managers._config_sources import config_sources  # noqa: E402
-from bundled.ai.config import CONFIG_SOURCE, AIConfig  # noqa: E402
+from bundled.ai._config import CONFIG_SOURCE, AIConfig  # noqa: E402
 from finshin_sdk.contracts import FieldSpec, ProbeContext, SectionSpec  # noqa: E402
 from finshin_sdk.domain.config import ConfigPath, ConfigRef  # noqa: E402
 from finshin_sdk.domain.ids import SourceCode  # noqa: E402
-from utils.config import ensure_config  # noqa: E402
+from utils.config import (  # noqa: E402
+    FieldSchema,
+    SourceEntry,
+    SourceKind,
+    TabSchema,
+    _assemble,
+    current_plan,
+    ensure_config,
+    source_values,
+)
 from utils.config._io import ConfigIO  # noqa: E402
 from utils.config._schema import build_schema  # noqa: E402
-from utils.config.models import FieldSchema, TabSchema, source_values  # noqa: E402
-from utils.config.sources import SourceEntry, SourceKind, assemble  # noqa: E402
 from utils.config_state import SourceConfigView, _ConfigManager  # noqa: E402
 
 _PROXY_VALUE = "http://127.0.0.1:7890"
@@ -74,7 +81,6 @@ class TestDottedSectionRoundtrip(unittest.TestCase):
 
     def test_manager_reads_assembled_section(self) -> None:
         """取值入口按来源身份与段名拼出的段名读值"""
-        from utils.config.sources import current_plan
 
         mgr = _ConfigManager()
         mgr._schema = [
@@ -199,7 +205,7 @@ class TestSourceAssembly(unittest.TestCase):
     def test_missing_file_gets_defaults_per_source(self) -> None:
         """缺文件时装配写出的段与说明都来自交出模板"""
         path = _temp_file()
-        with patch("utils.config.CONFIG_FILE", path), fake_adapter_parts():
+        with patch("utils.config._CONFIG_FILE", path), fake_adapter_parts():
             ensure_config(config_sources())
 
         data = ConfigIO(path).load()
@@ -223,7 +229,7 @@ class TestSourceAssembly(unittest.TestCase):
     def test_file_field_stays_out_of_probe_values(self) -> None:
         """探测取值不夹带人设文件正文"""
         with fake_adapter_parts():
-            schema = build_schema(assemble(config_sources()))
+            schema = build_schema(_assemble(config_sources()))
         tabs = tuple(tab for tab in schema if tab.source == "plugin.ai")
         values = source_values(
             tabs,
@@ -248,7 +254,7 @@ class TestSourceAssembly(unittest.TestCase):
     def test_left_column_takes_source_identity_and_title(self) -> None:
         """面板左列按来源出行，标题取交出者给的那一份"""
         with fake_adapter_parts("Telegram"):
-            schema = build_schema(assemble(config_sources()))
+            schema = build_schema(_assemble(config_sources()))
 
         self.assertEqual(
             [(tab.source, tab.source_title) for tab in schema],
@@ -263,7 +269,7 @@ class TestSourceAssembly(unittest.TestCase):
     def test_record_settings_render_under_ai(self) -> None:
         """记录与运维挂在 AI 设置下，间隔名称与说明按新文案显示"""
         with fake_adapter_parts():
-            schema = build_schema(assemble(config_sources()))
+            schema = build_schema(_assemble(config_sources()))
 
         record = next(
             tab for tab in schema if tab.source == "plugin.ai" and tab.section == "data"
@@ -281,7 +287,7 @@ class TestSourceAssembly(unittest.TestCase):
     def test_persona_renders_under_chat(self) -> None:
         """人设行挂在「对话」段，不落记录与运维"""
         with fake_adapter_parts():
-            schema = build_schema(assemble(config_sources()))
+            schema = build_schema(_assemble(config_sources()))
 
         chat = next(
             tab for tab in schema if tab.source == "plugin.ai" and tab.section == "chat"
@@ -295,7 +301,7 @@ class TestSourceAssembly(unittest.TestCase):
     def test_ai_reads_record_settings_from_own_source(self) -> None:
         """AI 按自己声明的数据段取保留天数与检测间隔"""
         with fake_adapter_parts():
-            plan = assemble(config_sources())
+            plan = _assemble(config_sources())
         manager = _ConfigManager()
         manager._schema = build_schema(plan)
         manager.load({"plugin.ai.data": {"record_keep": 2.0, "check_interval": 3.0}})
@@ -310,7 +316,7 @@ class TestSourceAssembly(unittest.TestCase):
         later = SourceEntry(SourceKind.PLUGIN, "ai", "后交的来源", adapter_sections())
         path = _temp_file()
         with (
-            patch("utils.config.CONFIG_FILE", path),
+            patch("utils.config._CONFIG_FILE", path),
             self.assertLogs("Bot.Config", level="INFO") as logs,
         ):
             ensure_config((first, later))
@@ -350,7 +356,7 @@ class TestSourceAssembly(unittest.TestCase):
         source = SourceEntry(SourceKind.PLUGIN, "ai", "AI 设置", (section,))
 
         with self.assertLogs("Bot.Config", level="ERROR") as logs:
-            plan = assemble((source,))
+            plan = _assemble((source,))
 
         self.assertEqual(len(plan.entries[0].sections[0].fields), 1)
         self.assertEqual(plan.defaults()["plugin.ai.api"], {"key": "sk-先"})
@@ -378,7 +384,7 @@ class TestSourceAssembly(unittest.TestCase):
         telegram = SourceEntry(SourceKind.ADAPTER, "tg", "Telegram", adapter_sections())
         plugin = SourceEntry(SourceKind.PLUGIN, "ai", "AI 设置", (plugin_proxy,))
         path = _temp_file()
-        with patch("utils.config.CONFIG_FILE", path):
+        with patch("utils.config._CONFIG_FILE", path):
             ensure_config((telegram, plugin))
 
         data = ConfigIO(path).load()
@@ -391,7 +397,7 @@ class TestSourceAssembly(unittest.TestCase):
         """装载不成的插件那一只不进配置，日志点名它"""
         path = _temp_file()
         with (
-            patch("utils.config.CONFIG_FILE", path),
+            patch("utils.config._CONFIG_FILE", path),
             fake_adapter_parts(),
             patch(
                 "bot._managers._config_sources.bind_plugin_config",
@@ -435,7 +441,7 @@ class TestExistingFileUntouched(unittest.TestCase):
         ConfigIO(path).save({"plugin.ai.api": {"key": "sk-已填"}}, notes={})
         before = path.read_bytes()
 
-        with patch("utils.config.CONFIG_FILE", path), fake_adapter_parts():
+        with patch("utils.config._CONFIG_FILE", path), fake_adapter_parts():
             ensure_config(config_sources())
 
         self.assertEqual(path.read_bytes(), before)

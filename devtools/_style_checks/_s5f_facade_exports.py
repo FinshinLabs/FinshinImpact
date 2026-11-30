@@ -4,6 +4,10 @@
 - `_` 前缀模块被包外直接导入提示转正
 - 惰性门面表不得把符号指向公开模块，消费方直连该模块
 - 包外不得经门面取用同包公开子模块代发的符号
+- 门面从相对模块导入符号必须显式标注代发或自用
+- 门面自用导入须在本文件内被引用，含字符串注解里的前向引用
+- 包外生产代码不得经门面取用私有符号
+- 门面再导出的公开名须有包外生产消费者
 - 门面不声明 `__all__`，导入即出口
 """
 
@@ -13,6 +17,13 @@ import ast
 from typing import TYPE_CHECKING
 
 from ._common import Finding, ImportGraph
+from ._s5f_consumers import (
+    is_subrepo,
+    is_subrepo_name,
+    lazy_targets,
+    orphan_export_findings,
+    unused_private_import_findings,
+)
 
 if TYPE_CHECKING:
     from ._common import FileData
@@ -24,6 +35,10 @@ def check(files: list[FileData], graph: ImportGraph) -> list[Finding]:
     findings.extend(_check_module_prefix(files, graph))
     findings.extend(_check_lazy_targets(files))
     findings.extend(_check_public_forwarding(files, graph))
+    findings.extend(_explicit_facade_import_findings(files))
+    findings.extend(unused_private_import_findings(files))
+    findings.extend(_private_facade_import_findings(files))
+    findings.extend(orphan_export_findings(files, graph))
     findings.extend(_check_all_declared(files))
     return findings
 
@@ -93,7 +108,7 @@ def _check_lazy_targets(files: list[FileData]) -> list[Finding]:
     for file in files:
         if file.parse_error or not file.is_init:
             continue
-        for name, target, line in _lazy_targets(file):
+        for name, target, line in lazy_targets(file):
             leaf = target.rpartition(".")[2]
             if leaf and not leaf.startswith("_"):
                 findings.append(
@@ -106,38 +121,6 @@ def _check_lazy_targets(files: list[FileData]) -> list[Finding]:
                     ),
                 )
     return findings
-
-
-def _lazy_targets(file: FileData) -> list[tuple[str, str, int]]:
-    """`_SYMBOL_MODULES` 表里符号名、目标模块与行号"""
-    entries: list[tuple[str, str, int]] = []
-    for node in file.tree.body:
-        if isinstance(node, ast.Assign):
-            targets, value = node.targets, node.value
-        elif isinstance(node, ast.AnnAssign):
-            targets, value = [node.target], node.value
-        else:
-            continue
-        if not isinstance(value, ast.Dict):
-            continue
-        if not any(
-            isinstance(target, ast.Name) and target.id == "_SYMBOL_MODULES"
-            for target in targets
-        ):
-            continue
-        for key, val in zip(value.keys, value.values, strict=True):
-            name = _string_literal(key)
-            target = _string_literal(val)
-            if name is not None and target is not None and key is not None:
-                entries.append((name, target, key.lineno))
-    return entries
-
-
-def _string_literal(node: ast.expr | None) -> str | None:
-    """字面量字符串取值，其余回 None"""
-    if isinstance(node, ast.Constant) and isinstance(node.value, str):
-        return node.value
-    return None
 
 
 def _check_public_forwarding(
@@ -193,6 +176,63 @@ def _from_module(file: FileData, node: ast.ImportFrom) -> str:
         return ""
     base = ".".join(parts[: len(parts) - up]) if up else file.package
     return f"{base}.{node.module}" if node.module else base
+
+
+def _explicit_facade_import_findings(files: list[FileData]) -> list[Finding]:
+    """门面从相对模块导入符号时必须显式标注用途"""
+    findings: list[Finding] = []
+    for file in files:
+        if file.parse_error or not file.is_init:
+            continue
+        for node in ast.walk(file.tree):
+            if (
+                not isinstance(node, ast.ImportFrom)
+                or not node.level
+                or not node.module
+            ):
+                continue
+            for alias in node.names:
+                if alias.asname in {alias.name, f"_{alias.name}"}:
+                    continue
+                findings.append(
+                    _f(
+                        file,
+                        alias.lineno,
+                        f"门面导入 `{alias.name}` 必须写 `{alias.name} as {alias.name}` "
+                        f"或 `{alias.name} as _{alias.name}`",
+                        hard=True,
+                    )
+                )
+    return findings
+
+
+def _private_facade_import_findings(files: list[FileData]) -> list[Finding]:
+    """包外生产代码不得经门面取用私有符号"""
+    findings: list[Finding] = []
+    facades = {file.module for file in files if file.is_init and file.module}
+    for file in files:
+        if file.parse_error or is_subrepo(file):
+            continue
+        for node in ast.walk(file.tree):
+            if not isinstance(node, ast.ImportFrom):
+                continue
+            target = _from_module(file, node)
+            if target not in facades or is_subrepo_name(target):
+                continue
+            if file.package == target:
+                continue
+            for alias in node.names:
+                if not alias.name.startswith("_"):
+                    continue
+                findings.append(
+                    _f(
+                        file,
+                        alias.lineno,
+                        f"包外不得经门面 `{target}` 取用私有符号 `{alias.name}`",
+                        hard=True,
+                    )
+                )
+    return findings
 
 
 def _check_all_declared(files: list[FileData]) -> list[Finding]:

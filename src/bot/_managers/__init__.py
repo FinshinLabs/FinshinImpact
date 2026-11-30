@@ -3,4 +3,4 @@
 - 代发总控入口 BotManager
 """
 
-from ._manager import BotManager
+from ._manager import BotManager as BotManager

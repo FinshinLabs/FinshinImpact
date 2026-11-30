@@ -66,7 +66,7 @@ def assemble_for_case(case: unittest.TestCase) -> Path:
     root = Path(tempfile.mkdtemp())
     case.addCleanup(shutil.rmtree, root, True)
     with (
-        patch("utils.config.CONFIG_FILE", root / "config.toml"),
+        patch("utils.config._CONFIG_FILE", root / "config.toml"),
         fake_adapter_parts(),
     ):
         ensure_config(config_sources())

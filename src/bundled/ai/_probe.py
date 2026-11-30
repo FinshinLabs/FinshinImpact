@@ -27,7 +27,7 @@ from finshin_sdk.contracts import (
 from finshin_sdk.domain.config import ConfigPath
 from utils.logger import get_logger
 
-from .config import (
+from ._config import (
     KEY_ITEM,
     MODEL_ITEM,
     SOURCE,

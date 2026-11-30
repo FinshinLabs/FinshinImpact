@@ -17,7 +17,7 @@ from utils.logger import get_logger
 from .._shared.access import require_role
 from .._shared.filters import CommandMatch
 from .._shared.grants import add_admin, list_admins, remove_admin
-from .._shared.messages import BotMessage
+from ._grant import GrantMessage
 
 _logger = get_logger("Plg.Grant")
 
@@ -66,13 +66,15 @@ async def _apply(ctx: HandlerContext, step: _GrantStep, raw_id: str) -> bool:
     try:
         if step == _GrantStep.ADD:
             done = await add_admin(target, principal.dotted)
-            text = BotMessage.GRANT_ADDED if done else BotMessage.GRANT_EXISTS
+            text = GrantMessage.GRANT_ADDED if done else GrantMessage.GRANT_EXISTS
         else:
             done = await remove_admin(target)
-            text = BotMessage.UNGRANT_REMOVED if done else BotMessage.UNGRANT_MISSING
+            text = (
+                GrantMessage.UNGRANT_REMOVED if done else GrantMessage.UNGRANT_MISSING
+            )
     except Exception as e:
         _logger.send_error("授权名单写入失败", e)
-        await ctx.respond(BotMessage.GRANT_RETRY_TARGET)
+        await ctx.respond(GrantMessage.GRANT_RETRY_TARGET)
         return False
     await ctx.respond(text.format(id=raw_id))
     return done
@@ -87,9 +89,9 @@ def _ask_target(ctx: HandlerContext, step: _GrantStep) -> str:
     """挂起待输入并交出提问文案"""
     _hold_target(ctx, step)
     return (
-        BotMessage.GRANT_ASK_TARGET
+        GrantMessage.GRANT_ASK_TARGET
         if step == _GrantStep.ADD
-        else BotMessage.UNGRANT_ASK_TARGET
+        else GrantMessage.UNGRANT_ASK_TARGET
     )
 
 
@@ -114,13 +116,13 @@ async def _take_command(ctx: HandlerContext, step: _GrantStep, usage: str) -> No
 @require_role(CommandRole.OWNER)
 async def _add_grant(platform_raw: object, ctx: HandlerContext) -> None:
     """授权用户"""
-    await _take_command(ctx, _GrantStep.ADD, BotMessage.GRANT_USAGE)
+    await _take_command(ctx, _GrantStep.ADD, GrantMessage.GRANT_USAGE)
 
 
 @require_role(CommandRole.OWNER)
 async def _drop_grant(platform_raw: object, ctx: HandlerContext) -> None:
     """撤销授权"""
-    await _take_command(ctx, _GrantStep.DROP, BotMessage.UNGRANT_USAGE)
+    await _take_command(ctx, _GrantStep.DROP, GrantMessage.UNGRANT_USAGE)
 
 
 @require_role(CommandRole.OWNER)
@@ -133,17 +135,17 @@ async def _show_admins(platform_raw: object, ctx: HandlerContext) -> None:
         keys = await list_admins()
     except Exception as e:
         _logger.send_error("授权名单读取失败", e)
-        await ctx.respond(BotMessage.ADMIN_READ_FAILED)
+        await ctx.respond(GrantMessage.ADMIN_READ_FAILED)
         return
 
     if not keys:
-        await ctx.respond(BotMessage.ADMIN_EMPTY)
+        await ctx.respond(GrantMessage.ADMIN_EMPTY)
         return
     if ctx.event.scope != ChatScope.PRIVATE:
-        await ctx.respond(BotMessage.ADMIN_COUNT.format(count=len(keys)))
+        await ctx.respond(GrantMessage.ADMIN_COUNT.format(count=len(keys)))
         return
     await ctx.respond(
-        BotMessage.ADMIN_LIST.format(
+        GrantMessage.ADMIN_LIST.format(
             count=len(keys), ids="\n".join(f"- {key}" for key in keys)
         )
     )
@@ -159,10 +161,10 @@ async def _finish_grant(platform_raw: object, ctx: HandlerContext) -> None:
 
     if target == StepInput.STOP:
         _pending.pop(key, None)
-        await ctx.respond(BotMessage.GRANT_CANCELED)
+        await ctx.respond(GrantMessage.GRANT_CANCELED)
         return
     if not _is_id(target):
-        await ctx.respond(BotMessage.GRANT_BAD_TARGET)
+        await ctx.respond(GrantMessage.GRANT_BAD_TARGET)
         return
 
     if await _apply(ctx, step, target):

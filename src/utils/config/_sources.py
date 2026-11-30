@@ -13,7 +13,7 @@ from pathlib import Path
 from finshin_sdk.contracts import FieldSpec, ProbeSpec, SectionSpec
 
 from ..logger import get_logger
-from .models import AppConfigData, NotesBySection, dotted_section
+from ._models import AppConfigData, NotesBySection, dotted_section
 
 _logger = get_logger("Config")
 
@@ -59,7 +59,10 @@ class SectionTable:
     template_roots: dict[str, Path | None] = field(default_factory=dict)
 
     def defaults(self) -> AppConfigData:
-        """逐来源交出各段的默认值，文件型项不落配置值"""
+        """交出默认值
+
+        - 文件型项不落配置值
+        """
         return {
             dotted_section(source_identity(entry.kind, entry.code), spec.section): {
                 fld.key: fld.default for fld in spec.fields if not fld.template
@@ -69,7 +72,10 @@ class SectionTable:
         }
 
     def notes(self) -> NotesBySection:
-        """按交出模板算各段的说明子表，文件型项不进说明子表"""
+        """交出说明子表
+
+        - 文件型项不进说明子表
+        """
         return {
             dotted_section(source_identity(entry.kind, entry.code), spec.section): {
                 fld.key: fld.desc
@@ -87,8 +93,8 @@ _PLAN: SectionTable | None = None  # 最近一次装配的来源表
 def assemble(sources: Sequence[SourceEntry]) -> SectionTable:
     """按来源顺序拼来源表
 
-    - 同一身份码被两份认领时采纳先交的那份，后交的一份当场点名
-    - 同一来源同一段里键重复时采纳先出现的一项，后出现的当场点名
+    - 同一身份码被两份认领时采纳先交的那份，后交的一份记录错误日志
+    - 同一来源同一段里键重复时采纳先出现的一项，后出现的记录错误日志
     """
     entries: list[SourceEntry] = []
     probes: dict[str, tuple[ProbeSpec, ...]] = {}
@@ -116,10 +122,7 @@ def assemble(sources: Sequence[SourceEntry]) -> SectionTable:
 
 
 def use_plan(plan: SectionTable) -> None:
-    """来源表留存
-
-    - 取值、渲染与写回都从这里取这份表
-    """
+    """来源表留存"""
     global _PLAN
     _PLAN = plan
 
@@ -143,7 +146,7 @@ def source_identity(kind: SourceKind, code: str) -> str:
 def _unique_fields(source: str, spec: SectionSpec) -> SectionSpec:
     """段内重键去重
 
-    - 后出现的那项点名拒收
+    - 后出现的那项记录错误日志
     """
     kept: list[FieldSpec] = []
     seen: set[str] = set()

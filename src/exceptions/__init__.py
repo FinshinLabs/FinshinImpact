@@ -5,52 +5,50 @@
 """
 
 from ._adapter import (
-    AdapterError,
-    AdapterImportError,
-    AdapterMissingError,
-    AdapterNotInstalledError,
-    AdapterOutOfDateError,
-    PlatformMissingError,
+    AdapterError as AdapterError,
+    AdapterImportError as AdapterImportError,
+    AdapterMissingError as AdapterMissingError,
+    AdapterNotInstalledError as AdapterNotInstalledError,
+    AdapterOutOfDateError as AdapterOutOfDateError,
+    PlatformMissingError as PlatformMissingError,
 )
 from ._config import (
-    ConfigAttrError,
-    ConfigError,
-    ConfigInputError,
-    ConfigMissingError,
-    ConfigOutputError,
-    ConfigPathMissingError,
-    ProfileMissingError,
+    ConfigAttrError as ConfigAttrError,
+    ConfigInputError as ConfigInputError,
+    ConfigMissingError as ConfigMissingError,
+    ConfigOutputError as ConfigOutputError,
+    ConfigPathMissingError as ConfigPathMissingError,
+    ProfileMissingError as ProfileMissingError,
 )
-from ._describe import describe_error
+from ._describe import describe_error as describe_error
 from ._gui import (
-    DashboardWriteError,
-    FontError,
-    FontFamilyError,
-    FontLoadError,
-    FontMissingError,
-    FontRegisterError,
-    GUIError,
+    DashboardWriteError as DashboardWriteError,
+    FontError as FontError,
+    FontFamilyError as FontFamilyError,
+    FontLoadError as FontLoadError,
+    FontMissingError as FontMissingError,
+    FontRegisterError as FontRegisterError,
 )
 from ._network import (
-    ConnectionFailedError,
-    HTTPBodyError,
-    HTTPStatusError,
-    NetworkError,
-    RequestTimeoutError,
+    ConnectionFailedError as ConnectionFailedError,
+    HTTPBodyError as HTTPBodyError,
+    HTTPStatusError as HTTPStatusError,
+    NetworkError as NetworkError,
+    RequestTimeoutError as RequestTimeoutError,
 )
 from ._plugins import (
-    PluginDependencyError,
-    PluginEntryError,
-    PluginImportError,
-    PluginLoadError,
-    PluginMissingError,
-    PluginRoleError,
-    PluginsError,
-    PluginsMissingError,
+    PluginDependencyError as PluginDependencyError,
+    PluginEntryError as PluginEntryError,
+    PluginImportError as PluginImportError,
+    PluginLoadError as PluginLoadError,
+    PluginMissingError as PluginMissingError,
+    PluginRoleError as PluginRoleError,
+    PluginsError as PluginsError,
+    PluginsMissingError as PluginsMissingError,
 )
 from ._version import (
-    LocalVersionError,
-    NewVersionError,
-    RemoteVersionError,
-    VersionError,
+    LocalVersionError as LocalVersionError,
+    NewVersionError as NewVersionError,
+    RemoteVersionError as RemoteVersionError,
+    VersionError as VersionError,
 )

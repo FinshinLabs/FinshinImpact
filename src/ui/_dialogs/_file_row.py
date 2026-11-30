@@ -11,7 +11,7 @@ from finshin_sdk.domain.config import ConfigRef
 from skin.theme import NOTICE_DIALOG, SETTINGS_DIALOG, ButtonSize, ButtonStyle
 from system.profile_env import inject_owner
 from system.shell import open_directory
-from utils.config.models import FieldSchema
+from utils.config import FieldSchema
 from utils.config_state import SourceConfigView
 
 from .._primitives import ButtonBar, ButtonSpec, set_margins
@@ -151,6 +151,7 @@ class ConfigFileRow(QWidget):
             ),
             parent=self.window(),
             on_top=True,
+            activate=False,
         )
         if not target.is_file():
             NoticeDialog.notify(

@@ -35,8 +35,7 @@ from finshin_sdk.domain.ids import SourceCode  # noqa: E402
 from finshin_sdk.exceptions import ProbeTimeoutError  # noqa: E402
 from skin.messages import CheckMessage  # noqa: E402
 from utils.check import _verify as verify_mod  # noqa: E402
-from utils.config import ProbeRecord  # noqa: E402
-from utils.config.sources import SourceEntry, SourceKind  # noqa: E402
+from utils.config import ProbeRecord, SourceEntry, SourceKind  # noqa: E402
 from utils.network import CHECKING  # noqa: E402
 
 _ADAPTER_LOADED = adapter_present()
@@ -806,12 +805,12 @@ class TestEnumFieldValidation(unittest.TestCase):
         from dataclasses import replace
 
         from bot._managers._config_sources import config_sources
+        from utils.config import _assemble
         from utils.config._schema import build_schema
         from utils.config._validator import validate_types
-        from utils.config.sources import assemble
 
         with fake_adapter_parts():
-            table = assemble(config_sources())
+            table = _assemble(config_sources())
         proxy_tab = build_schema(table)[0]
         mode_field = next(f for f in proxy_tab.fields if f.key == "mode")
         schema = [replace(proxy_tab, fields=[mode_field])]

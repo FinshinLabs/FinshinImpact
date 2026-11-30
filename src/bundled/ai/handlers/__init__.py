@@ -5,11 +5,11 @@
 
 from finshin_sdk.contracts import MessageRoute
 
-from ..config import AIConfig
+from .._config import AIConfig as _AIConfig
 from . import _ai_chat, _history
 
 
-def get_routes(config: AIConfig) -> tuple[MessageRoute, ...]:
+def get_routes(config: _AIConfig) -> tuple[MessageRoute, ...]:
     """按优先级拼出路由清单
 
     - 子路由按匹配优先级拼成清单，对话判定在最后

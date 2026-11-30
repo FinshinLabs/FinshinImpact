@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from finshin_sdk.domain.config import ConfigRef
 
 from ._differ import changed_items, compare_configs
-from .models import AppConfigData, AppSchema
+from ._models import AppConfigData, AppSchema
 
 
 @dataclass(frozen=True, slots=True)

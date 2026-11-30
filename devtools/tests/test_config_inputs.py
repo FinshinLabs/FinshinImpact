@@ -50,12 +50,11 @@ from ui._dialogs._settings import _list_widget as list_widget  # noqa: E402
 from ui._dialogs._settings._field import FieldBuilder  # noqa: E402
 from ui._dialogs._settings._inputs import (  # noqa: E402
     ComboInput,
-    TextInput,
+    _TextInput,
 )
 from ui._dialogs._settings._list_widget import ConfigListRow  # noqa: E402
+from utils.config import FieldSchema, SectionTable, TabSchema  # noqa: E402
 from utils.config._schema import _template_suffix  # noqa: E402
-from utils.config.models import FieldSchema, TabSchema  # noqa: E402
-from utils.config.sources import SectionTable  # noqa: E402
 from utils.config_state import SourceConfigView  # noqa: E402
 
 
@@ -102,7 +101,7 @@ class ConfigInputsTest(unittest.TestCase):
                 self.assertEqual(_template_suffix(template), expected)
 
     def test_text_input_selects_editor_and_restores_values(self) -> None:
-        single = TextInput(_field("value", "", str), "abc")
+        single = _TextInput(_field("value", "", str), "abc")
         self.assertIsInstance(single.widget, QLineEdit)
         self.assertEqual(single.widget.cursorPosition(), 0)
         single.set_value(None)
@@ -111,7 +110,7 @@ class ConfigInputsTest(unittest.TestCase):
         single.set_value(" next ")
         self.assertEqual(single.value(), "next")
 
-        multiline = TextInput(_field("value", "", str), "a\nb")
+        multiline = _TextInput(_field("value", "", str), "a\nb")
         self.assertIsInstance(multiline.widget, QTextEdit)
         multiline.set_value(" c\nd ")
         self.assertEqual(multiline.value(), "c\nd")
@@ -126,7 +125,7 @@ class ConfigInputsTest(unittest.TestCase):
         ]
         for field, text, expected in cases:
             with self.subTest(field=field.default, text=text):
-                input_item = TextInput(field, text)
+                input_item = _TextInput(field, text)
                 self.assertEqual(input_item.value(), expected)
 
     def test_combo_input_keeps_unknown_value_and_restores_options(self) -> None:
@@ -296,6 +295,7 @@ class ConfigInputsTest(unittest.TestCase):
             ),
             parent=row.window(),
             on_top=True,
+            activate=False,
         )
         resolve.assert_called_once_with(
             "上次生效",
@@ -307,11 +307,21 @@ class ConfigInputsTest(unittest.TestCase):
             item=item,
         )
 
-    def test_open_file_notice_stays_on_top(self) -> None:
-        dialog = file_row.NoticeDialog("提示", on_top=True)
-        self.addCleanup(dialog.deleteLater)
+    def test_present_keeps_topmost_and_quiet(self) -> None:
+        """present 走短暂置顶，activate 为假时不抢前台"""
+        from PySide6.QtCore import QTimer
 
+        from ui._primitives import BaseDialog
+
+        dialog = BaseDialog(title="提示")
+        self.addCleanup(dialog.deleteLater)
+        QTimer.singleShot(0, dialog.reject)
+        with patch("ui._primitives._dialog.drop_topmost"):
+            dialog.present(on_top=True, activate=False)
         self.assertTrue(dialog.windowFlags() & Qt.WindowType.WindowStaysOnTopHint)
+        self.assertTrue(
+            dialog.testAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        )
 
     def test_topmost_drops_after_show(self) -> None:
         """短暂置顶到点走系统层摘旗，窗不关也不藏"""
@@ -621,8 +631,8 @@ class ConfigInputsTest(unittest.TestCase):
         cases = [
             (fields[0], ConfigListRow, ConfigListRow),
             (fields[1], ComboInput, QComboBox),
-            (fields[2], TextInput, QLineEdit),
-            (fields[3], TextInput, QTextEdit),
+            (fields[2], _TextInput, QLineEdit),
+            (fields[3], _TextInput, QTextEdit),
         ]
         for field, input_type, widget_type in cases:
             with self.subTest(key=field.key):

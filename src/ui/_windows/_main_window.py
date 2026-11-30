@@ -184,27 +184,24 @@ class BotGUI(QMainWindow):
         """注入致命错误后的直退句柄"""
         self._shutdown_handler = handler
 
-    def show_notice(
-        self, message: str, critical: bool = False, bold: bool = False
-    ) -> None:
+    def show_notice(self, message: str, critical: bool = False) -> None:
         """弹出统一通知
 
         - critical 为致命通知，确认后直接退出
-        - bold 加粗正文，给当场生效、容易被看漏的提示用
         - 多行长文整段交弹窗
         """
         parent = _result_owner(self)
         if parent is None:
             Ticker.after(
                 _NOTICE_RETRY_DELAY_MS,
-                lambda: self.show_notice(message, critical, bold),
+                lambda: self.show_notice(message, critical),
             )
             return
 
         if critical:
             self._logger.error(f"致命错误: {message}")
 
-        box = NoticeDialog(message, critical=critical, parent=parent, bold=bold)
+        box = NoticeDialog(message, critical=critical, parent=parent)
         box.raise_()
         box.activateWindow()
         box.exec()

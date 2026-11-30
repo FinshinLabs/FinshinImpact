@@ -26,7 +26,7 @@ set_profile("tg.000000")
 
 from db_template import copy_migrated_db  # noqa: E402
 
-from bundled.ai.config import AIConfig  # noqa: E402
+from bundled.ai._config import AIConfig  # noqa: E402
 from bundled.ai.services import _receipt  # noqa: E402
 from bundled.ai.services._receipt import report_lost_tasks  # noqa: E402
 from data import (  # noqa: E402

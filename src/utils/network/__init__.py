@@ -6,7 +6,7 @@
 import importlib
 from typing import TYPE_CHECKING
 
-from finshin_sdk.contracts import RowStatus
+from finshin_sdk.contracts import RowStatus as RowStatus
 
 _SYMBOL_MODULES = {
     "BaseClient": "._client",
@@ -25,20 +25,23 @@ _SYMBOL_MODULES = {
 }
 
 if TYPE_CHECKING:
-    from ._client import BaseClient
-    from ._github import GitClient
-    from ._link import LinkStatus, link_report
-    from ._probe import (
-        CHECKING,
-        FrameKey,
-        RowId,
-        advice_frame,
-        is_conclusion,
-        opening_rows,
-        probe_skeleton,
-        verify_skeleton,
+    from ._client import BaseClient as BaseClient
+    from ._github import GitClient as GitClient
+    from ._link import (
+        LinkStatus as LinkStatus,
+        link_report as link_report,
     )
-    from ._proxy import detect_system_proxy
+    from ._probe import (
+        CHECKING as CHECKING,
+        FrameKey as FrameKey,
+        RowId as RowId,
+        advice_frame as advice_frame,
+        is_conclusion as is_conclusion,
+        opening_rows as opening_rows,
+        probe_skeleton as probe_skeleton,
+        verify_skeleton as verify_skeleton,
+    )
+    from ._proxy import detect_system_proxy as detect_system_proxy
 
 
 def __getattr__(name: str) -> object:

@@ -1,6 +1,6 @@
 """视图层门面
 
-- 代发控件构造、生命周期件、信号桥、各类弹窗、引导期窗体与主窗装配
+- 代发引导期窗体、生命周期件、信号桥与主窗装配
 """
 
 import importlib
@@ -8,18 +8,6 @@ from typing import TYPE_CHECKING
 
 _SYMBOL_MODULES = {
     "gui_bridge": "._bridge",
-    "BaseDialog": "._primitives",
-    "NoticeDialog": "._dialogs",
-    "ShutdownDialog": "._dialogs",
-    "CheckDialog": "._dialogs",
-    "Round": "._dialogs",
-    "current_check_window": "._dialogs",
-    "open_check_window": "._dialogs",
-    "LinkDialog": "._dialogs",
-    "ChangeConfirmDialog": "._dialogs",
-    "ConfigMode": "._dialogs",
-    "SettingsDialog": "._dialogs",
-    "WaitDialog": "._dialogs",
     "pick_profile": "._guide",
     "show_launch_wait": "._guide",
     "show_popup": "._guide",
@@ -29,60 +17,34 @@ _SYMBOL_MODULES = {
     "settle_runtime": "._guide",
     "ensure_app": "._lifecycle",
     "pump_events": "._lifecycle",
-    "Ticker": "._lifecycle",
-    "TickedCheckBox": "._primitives",
-    "make_button": "._primitives",
-    "make_combo": "._primitives",
-    "ThemedList": "._primitives",
     "create_gui": "._windows",
     "BotGUI": "._windows",
-    "LinkWatcher": "._windows",
-    "build_controllers": "._windows",
     "BaseController": "._windows",
     "SettingsController": "._windows",
     "ShutdownController": "._windows",
 }
 
 if TYPE_CHECKING:
-    from ._bridge import gui_bridge
-    from ._dialogs import (
-        ChangeConfirmDialog,
-        CheckDialog,
-        ConfigMode,
-        LinkDialog,
-        NoticeDialog,
-        Round,
-        SettingsDialog,
-        ShutdownDialog,
-        WaitDialog,
-        current_check_window,
-        open_check_window,
-    )
+    from ._bridge import gui_bridge as gui_bridge
     from ._guide import (
-        MODE_AUTO,
-        open_panel,
-        open_platform_dialog,
-        pick_profile,
-        settle_runtime,
-        show_launch_wait,
-        show_popup,
+        MODE_AUTO as MODE_AUTO,
+        open_panel as open_panel,
+        open_platform_dialog as open_platform_dialog,
+        pick_profile as pick_profile,
+        settle_runtime as settle_runtime,
+        show_launch_wait as show_launch_wait,
+        show_popup as show_popup,
     )
-    from ._lifecycle import Ticker, ensure_app, pump_events
-    from ._primitives import (
-        BaseDialog,
-        ThemedList,
-        TickedCheckBox,
-        make_button,
-        make_combo,
+    from ._lifecycle import (
+        ensure_app as ensure_app,
+        pump_events as pump_events,
     )
     from ._windows import (
-        BaseController,
-        BotGUI,
-        LinkWatcher,
-        SettingsController,
-        ShutdownController,
-        build_controllers,
-        create_gui,
+        BaseController as BaseController,
+        BotGUI as BotGUI,
+        SettingsController as SettingsController,
+        ShutdownController as ShutdownController,
+        create_gui as create_gui,
     )
 
 

@@ -18,8 +18,8 @@ from system.profile_env import set_profile  # noqa: E402
 
 set_profile("tg.000000")
 
-from bundled.ai.services import worker  # noqa: E402
-from bundled.ai.utils import make_session_key  # noqa: E402
+from bundled.ai._utils import make_session_key  # noqa: E402
+from bundled.ai.services import _worker  # noqa: E402
 from finshin_sdk.domain import ChatScope  # noqa: E402
 from finshin_sdk.domain.ids import (  # noqa: E402
     ContainerCode,
@@ -65,7 +65,7 @@ def _event(
 
 
 def _write(event: InboundEventDTO, reply: str, record_dir: Path) -> None:
-    worker._save_conversation_record(
+    _worker._save_conversation_record(
         make_session_key(event.principal), event, reply, record_dir
     )
 

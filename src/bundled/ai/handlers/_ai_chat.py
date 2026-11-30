@@ -11,8 +11,8 @@ from finshin_sdk.domain import ChatScope, CommandRole
 from utils.logger import get_logger
 
 from ..._shared.access import role_of
-from ..._shared.messages import BotMessage
-from ..config import AIConfig
+from .._chat import ChatMessage
+from .._config import AIConfig
 from ..services import handle_ai_chat
 
 _logger = get_logger("Plg.AI.Chat")
@@ -71,7 +71,7 @@ async def _triggers_chat(config: AIConfig, ctx: HandlerContext) -> bool:
 async def _deny_private(platform_raw: object, ctx: HandlerContext) -> None:
     """私聊门槛回执"""
     _logger.info(f"{ctx.event.principal.dotted} 无权私聊，已拦下")
-    await ctx.send(BotMessage.CHAT_PRIVATE_DENIED)
+    await ctx.send(ChatMessage.CHAT_PRIVATE_DENIED)
 
 
 async def _process_ai_chat(platform_raw: object, ctx: HandlerContext) -> None:

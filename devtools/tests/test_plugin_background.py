@@ -483,7 +483,7 @@ class TestAIPluginDeclares(unittest.TestCase):
     def test_cleanup_loop_is_declared(self) -> None:
         """AI 插件把清理循环、问答动作与配置订阅交进契约"""
         from bundled.ai import AIPlugin
-        from bundled.ai.config import MODEL_ITEM, PluginKeys, PluginSections
+        from bundled.ai._config import MODEL_ITEM, PluginKeys, PluginSections
         from bundled.ai.core import purge_on_persona_changed
         from bundled.ai.services import cleanup_loop, wake_cleanup
 

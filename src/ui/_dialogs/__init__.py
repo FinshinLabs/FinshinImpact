@@ -6,16 +6,27 @@
 """
 
 from ._check import (
-    CheckDialog,
-    Round,
-    current_check_window,
-    open_check_window,
+    CheckDialog as CheckDialog,
+    Round as Round,
+    current_check_window as current_check_window,
+    open_check_window as open_check_window,
 )
-from ._file import FileResolveDialog, FileSyncDialog
-from ._link import LinkDialog
-from ._notice import NoticeDialog
-from ._release_notes import ReleaseNotesDialog
-from ._restart import close_restart_wait, finish_restart_wait, show_restart_wait
-from ._settings import ChangeConfirmDialog, ConfigMode, SettingsDialog
-from ._shutdown import ShutdownDialog
-from ._wait import WaitDialog
+from ._file import (
+    FileResolveDialog as FileResolveDialog,
+    FileSyncDialog as FileSyncDialog,
+)
+from ._link import LinkDialog as LinkDialog
+from ._notice import NoticeDialog as NoticeDialog
+from ._release_notes import ReleaseNotesDialog as ReleaseNotesDialog
+from ._restart import (
+    close_restart_wait as close_restart_wait,
+    finish_restart_wait as finish_restart_wait,
+    show_restart_wait as show_restart_wait,
+)
+from ._settings import (
+    ChangeConfirmDialog as ChangeConfirmDialog,
+    ConfigMode as ConfigMode,
+    SettingsDialog as SettingsDialog,
+)
+from ._shutdown import ShutdownDialog as ShutdownDialog
+from ._wait import WaitDialog as WaitDialog

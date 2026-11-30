@@ -22,18 +22,18 @@ from system.profile_env import set_profile  # noqa: E402
 
 set_profile("tg.000000")
 
-from bundled.ai.config import CONFIG_SOURCE, PERSONA_ITEM, AIConfig  # noqa: E402
+from bundled.ai._config import CONFIG_SOURCE, PERSONA_ITEM, AIConfig  # noqa: E402
 from skin.messages import DialogMessage  # noqa: E402
 from system.digest import text_digest  # noqa: E402
 from system.profile_env import inject_owner  # noqa: E402
 from ui._dialogs._diff import split_diff, split_diff_aligned  # noqa: E402
-from utils.config._schema import build_schema  # noqa: E402
-from utils.config.sources import (  # noqa: E402
+from utils.config import (  # noqa: E402
     SourceEntry,
     SourceKind,
-    assemble,
+    _assemble,
     current_plan,
 )
+from utils.config._schema import build_schema  # noqa: E402
 from utils.config_state import SourceConfigView, _ConfigManager  # noqa: E402
 
 _V1 = "# 内置模板 v1\n"
@@ -61,14 +61,14 @@ class _StageBase(unittest.TestCase):
             template_root=self.template.parent,
         )
         self.manager = _ConfigManager()
-        self.manager._schema = build_schema(assemble((self.entry,)))
+        self.manager._schema = build_schema(_assemble((self.entry,)))
         self.manager._schema_plan = current_plan()
         self.manager.load({})
         self.view = SourceConfigView(self.manager, "plugin.ai", self.template.parent)
         self.stack = ExitStack()
         self.addCleanup(self.stack.close)
         self.stack.enter_context(
-            patch("utils.config.files.CONFIG_DIR", self.root / "config")
+            patch("utils.config._files.CONFIG_DIR", self.root / "config")
         )
         from bot._managers import _initialization
 
@@ -381,7 +381,7 @@ class TestAIConfigPersona(_StageBase):
         subscriptions = plugin.contract().subscriptions
         event = SimpleNamespace()
         with (
-            patch("bundled.ai.report_lost_tasks", new=AsyncMock()),
+            patch("bundled.ai._report_lost_tasks", new=AsyncMock()),
             patch("bundled.ai.core._store._purge_history", new=AsyncMock()) as purge,
         ):
             asyncio.run(subscriptions[0].run(event))

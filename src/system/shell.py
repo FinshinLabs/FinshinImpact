@@ -3,7 +3,7 @@
 - open_path 用系统默认程序打开文件或目录
 - activate_explorer 按标题寻找既有资源管理器窗口并置前
 - open_directory 先置前同名窗口，没有再打开目录
-- drop_topmost 在系统层把窗口摘出置顶层，不动显示状态
+- drop_topmost 只摘窗口的置顶层级，不动显示状态与属主 z 序
 """
 
 import ctypes
@@ -18,10 +18,12 @@ _SW_RESTORE = 9  # 显示并恢复窗口
 _WINDOW_TEXT_LEN = 256  # GetClassNameW/GetWindowTextW 缓冲上限
 
 # 窗口层级操作参数
-_HWND_NOTOPMOST = -2  # 摘出置顶层，保持普通层级
+_HWND_NOTOPMOST = -2  # 摘出置顶层
 _SWP_NOMOVE = 0x0002
 _SWP_NOSIZE = 0x0001
 _SWP_NOACTIVATE = 0x0010
+# 不加这条，置顶窗摘下来时属主窗会被一起顶到别的程序上面
+_SWP_NOOWNERZORDER = 0x0200
 
 
 def open_path(target: Path) -> None:
@@ -75,13 +77,15 @@ def activate_explorer(title: str) -> bool:
 
 
 def drop_topmost(hwnd: int) -> bool:
-    """把窗口从置顶层摘下来，不动显示状态与焦点
+    """把窗口摘出置顶层，不动显示状态、焦点与属主 z 序
 
     - 非 Windows 或句柄为空一律回 False
-    - 走系统层标志，Qt 侧记录的窗口标志保持不变
+    - 清扩展样式位不会让窗口离开置顶层，必须走 SetWindowPos
+    - 带 SWP_NOOWNERZORDER：不加则属主窗会被一起顶到别的程序上面
     """
     if sys.platform != "win32" or not hwnd:
         return False
+    flags = _SWP_NOMOVE | _SWP_NOSIZE | _SWP_NOACTIVATE | _SWP_NOOWNERZORDER
     return bool(
         ctypes.windll.user32.SetWindowPos(
             wintypes.HWND(hwnd),
@@ -90,6 +94,6 @@ def drop_topmost(hwnd: int) -> bool:
             0,
             0,
             0,
-            _SWP_NOMOVE | _SWP_NOSIZE | _SWP_NOACTIVATE,
+            flags,
         )
     )

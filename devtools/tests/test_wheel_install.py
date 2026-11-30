@@ -20,15 +20,15 @@ from system.profile_env import set_profile  # noqa: E402
 
 set_profile("tg.000000")
 
-from services.env_setup import wheel_install as mod  # noqa: E402
+from services.env_setup import _wheel_install as _mod  # noqa: E402
 
 _SDK_NAME = "finshin-sdk"
 _TG_NAME = "finshin-adapter-tg"
 
 
-def _file(distribution: str, stem: str) -> mod.WheelFile:
+def _file(distribution: str, stem: str) -> _mod.WheelFile:
     """拼一只落在 wheel 目录里的件"""
-    return mod.WheelFile(
+    return _mod.WheelFile(
         distribution=distribution,
         version="0.1.0",
         path=Path("wheels") / f"{stem}-0.1.0-py3-none-any.whl",
@@ -40,7 +40,7 @@ def _reads_back(name: str) -> str:
     return "0.1.0"
 
 
-def _files() -> list[mod.WheelFile]:
+def _files() -> list[_mod.WheelFile]:
     """接口包与适配器各一只件"""
     return [_file(_SDK_NAME, "finshin_sdk"), _file(_TG_NAME, "finshin_adapter_tg")]
 
@@ -66,11 +66,11 @@ class TestInstallReleases(unittest.TestCase):
     def test_batch_success_needs_no_notes(self) -> None:
         """一条命令带两只件，全成即无说明"""
         with (
-            patch.object(mod, "dev_mode", lambda: False),
-            patch.object(mod, "with_index_retry", self._retry(0)),
-            patch.object(mod, "installed_version", _reads_back),
+            patch.object(_mod, "dev_mode", lambda: False),
+            patch.object(_mod, "with_index_retry", self._retry(0)),
+            patch.object(_mod, "installed_version", _reads_back),
         ):
-            notes = mod.install_releases(_files(), None)
+            notes = _mod.install_releases(_files(), None)
 
         self.assertEqual(notes, [])
         self.assertEqual(len(self.calls), 1)
@@ -87,11 +87,11 @@ class TestInstallReleases(unittest.TestCase):
     def test_batch_failure_retries_each(self) -> None:
         """整批失败转逐只重试并逐只点名"""
         with (
-            patch.object(mod, "dev_mode", lambda: False),
-            patch.object(mod, "with_index_retry", self._retry(1)),
-            patch.object(mod, "installed_version", _reads_back),
+            patch.object(_mod, "dev_mode", lambda: False),
+            patch.object(_mod, "with_index_retry", self._retry(1)),
+            patch.object(_mod, "installed_version", _reads_back),
         ):
-            notes = mod.install_releases(_files(), None)
+            notes = _mod.install_releases(_files(), None)
 
         self.assertEqual(len(self.calls), 3)
         self.assertEqual(len(notes), 2)
@@ -102,11 +102,11 @@ class TestInstallReleases(unittest.TestCase):
     def test_failed_item_is_not_read_back(self) -> None:
         """逐只也全失败的件只报装不进，不再读本机版本"""
         with (
-            patch.object(mod, "dev_mode", lambda: False),
-            patch.object(mod, "with_index_retry", self._retry(1)),
-            patch.object(mod, "installed_version", lambda name: "0.0.9"),
+            patch.object(_mod, "dev_mode", lambda: False),
+            patch.object(_mod, "with_index_retry", self._retry(1)),
+            patch.object(_mod, "installed_version", lambda name: "0.0.9"),
         ):
-            notes = mod.install_releases(_files(), None)
+            notes = _mod.install_releases(_files(), None)
 
         self.assertEqual(len(notes), 2)
         self.assertTrue(all("装不进运行环境" in note for note in notes))
@@ -127,11 +127,11 @@ class TestInstallReleases(unittest.TestCase):
             return next(codes), False
 
         with (
-            patch.object(mod, "dev_mode", lambda: False),
-            patch.object(mod, "with_index_retry", fake),
-            patch.object(mod, "installed_version", record_read),
+            patch.object(_mod, "dev_mode", lambda: False),
+            patch.object(_mod, "with_index_retry", fake),
+            patch.object(_mod, "installed_version", record_read),
         ):
-            notes = mod.install_releases(_files(), None)
+            notes = _mod.install_releases(_files(), None)
 
         self.assertEqual(reads, [_SDK_NAME])
         self.assertEqual(len(notes), 1)
@@ -140,11 +140,11 @@ class TestInstallReleases(unittest.TestCase):
     def test_unresolved_batch_skips_per_item_retry(self) -> None:
         """依赖无解即整批记失败，只跑一条命令并逐只点名"""
         with (
-            patch.object(mod, "dev_mode", lambda: False),
-            patch.object(mod, "with_index_retry", self._retry(1, unresolved=True)),
-            patch.object(mod, "installed_version", _reads_back),
+            patch.object(_mod, "dev_mode", lambda: False),
+            patch.object(_mod, "with_index_retry", self._retry(1, unresolved=True)),
+            patch.object(_mod, "installed_version", _reads_back),
         ):
-            notes = mod.install_releases(_files(), None)
+            notes = _mod.install_releases(_files(), None)
 
         self.assertEqual(len(self.calls), 1)
         self.assertEqual(len(notes), 2)
@@ -160,10 +160,10 @@ class TestInstallReleases(unittest.TestCase):
             lines.append(text)
 
         with (
-            patch.object(mod, "dev_mode", lambda: True),
-            patch.object(mod, "with_index_retry", self._retry(0)),
+            patch.object(_mod, "dev_mode", lambda: True),
+            patch.object(_mod, "with_index_retry", self._retry(0)),
         ):
-            notes = mod.install_releases(_files(), collect)
+            notes = _mod.install_releases(_files(), collect)
 
         self.assertEqual(self.calls, [])
         self.assertEqual(len(notes), 2)
@@ -172,11 +172,11 @@ class TestInstallReleases(unittest.TestCase):
     def test_stale_version_after_install_is_named(self) -> None:
         """命令退出 0 但本机仍读到旧版本，也要点名而不是报成功"""
         with (
-            patch.object(mod, "dev_mode", lambda: False),
-            patch.object(mod, "with_index_retry", self._retry(0)),
-            patch.object(mod, "installed_version", lambda name: "0.0.9"),
+            patch.object(_mod, "dev_mode", lambda: False),
+            patch.object(_mod, "with_index_retry", self._retry(0)),
+            patch.object(_mod, "installed_version", lambda name: "0.0.9"),
         ):
-            notes = mod.install_releases(_files(), None)
+            notes = _mod.install_releases(_files(), None)
 
         self.assertEqual(len(notes), 2)
         self.assertIn("装完读到 0.0.9", notes[0])
@@ -186,10 +186,10 @@ class TestInstallReleases(unittest.TestCase):
     def test_empty_files_do_nothing(self) -> None:
         """没有要装的件即不动"""
         with (
-            patch.object(mod, "dev_mode", lambda: False),
-            patch.object(mod, "with_index_retry", self._retry(0)),
+            patch.object(_mod, "dev_mode", lambda: False),
+            patch.object(_mod, "with_index_retry", self._retry(0)),
         ):
-            notes = mod.install_releases([], None)
+            notes = _mod.install_releases([], None)
 
         self.assertEqual(notes, [])
         self.assertEqual(self.calls, [])
@@ -218,13 +218,13 @@ class TestSdkRequires(unittest.TestCase):
         )
         path = self._wheel(metadata)
 
-        self.assertEqual(mod.sdk_requires(path), ">=0.1.0,<0.2.0")
+        self.assertEqual(_mod.sdk_requires(path), ">=0.1.0,<0.2.0")
 
     def test_absent_declaration_is_empty(self) -> None:
         """没声明接口包或元数据读不出都交出空串，不拦住装机"""
         for metadata in ("Metadata-Version: 2.1\nName: demo\n", None):
             with self.subTest(metadata=metadata):
-                self.assertEqual(mod.sdk_requires(self._wheel(metadata)), "")
+                self.assertEqual(_mod.sdk_requires(self._wheel(metadata)), "")
 
 
 if __name__ == "__main__":

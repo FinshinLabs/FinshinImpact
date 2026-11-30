@@ -101,9 +101,21 @@ QLabel#{ObjectName.PLATFORM_NAME} {{
 }}"""
 
 
+# 通知窗正文滚动区：底与窗同色，不留白底
+_NOTICE_SCROLL_QSS = """\
+QScrollArea {
+    background: transparent;
+    border: none;
+}
+
+QScrollArea > QWidget > QWidget {
+    background: transparent;
+}"""
+
+
 def build_notice_dialog_qss() -> Qss:
     """构建通知弹窗 QSS"""
-    return with_dialog_base()
+    return with_dialog_base(_NOTICE_SCROLL_QSS)
 
 
 def build_release_notes_dialog_qss() -> Qss:

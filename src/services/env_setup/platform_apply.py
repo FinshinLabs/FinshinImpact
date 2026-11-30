@@ -17,12 +17,12 @@ from system.versions import requires_met
 from ..adapter_catalog import ReleaseRow
 from ..adapter_manifest import installed_adapters
 from ..profile_store import list_profiles
+from ._wheel_fetch import download_release
+from ._wheel_install import WheelFile, install_releases, sdk_requires
 from .deps_keep import keep_union
 from .deps_manifest import top_package_name
 from .subprocess_ops import ProgressCallback
 from .toolchain import GITHUB_MIRRORS, WHEELS_DIR
-from .wheel_fetch import download_release
-from .wheel_install import WheelFile, install_releases, sdk_requires
 
 
 def instances_of(platform: PlatformCode) -> int:

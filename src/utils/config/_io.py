@@ -15,7 +15,7 @@ from system.atomic_write import write_text_atomic
 from system.toml_syntax import BARE_KEY, STRING_ESCAPES
 
 from ..logger import get_logger
-from .models import AppConfigData, NotesBySection, SectionNotes, TabData
+from ._models import AppConfigData, NotesBySection, SectionNotes, TabData
 
 _logger = get_logger("Config")
 

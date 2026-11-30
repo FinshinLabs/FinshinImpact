@@ -15,10 +15,8 @@ from ._queue import HotQueue, TaskItem
 # 同时开跑的容器数上限，受 AI 服务商 QPS 与本机连接数约束
 _MAX_CONCURRENT = 4
 
-_TaskFault = Callable[[TaskItem, Exception], None]
 
-
-class TaskService:
+class _TaskService:
     """容器级任务排队与派发
 
     - 处理函数按任务类型取，派发只交处理上下文
@@ -30,7 +28,7 @@ class TaskService:
         handlers: Iterable[QueuedAction],
         *,
         ledger: TaskLedger,
-        on_fault: _TaskFault,
+        on_fault: Callable[[TaskItem, Exception], None],
         max_concurrency: int = _MAX_CONCURRENT,
     ) -> None:
         self._handlers: dict[str, ActionRun] = {}
@@ -120,22 +118,25 @@ class TaskService:
             self._runners.pop(container_key, None)
 
 
-_service: TaskService | None = None
+_service: _TaskService | None = None
 
 
 def configure_task_service(
-    handlers: Iterable[QueuedAction], *, ledger: TaskLedger, on_fault: _TaskFault
-) -> TaskService:
+    handlers: Iterable[QueuedAction],
+    *,
+    ledger: TaskLedger,
+    on_fault: Callable[[TaskItem, Exception], None],
+) -> _TaskService:
     """按本次注册交来的处理清单装配服务
 
     - 重复装配换整套处理清单
     """
     global _service
-    _service = TaskService(handlers, ledger=ledger, on_fault=on_fault)
+    _service = _TaskService(handlers, ledger=ledger, on_fault=on_fault)
     return _service
 
 
-def get_task_service() -> TaskService:
+def get_task_service() -> _TaskService:
     """取已装配的服务
 
     - 未装配即取属装配顺序错

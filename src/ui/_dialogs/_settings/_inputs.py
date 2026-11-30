@@ -10,7 +10,7 @@ from PySide6.QtCore import SignalInstance
 from PySide6.QtWidgets import QLineEdit, QTextEdit, QWidget
 
 from finshin_sdk.domain.config import ConfigPath, ConfigValue
-from utils.config.models import FieldSchema
+from utils.config import FieldSchema
 
 from ..._primitives import make_combo
 from ._list_widget import ConfigListRow
@@ -41,7 +41,7 @@ class Input(Protocol):
 Inputs = dict[ConfigPath, Input]
 
 
-class TextInput:
+class _TextInput:
     """文本输入"""
 
     def __init__(self, field: FieldSchema, current_value: ConfigValue) -> None:
@@ -131,4 +131,4 @@ def make_input(field: FieldSchema, current_value: ConfigValue) -> Input:
         return ConfigListRow(field.label, items)
     if field.options:
         return ComboInput(field, current_value)
-    return TextInput(field, current_value)
+    return _TextInput(field, current_value)

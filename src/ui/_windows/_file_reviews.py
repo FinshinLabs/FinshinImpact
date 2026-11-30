@@ -1,4 +1,8 @@
-"""文件型配置项启动复核队列"""
+"""文件型配置项启动复核队列
+
+- 一次只开一只复核窗
+- 复核窗短暂置顶但不抢前台，到点原地退回
+"""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -99,6 +103,8 @@ class FileReviewQueue:
                 parent=self._parent,
                 view=config_view(review.source, review.root),
                 item=review.item,
+                on_top=True,
+                activate=False,
             )
         else:
             FileSyncDialog.notify_update(

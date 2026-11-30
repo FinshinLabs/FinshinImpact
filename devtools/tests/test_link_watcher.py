@@ -17,7 +17,7 @@ from system.profile_env import set_profile  # noqa: E402
 
 set_profile("tg.000000")
 
-from ui import LinkWatcher  # noqa: E402
+from ui._windows._link_watcher import LinkWatcher  # noqa: E402
 from utils.network import LinkStatus  # noqa: E402
 
 _UP = LinkStatus(down=False, elapsed=0, retries=0)

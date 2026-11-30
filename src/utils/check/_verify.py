@@ -16,8 +16,7 @@ from finshin_sdk.contracts import (
 )
 from skin.messages import CheckMessage
 
-from ..config import validate_types
-from ..config.models import AppConfigData, AppSchema
+from ..config import AppConfigData, AppSchema, validate_types
 from ..logger import get_logger
 from ..network import CHECKING, RowId, RowStatus
 
@@ -28,7 +27,6 @@ _RETRY_WARMUP = 1.5  # 秒，等代理软件把 TUN 内核与监听拉起来再�
 
 _EmitCallback = Callable[[dict], None]
 _StopCheckCallback = Callable[[], bool]
-_ReplayCallback = Callable[[], object]  # 重发整表清场的回调，返回值不吃
 
 
 def _never_stop() -> bool:
@@ -140,22 +138,41 @@ async def _run_channels(
     stragglers = {task for task in tasks if not task.done()}
     for task in stragglers:
         task.cancel()
-    if winner is not None:
-        for channel in order:
-            if channel is winner:
-                continue
-            result = results.get(channel.row_id)
-            if result is None or result.accepted:
-                emit(
-                    {
-                        "id": channel.row_id,
-                        "status": RowStatus.SKIP,
-                        "detail": CheckMessage.SKIP,
-                    }
-                )
+    _emit_skips(order, winner, results, emit)
     if stragglers:
         await asyncio.wait(stragglers)
+    return _build_outcome(order, results, winner)
 
+
+def _emit_skips(
+    order: Sequence[ProbeChannel],
+    winner: ProbeChannel | None,
+    results: dict[str, ProbeResult],
+    emit: _EmitCallback,
+) -> None:
+    """定案后给未采用或更慢的成功通道补跳过帧"""
+    if winner is None:
+        return
+    for channel in order:
+        if channel is winner:
+            continue
+        result = results.get(channel.row_id)
+        if result is None or result.accepted:
+            emit(
+                {
+                    "id": channel.row_id,
+                    "status": RowStatus.SKIP,
+                    "detail": CheckMessage.SKIP,
+                }
+            )
+
+
+def _build_outcome(
+    order: Sequence[ProbeChannel],
+    results: dict[str, ProbeResult],
+    winner: ProbeChannel | None,
+) -> ProbeOutcome:
+    """按阶梯顺序收齐已完成结果并附定案通道"""
     completed = tuple(
         (channel.row_id, results[channel.row_id])
         for channel in order
@@ -172,9 +189,9 @@ async def _run_channels(
 
 async def run_probe_round(
     channels: Sequence[ProbeChannel],
-    emit: _EmitCallback,
-    replay: _ReplayCallback,
-    stop_check: _StopCheckCallback | None = None,
+    emit: Callable[[dict], None],
+    replay: Callable[[], object],
+    stop_check: Callable[[], bool] | None = None,
 ) -> ProbeOutcome:
     """全挂则预热重跑的一轮通道探测
 

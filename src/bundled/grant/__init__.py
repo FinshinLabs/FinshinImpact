@@ -6,7 +6,7 @@ from finshin_sdk.contracts import (
     SourceDeclaration,
 )
 
-from ._commands import ROUTES
+from ._commands import ROUTES as _ROUTES
 
 
 class GrantPlugin(BasePlugin):
@@ -16,5 +16,5 @@ class GrantPlugin(BasePlugin):
         """插件能力与配置来源声明"""
         return PluginContract(
             source=SourceDeclaration(title="权限授权", sections=()),
-            routes=ROUTES,
+            routes=_ROUTES,
         )

@@ -31,7 +31,7 @@ import pack_spec  # noqa: E402
 
 from services import adapter_catalog as catalog_mod  # noqa: E402
 from services import release_feed  # noqa: E402
-from services.env_setup import toolchain, wheel_fetch  # noqa: E402
+from services.env_setup import _wheel_fetch, toolchain  # noqa: E402
 from system import (  # noqa: E402
     app_identity,
     distributions,
@@ -71,7 +71,7 @@ class TestCatalogShape(unittest.TestCase):
 
     def test_wheel_suffix_matches_generator(self) -> None:
         """wheel 附件名后缀两处同值"""
-        self.assertEqual(wheel_fetch._WHEEL_SUFFIX, gen_release._WHEEL_SUFFIX)
+        self.assertEqual(_wheel_fetch._WHEEL_SUFFIX, gen_release._WHEEL_SUFFIX)
 
     def test_catalog_path_matches_workflow(self) -> None:
         """本体读的目录文件名与工作流部署的那个同名"""

@@ -99,7 +99,9 @@ def _judged_dead(
     """
     if len(sections) != len(SECTIONS):
         return ()
-    return tuple(waiver for waiver in dead if waiver.path in loaded)
+    return tuple(
+        waiver for waiver in dead if any(waiver.matches_path(rel) for rel in loaded)
+    )
 
 
 def _render(findings: list[Finding], sections: list[str]) -> str:

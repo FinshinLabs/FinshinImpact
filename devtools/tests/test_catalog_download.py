@@ -21,7 +21,7 @@ from system.profile_env import set_profile  # noqa: E402
 set_profile("tg.000000")
 
 from services.adapter_catalog import ReleaseRow  # noqa: E402
-from services.env_setup import wheel_fetch as rel_mod  # noqa: E402
+from services.env_setup import _wheel_fetch as _rel_mod  # noqa: E402
 
 _WHEEL = "finshin_adapter_tg-9.9.9-py3-none-any.whl"
 _OFFICIAL = (
@@ -52,10 +52,10 @@ class TestDownloadRelease(unittest.IsolatedAsyncioTestCase):
 
     async def _download(
         self, fetch: AsyncMock, row: ReleaseRow | None = None
-    ) -> rel_mod.DownloadOutcome:
+    ) -> _rel_mod.DownloadOutcome:
         """喂取件替跑一遍下载"""
-        with patch.object(rel_mod.GitClient, "get_file", fetch):
-            return await rel_mod.download_release(
+        with patch.object(_rel_mod.GitClient, "get_file", fetch):
+            return await _rel_mod.download_release(
                 row or _row(), self.target_dir, _MIRRORS
             )
 
@@ -71,9 +71,9 @@ class TestDownloadRelease(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(outcome.path.read_bytes(), _BODIES)
         self.assertEqual(
             sorted(item.name for item in self.target_dir.iterdir()),
-            sorted([_WHEEL, rel_mod._INDEX_NAME]),
+            sorted([_WHEEL, _rel_mod._INDEX_NAME]),
         )
-        self.assertEqual(rel_mod._recorded_digests(self.target_dir)[_WHEEL], _SHA)
+        self.assertEqual(_rel_mod._recorded_digests(self.target_dir)[_WHEEL], _SHA)
 
     async def test_sha_mismatch_removes_partial(self) -> None:
         """指纹不符即删掉落盘件并报那一步"""
@@ -87,8 +87,8 @@ class TestDownloadRelease(unittest.IsolatedAsyncioTestCase):
     async def test_first_mirror_used(self) -> None:
         """首个取件地址由首发镜像拼出"""
         fetch = AsyncMock(return_value=_BODIES)
-        with patch.object(rel_mod.GitClient, "get_file", fetch):
-            await rel_mod.download_release(_row(), self.target_dir, _MIRRORS)
+        with patch.object(_rel_mod.GitClient, "get_file", fetch):
+            await _rel_mod.download_release(_row(), self.target_dir, _MIRRORS)
         fetch.assert_awaited_once()
         self.assertEqual(fetch.call_args.args[0], f"{_MIRROR}{_OFFICIAL}")
 
@@ -159,25 +159,25 @@ class TestLocalIndex(unittest.TestCase):
 
     def _record(self) -> None:
         """按核过的结果记一次指纹"""
-        self.assertTrue(rel_mod._record_digest(self.root, _WHEEL, _SHA))
+        self.assertTrue(_rel_mod._record_digest(self.root, _WHEEL, _SHA))
 
     def test_bad_index_reads_empty(self) -> None:
         """索引不是合法 JSON 即按没记处理"""
         self._record()
-        (self.root / rel_mod._INDEX_NAME).write_text("not json", encoding="utf-8")
-        self.assertEqual(rel_mod._recorded_digests(self.root), {})
+        (self.root / _rel_mod._INDEX_NAME).write_text("not json", encoding="utf-8")
+        self.assertEqual(_rel_mod._recorded_digests(self.root), {})
 
     def test_absent_index_reads_empty(self) -> None:
         """目录不在场即按没记处理"""
-        self.assertEqual(rel_mod._recorded_digests(self.root / "no-such-dir"), {})
+        self.assertEqual(_rel_mod._recorded_digests(self.root / "no-such-dir"), {})
 
     def test_repeated_record_keeps_one_entry(self) -> None:
         """同一份件记两次只留一条，别的记条不丢"""
         self._record()
         other = "finshin_sdk-1.0.0-py3-none-any.whl"
-        rel_mod._record_digest(self.root, other, "3" * 64)
+        _rel_mod._record_digest(self.root, other, "3" * 64)
         self._record()
-        table = rel_mod._recorded_digests(self.root)
+        table = _rel_mod._recorded_digests(self.root)
 
         self.assertEqual(sorted(table), sorted([_WHEEL, other]))
         self.assertEqual(table[_WHEEL], _SHA)

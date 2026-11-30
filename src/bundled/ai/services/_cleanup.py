@@ -15,7 +15,7 @@ from finshin_sdk.domain.ids import SessionKey
 from services.tasks import get_task_service
 from utils.logger import get_logger
 
-from ..config import AIConfig
+from .._config import AIConfig
 from ..core import purge_idle_sessions, purge_pending, purge_sessions
 
 _logger = get_logger("Plg.AI.Cleanup")

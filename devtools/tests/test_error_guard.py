@@ -22,7 +22,6 @@ set_profile("tg.000000")
 
 from bot.error_guard import error_guard  # noqa: E402
 from exceptions import (  # noqa: E402
-    ConfigError,
     ConfigInputError,
     ConfigMissingError,
     ConfigPathMissingError,
@@ -31,6 +30,7 @@ from exceptions import (  # noqa: E402
     PluginsMissingError,
     describe_error,
 )
+from exceptions._config import ConfigError as _ConfigError  # noqa: E402
 from finshin_sdk.exceptions import ConnectivityError  # noqa: E402
 from ui import gui_bridge  # noqa: E402
 
@@ -141,7 +141,7 @@ class TestErrorGuard(unittest.TestCase):
 
         @error_guard("测试")
         async def boom() -> None:
-            raise ConfigError()
+            raise _ConfigError()
 
         try:
             loop.run_until_complete(boom())
@@ -184,9 +184,9 @@ class TestErrorGuard(unittest.TestCase):
 
         @error_guard("测试", reraise=True)
         def boom() -> None:
-            raise ConfigError()
+            raise _ConfigError()
 
-        with self.assertRaises(ConfigError):
+        with self.assertRaises(_ConfigError):
             boom()
         self.assertIn("notice", self.received)
 

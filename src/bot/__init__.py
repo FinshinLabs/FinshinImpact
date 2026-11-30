@@ -3,4 +3,4 @@
 - 代发主程序装配入口 Main
 """
 
-from ._main import Main
+from ._main import Main as Main

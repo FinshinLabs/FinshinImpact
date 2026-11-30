@@ -56,7 +56,7 @@ class _GUIBridge(QObject):
     request_file_resolve = SafeSignal(
         str, str, str, str, str, object, object
     )  # 两份正文不一致：(旧, 新, 旧栏名, 新栏名, 来源, 配置项, 模板根)
-    request_file_applied = SafeSignal(str)  # 文件已生效，加粗弹窗：展示文案
+    request_file_applied = SafeSignal(str)  # 文件已生效，回执窗：展示文案
     startup_ready = SafeSignal()  # 启动复核与配置应用均已完成
 
     # GUI → GUI：退出入口

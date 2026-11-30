@@ -18,7 +18,7 @@ from system.profile_env import set_profile  # noqa: E402
 
 set_profile("tg.000000")
 
-from bundled.ai.utils import (  # noqa: E402
+from bundled.ai._utils import (  # noqa: E402
     _estimate_window,
     build_turns,
     compose_user_text,

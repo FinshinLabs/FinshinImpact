@@ -11,20 +11,20 @@ from ..paths import CONFIG_DIR
 
 _PENDING_FILE = CONFIG_DIR / "pending.json"
 
-# 保存后还没做完的动作，restart 要重启，dispatch 只派发订阅
-PendingAction = Literal["restart", "dispatch"]
-
 
 @dataclass(frozen=True, slots=True)
 class PendingConfig:
     """一次来源保存后还没做完的动作"""
 
-    action: PendingAction
+    action: Literal["restart", "dispatch"]  # restart 要重启，dispatch 只派发订阅
     changed: tuple[ConfigRef, ...]
 
 
 def read_pending() -> PendingConfig | None:
-    """读待办，文件坏或缺项按没有待办算"""
+    """读取待办
+
+    - 文件损坏或缺项时视为没有待办
+    """
     try:
         raw = json.loads(_PENDING_FILE.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -46,7 +46,10 @@ def read_pending() -> PendingConfig | None:
 
 
 def write_pending(pending: PendingConfig) -> None:
-    """写待办，失败由调用方中止本次生效"""
+    """写入待办
+
+    - 写入失败由调用方中止本次生效
+    """
     write_text_atomic(
         _PENDING_FILE,
         json.dumps(

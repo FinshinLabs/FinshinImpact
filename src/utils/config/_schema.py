@@ -6,8 +6,8 @@
 
 from finshin_sdk.contracts import FieldSpec, SectionSpec
 
-from .models import AppSchema, FieldSchema, TabSchema
-from .sources import SectionTable, SourceEntry, source_identity
+from ._models import AppSchema, FieldSchema, TabSchema
+from ._sources import SectionTable, SourceEntry, source_identity
 
 
 def build_schema(table: SectionTable) -> AppSchema:

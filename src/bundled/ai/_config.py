@@ -23,7 +23,7 @@ from finshin_sdk.domain.ids import SourceCode
 from system.profile_env import inject_owner
 from utils.paths import RECORDS_DIR
 
-from .utils import build_message
+from ._utils import build_message
 
 T = TypeVar("T")
 
@@ -187,7 +187,7 @@ _DATA_SECTION = SectionSpec(
 
 def _probe_plan(context: ProbeContext) -> ConnectionPlan:
     """按给定值造一份接口检测计划"""
-    from .probe import build_probe
+    from ._probe import build_probe
 
     return build_probe(context.data)
 

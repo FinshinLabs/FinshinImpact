@@ -3,9 +3,9 @@
 - 新旧配置的逐项差异
 """
 
-from finshin_sdk.domain.config import ConfigRef
+from finshin_sdk.domain.config import ConfigRef, ConfigValue
 
-from .models import AppConfigData, AppSchema, ConfigValue, FieldSchema, TabSchema
+from ._models import AppConfigData, AppSchema, FieldSchema, TabSchema
 
 _LType = list[tuple[str, ConfigValue, ConfigValue]]
 
@@ -39,7 +39,7 @@ def compare_configs(
     modified: AppConfigData,
     *,
     source: str | None = None,
-) -> tuple[AppConfigData, _LType]:
+) -> tuple[AppConfigData, list[tuple[str, ConfigValue, ConfigValue]]]:
     """提取配置变更
 
     - 遍历结构表，逐字段比对

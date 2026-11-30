@@ -31,7 +31,10 @@ def _text_file_dir(source: str, section: str, key: str) -> Path:
 
 
 def main_text_path(source: str, section: str, key: str, suffix: str) -> Path | None:
-    """按配置项身份定位主文件，后缀不合法或项目录越界一律不认"""
+    """定位主文件
+
+    - 后缀不合法或目录越界回 None
+    """
     if not _valid_suffix(suffix):
         return None
     directory = _text_file_dir(source, section, key).resolve()
@@ -41,7 +44,10 @@ def main_text_path(source: str, section: str, key: str, suffix: str) -> Path | N
 
 
 def _valid_suffix(suffix: str) -> bool:
-    """后缀只许空串或点开头的单层段，不给路径留口子"""
+    """校验后缀
+
+    - 只许空串或点开头的单层段
+    """
     if not suffix:
         return True
     if any(part in suffix for part in ("/", "\\", ":")):
@@ -50,7 +56,10 @@ def _valid_suffix(suffix: str) -> bool:
 
 
 def write_text_pair(target: Path, text: str) -> bool:
-    """主文件与生效存档都写成才成功"""
+    """成对写入正文
+
+    - 主文件与生效存档都写成才成功
+    """
     applied = applied_path(target)
     previous: bytes | None = None
     existed = target.exists()

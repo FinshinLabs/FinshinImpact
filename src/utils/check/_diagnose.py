@@ -12,8 +12,7 @@ from finshin_sdk.contracts import AdapterParts, ConnectionPlan, ProbeContext
 from finshin_sdk.domain.ids import SourceCode
 from skin.messages import CheckMessage
 
-from ..config.models import source_values
-from ..config.sources import SourceKind, source_identity
+from ..config import SourceKind, source_identity, source_values
 from ..config_state import config_manager
 from ..logger import get_logger
 from ..network import (
@@ -59,7 +58,7 @@ def bind_diagnose(parts: AdapterParts) -> Callable[..., Coroutine[Any, Any, None
                 system_proxy=detect_system_proxy(),
             )
         )
-        await diagnose_flow(
+        await _diagnose_flow(
             plan,
             emit,
             stop_check,
@@ -69,7 +68,7 @@ def bind_diagnose(parts: AdapterParts) -> Callable[..., Coroutine[Any, Any, None
     return flow
 
 
-async def diagnose_flow(
+async def _diagnose_flow(
     plan: ConnectionPlan,
     emit: Callable[[dict], None] | None = None,
     stop_check: Callable[[], bool] | None = None,

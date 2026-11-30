@@ -37,7 +37,7 @@ from finshin_sdk.domain import CommandRole, PluginMark, is_own_action
 from system.plugin_roster import BUNDLED_PLUGINS, BUNDLED_PLUGINS_PKG
 from system.profile_env import INSTANCE_PROFILE_NAME
 
-from ..config.sources import SourceKind, source_identity
+from ..config import SourceKind, source_identity
 from ..config_state import config_view
 from ..error_guard import guard
 from ..external_scope import check_external_imports
@@ -50,21 +50,18 @@ _logger = get_logger("Plugin")
 # 逐项报告：(插件加载记录, 失败异常)，成功那项异常记 None
 _PluginReport = list[tuple[PluginManifestDTO, PluginsError | None]]
 
-# 注册结果：逐项报告、待启动的常驻循环、动作清单、时机订阅
-_RegisterResult = tuple[
-    _PluginReport,
-    tuple[BackgroundLoop, ...],
-    tuple[QueuedAction, ...],
-    tuple[EventSubscription, ...],
-]
-
 _LOADED: dict[str, BasePlugin] = {}
 
 
 def register_plugins(
     sink: RouteSink,
     build_router: RouterBuilder,
-) -> _RegisterResult:
+) -> tuple[
+    list[tuple[PluginManifestDTO, PluginsError | None]],
+    tuple[BackgroundLoop, ...],
+    tuple[QueuedAction, ...],
+    tuple[EventSubscription, ...],
+]:
     """按启用序列注册插件
 
     - 交回逐项报告，以及全部插件交出的常驻循环、动作清单与时机订阅
@@ -83,7 +80,7 @@ def register_plugins(
         try:
             plugin = _LOADED.get(manifest.name)
             if plugin is None:
-                plugin = load_plugin(manifest)
+                plugin = _load_plugin(manifest)
                 _LOADED[manifest.name] = plugin
             bind_plugin_config(manifest, plugin)
             contract = _collect(plugin)
@@ -135,14 +132,14 @@ def bind_plugin_config(
     """把当前来源视图交给运行中的插件实例"""
     bound = plugin or _LOADED.get(manifest.name)
     if bound is None:
-        bound = load_plugin(manifest)
+        bound = _load_plugin(manifest)
     source = source_identity(SourceKind.PLUGIN, manifest.name)
     bound.bind_config(config_view(source, plugin_code_dir(manifest)))
     _LOADED[manifest.name] = bound
     return bound
 
 
-def load_plugin(manifest: PluginManifestDTO) -> BasePlugin:
+def _load_plugin(manifest: PluginManifestDTO) -> BasePlugin:
     """导入加载记录点名的模块并实例化那一只入口类
 
     - 外部件伸手本体内部、界面库或平台框架当场报错

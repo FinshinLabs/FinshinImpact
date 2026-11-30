@@ -205,7 +205,7 @@ class Main:
 
         # 文件已生效：只报所选正文，不额外承诺清历史或清记录
         gui_bridge.request_file_applied.connect(
-            partial(window.show_notice, bold=True), "文件已生效", queued=True
+            partial(window.show_notice), "文件已生效", queued=True
         )
 
         # 向导内"退出程序"按钮：携带向导窗口，确认框以其为父级

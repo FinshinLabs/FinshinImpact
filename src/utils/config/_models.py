@@ -108,7 +108,10 @@ def tabs_by_source(schema: AppSchema) -> dict[str, list[TabSchema]]:
 
 
 def source_values(tabs: Sequence[TabSchema], data: AppConfigData) -> ConfigValues:
-    """按页签取各段当前值，文件型字段不进入配置值"""
+    """按页签取配置值
+
+    - 文件型字段不进入配置值
+    """
     values: ConfigValues = {}
     for tab in tabs:
         section = data.get(tab.full_section) or {}

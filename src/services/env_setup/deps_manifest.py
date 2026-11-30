@@ -31,7 +31,7 @@ _PIN_SPLIT = re.compile(r"[<>=!~\[;\s]+")
 _PluginRoot = tuple[Path, str]
 
 
-def plugins_roots() -> list[_PluginRoot]:
+def plugins_roots() -> list[tuple[Path, str]]:
     """列出插件根与各自的顶层包名
 
     - 随包在前外部而后
@@ -81,7 +81,7 @@ def _scan_rows(roots: Sequence[_PluginRoot]) -> list[PluginManifestDTO]:
     return rows
 
 
-def load_manifests(roots: Sequence[_PluginRoot]) -> list[PluginManifestDTO]:
+def load_manifests(roots: Sequence[tuple[Path, str]]) -> list[PluginManifestDTO]:
     """扫描插件根目录聚合加载记录
 
     - 同名插件按根的顺序取先读到的，随包压住外部同名
@@ -95,7 +95,7 @@ def load_manifests(roots: Sequence[_PluginRoot]) -> list[PluginManifestDTO]:
 
 
 def shadowed_manifests(
-    roots: Sequence[_PluginRoot],
+    roots: Sequence[tuple[Path, str]],
 ) -> list[tuple[PluginManifestDTO, str]]:
     """读出被同名前一份顶掉的插件记录
 

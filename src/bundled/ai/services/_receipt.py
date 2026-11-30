@@ -15,10 +15,10 @@ from finshin_sdk.dto import PrincipalDTO, TaskDTO
 from utils.logger import get_logger
 from utils.paths import DB_FILE
 
-from ..config import AIConfig
+from .._config import AIConfig
+from .._markdown import strip_model_marks
+from .._utils import build_message
 from ..core import AIClient
-from ..markdown import strip_model_marks
-from ..utils import build_message
 
 _logger = get_logger("Plg.AI.Receipt")
 

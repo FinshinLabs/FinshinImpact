@@ -4,7 +4,6 @@
 """
 
 import sys
-from typing import NamedTuple
 
 _PROXY_KEY = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings"
 
@@ -14,21 +13,14 @@ _PROXY_SERVER_VALUE = "ProxyServer"
 _PROXY_PRI_VALUE = "PriProxy"
 
 
-class _ProxyRegistry(NamedTuple):
-    """系统代理注册表的原始读数"""
-
-    enable: int | None  # None 代表读取失败或非 Windows，按未开启处理
-    server: str
-
-
-def read_proxy_registry() -> _ProxyRegistry:
+def read_proxy_registry() -> tuple[int | None, str]:
     """读注册表系统代理开关与地址
 
     - 任一环节失败按 (None, "") 回退
     - 两个地址值都有时取 ProxyServer
     """
     if sys.platform != "win32":
-        return _ProxyRegistry(None, "")
+        return (None, "")
 
     try:
         import winreg
@@ -41,7 +33,7 @@ def read_proxy_registry() -> _ProxyRegistry:
                 except OSError:
                     continue
                 if raw:
-                    return _ProxyRegistry(enable, raw)
-            return _ProxyRegistry(enable, "")
+                    return (enable, raw)
+            return (enable, "")
     except OSError:
-        return _ProxyRegistry(None, "")
+        return (None, "")

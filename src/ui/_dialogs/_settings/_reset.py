@@ -8,9 +8,8 @@ from collections.abc import Callable
 
 from PySide6.QtWidgets import QHBoxLayout, QPushButton, QWidget
 
-from finshin_sdk.domain.config import ConfigPath
+from finshin_sdk.domain.config import ConfigPath, ConfigValue
 from skin.theme import SETTINGS_DIALOG, ButtonStyle
-from utils.config.models import ConfigValue
 
 from ..._primitives import make_button, set_margins
 from ._inputs import Input, Inputs

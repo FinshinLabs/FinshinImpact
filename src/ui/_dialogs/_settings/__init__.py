@@ -8,7 +8,7 @@ from copy import deepcopy
 from enum import IntEnum, auto
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QCloseEvent, QFont, QKeyEvent, QShowEvent
+from PySide6.QtGui import QFont, QShowEvent
 from PySide6.QtWidgets import QWidget
 
 from finshin_sdk.contracts import (
@@ -23,24 +23,32 @@ from skin.messages import DialogMessage
 from skin.qss import build_error_label_qss, build_settings_dialog_qss
 from skin.theme import SETTINGS_DIALOG
 from system.profile_env import get_profile, read_token
-from utils.config import changed_sections, changed_sources, merge_source_config
-from utils.config.models import (
+from utils.config import (
     AppConfigData,
     AppSchema,
+    changed_sections,
+    changed_sources,
+    current_plan,
+    group_tabs_by_source,
+    merge_source_config,
     source_values,
-    tabs_by_source,
 )
-from utils.config.sources import current_plan
 from utils.logger import get_logger
 from utils.network import detect_system_proxy
 
-from ..._bridge import gui_bridge
-from ..._primitives import BaseDialog
-from .._notice import NoticeDialog
-from ._change import ChangeConfirmDialog
-from ._chrome import ChromeBuilder
-from ._field import FieldBuilder, refresh_label
-from ._source_button import SourceButtons
+from ..._bridge import gui_bridge as _gui_bridge
+from ..._primitives import (
+    BaseDialog as _BaseDialog,
+    ClosePolicy as _ClosePolicy,
+)
+from .._notice import NoticeDialog as _NoticeDialog
+from ._change import ChangeConfirmDialog as ChangeConfirmDialog
+from ._chrome import ChromeBuilder as _ChromeBuilder
+from ._field import (
+    FieldBuilder as _FieldBuilder,
+    refresh_label as _refresh_label,
+)
+from ._source_button import SourceButtons as _SourceButtons
 
 _ERROR_FONT = QFont(SETTINGS_DIALOG.error_font_family, SETTINGS_DIALOG.error_font_size)
 _logger = get_logger("GUI.Settings")
@@ -62,7 +70,7 @@ class ConfigMode(IntEnum):
     SETUP = auto()  # 缺失引导（验证失败强制弹出）
 
 
-class SettingsDialog(BaseDialog):
+class SettingsDialog(_BaseDialog):
     """配置面板弹窗
 
     - 表单渲染与骨架装配各委托一只构建器
@@ -80,9 +88,16 @@ class SettingsDialog(BaseDialog):
         parent: QWidget | None = None,
         field_errors: FieldErrors | None = None,
     ) -> None:
-        super().__init__(parent=parent, title=SETTINGS_DIALOG.title)
+        policy = _ClosePolicy.LOCK if mode == ConfigMode.SETUP else _ClosePolicy.HOOK
+        super().__init__(
+            parent=parent,
+            title=SETTINGS_DIALOG.title,
+            close_policy=policy,
+            close_button=False,
+        )
+        self.close_requested.connect(self.finish_requested)
         self._schema = schema
-        self._sources = tabs_by_source(schema)
+        self._sources = group_tabs_by_source(schema)
         self._mode = mode
         self._disk = deepcopy(current_config)
         self._dirty_sources: list[str] = []
@@ -93,9 +108,9 @@ class SettingsDialog(BaseDialog):
         self._busy = False
         self.setStyleSheet(build_settings_dialog_qss())
 
-        self._fields = FieldBuilder(current_config)
-        self._actions = SourceButtons(self.save_requested.emit)
-        self._chrome = ChromeBuilder(
+        self._fields = _FieldBuilder(current_config)
+        self._actions = _SourceButtons(self.save_requested.emit)
+        self._chrome = _ChromeBuilder(
             host=self,
             fields=self._fields,
             errors=self._field_errors,
@@ -107,7 +122,6 @@ class SettingsDialog(BaseDialog):
             actions=self._actions,
         )
 
-        self.setWindowFlags(self.windowFlags() & ~Qt.WindowType.WindowCloseButtonHint)
         self.setMinimumSize(SETTINGS_DIALOG.min_width, SETTINGS_DIALOG.min_height)
         self._chrome.build(
             schema,
@@ -119,30 +133,15 @@ class SettingsDialog(BaseDialog):
         self.apply_errors(self._field_errors)
         self.refresh_dirty()
 
-    def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
-        """向导态拦住关闭，编辑态先走完成判定"""
-        event.ignore()
-        if not self.is_setup:
-            self.finish_requested.emit()
-
     def showEvent(self, event: QShowEvent) -> None:  # noqa: N802
         """显示后重估恢复钮与保存钮高度"""
         super().showEvent(event)
         self._fields.refresh_resets()
         self._actions.align()
 
-    def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
-        """向导态吞掉 Esc，编辑态走完成判定"""
-        if event.key() == Qt.Key.Key_Escape:
-            event.accept()
-            if not self.is_setup:
-                self.finish_requested.emit()
-            return
-        super().keyPressEvent(event)
-
     def _on_exit_clicked(self) -> None:
         """退出程序，取消时保留本窗已填内容"""
-        gui_bridge.request_exit.emit(self)
+        _gui_bridge.request_exit.emit(self)
 
     @property
     def is_setup(self) -> bool:
@@ -203,7 +202,7 @@ class SettingsDialog(BaseDialog):
             tab.source for tab in self._schema if tab.full_section in bad
         )
         for item, (label, title) in self._fields.labels.items():
-            refresh_label(label, title, self._field_errors.get(item))
+            _refresh_label(label, title, self._field_errors.get(item))
         self._chrome.set_error_marks(
             bad, self._dirty_sources, self._dirty_sections, self._warning_sources
         )
@@ -232,6 +231,7 @@ class SettingsDialog(BaseDialog):
     def switch_to_setup(self, field_errors: FieldErrors | None) -> None:
         """EDIT 原地转 SETUP，已填内容不丢"""
         self._mode = ConfigMode.SETUP
+        self.set_close_policy(_ClosePolicy.LOCK)
         self._can_discard = True
         self._field_errors = dict(field_errors or {})
         self._chrome.rebuild(True, self._can_discard)
@@ -241,6 +241,7 @@ class SettingsDialog(BaseDialog):
     def switch_to_edit(self) -> None:
         """SETUP 原地转 EDIT，已填内容不丢"""
         self._mode = ConfigMode.EDIT
+        self.set_close_policy(_ClosePolicy.HOOK)
         self._chrome.rebuild(False, self._can_discard)
         self.apply_errors(self._field_errors)
         self._sync_discard()
@@ -263,7 +264,7 @@ class SettingsDialog(BaseDialog):
         self._field_errors.clear()
         self.switch_to_edit()
         _logger.debug("用户放弃未保存改动，配置回到盘上值")
-        NoticeDialog.notify(DialogMessage.SETUP_DISCARDED, parent=self)
+        _NoticeDialog.notify(DialogMessage.SETUP_DISCARDED, parent=self)
 
     def get_modified_config(self) -> AppConfigData:
         """从输入控件提取配置字典"""
