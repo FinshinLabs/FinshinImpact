@@ -12,13 +12,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from bundled.ai import _utils  # noqa: E402
-from finshin_sdk.domain import ChatRole  # noqa: E402
-from finshin_sdk.dto import MessageDTO  # noqa: E402
+from bundled.ai import _utils
+from finshin_sdk.domain import ChatRole
+from finshin_sdk.dto import MessageDTO
 
 
 def _rounds(count: int, text: str = "说一句") -> tuple[MessageDTO, ...]:

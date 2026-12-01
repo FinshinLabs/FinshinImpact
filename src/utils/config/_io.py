@@ -77,9 +77,9 @@ def _render_config(config_data: AppConfigData, *, notes: NotesBySection) -> str:
     """逐段渲染成带来源块的 TOML 文本
 
     - 每块先写一行身份码，块内写该来源的段
-    - 说明子表紧随本段之后
+    - 段序按键值表排，值表没的段连它的说明一起不落盘
     """
-    names = _write_order((*config_data, *notes))
+    names = _write_order(config_data)
     units: list[str] = []
     for source in _identities(names):
         units.append(f"[[{_SOURCE_TABLE}]]\n{_IDENTITY_KEY} = {_quoted_str(source)}")
@@ -87,7 +87,7 @@ def _render_config(config_data: AppConfigData, *, notes: NotesBySection) -> str:
             units.extend(
                 _section_units(
                     (_SOURCE_TABLE, name.rpartition(".")[2]),
-                    config_data.get(name, {}),
+                    config_data[name],
                     notes.get(name),
                 )
             )
@@ -267,10 +267,9 @@ def _write_order(names: Iterable[str]) -> list[str]:
     """段的输出顺序
 
     - 跟随传入顺序，只把父段插到子段之前
-    - 段名与说明子表同名，先去重
     """
     ordered: list[str] = []
-    for name in dict.fromkeys(names):
+    for name in names:
         index = next(
             (i for i, done in enumerate(ordered) if done.startswith(f"{name}.")),
             len(ordered),

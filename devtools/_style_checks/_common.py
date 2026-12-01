@@ -110,7 +110,7 @@ def has_cjk(text: str) -> bool:
 
 
 def load_files(root: Path, targets: list[Path]) -> list[FileData]:
-    """装载扫描目标下的 py 文件、仓库根 CHANGELOG 与入库 md"""
+    """装载扫描目标下的 py 文件、根与在册子仓 CHANGELOG 与入库 md"""
     files: list[FileData] = []
     aliases: AliasCache = {}
     for target in targets:

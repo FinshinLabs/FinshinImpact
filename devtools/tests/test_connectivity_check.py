@@ -16,12 +16,12 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from adapter_presence import adapter_present  # noqa: E402
-from config_plan import (  # noqa: E402
+from adapter_presence import adapter_present
+from config_plan import (
     TG_SOURCE,
     adapter_sections,
     assemble_for_case,
@@ -29,14 +29,14 @@ from config_plan import (  # noqa: E402
     token_item,
 )
 
-from finshin_sdk.contracts import ProbeContext, ProbeResult, ProbeSpec  # noqa: E402
-from finshin_sdk.domain.config import ConfigPath  # noqa: E402
-from finshin_sdk.domain.ids import SourceCode  # noqa: E402
-from finshin_sdk.exceptions import ProbeTimeoutError  # noqa: E402
-from skin.messages import CheckMessage  # noqa: E402
-from utils.check import _verify as verify_mod  # noqa: E402
-from utils.config import ProbeRecord, SourceEntry, SourceKind  # noqa: E402
-from utils.network import CHECKING  # noqa: E402
+from finshin_sdk.contracts import ProbeContext, ProbeResult, ProbeSpec
+from finshin_sdk.domain.config import ConfigPath
+from finshin_sdk.domain.ids import SourceCode
+from finshin_sdk.exceptions import ProbeTimeoutError
+from skin.messages import CheckMessage
+from utils.check import _verify as verify_mod
+from utils.config import ProbeRecord, SourceEntry, SourceKind
+from utils.network import CHECKING
 
 _ADAPTER_LOADED = adapter_present()
 

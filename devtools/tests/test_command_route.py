@@ -14,25 +14,25 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from inbound_events import Chat as _Chat  # noqa: E402
-from inbound_events import Msg as _Msg  # noqa: E402
-from inbound_events import User as _User  # noqa: E402
-from inbound_events import event as _event  # noqa: E402
-from inbound_events import message  # noqa: E402
+from inbound_events import Chat as _Chat
+from inbound_events import Msg as _Msg
+from inbound_events import User as _User
+from inbound_events import event as _event
+from inbound_events import message
 
-from bundled._shared.filters import CommandMatch  # noqa: E402
-from bundled.ai.handlers import _ai_chat  # noqa: E402
-from bundled.help import _commands  # noqa: E402
-from finshin_sdk.contracts import (  # noqa: E402
+from bundled._shared.filters import CommandMatch
+from bundled.ai.handlers import _ai_chat
+from bundled.help import _commands
+from finshin_sdk.contracts import (
     CommandHelp,
     FlagHelp,
-    HandlerContext,  # noqa: E402
+    HandlerContext,
 )
-from finshin_sdk.dto import MessageRefDTO, OutboundPayloadDTO  # noqa: E402
+from finshin_sdk.dto import MessageRefDTO, OutboundPayloadDTO
 
 _GROUP = _Chat(id=-100123, type="supergroup", title="测试群")
 _PRIVATE = _Chat(id=456, type="private")

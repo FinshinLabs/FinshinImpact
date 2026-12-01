@@ -15,14 +15,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from adapter_presence import adapter_present  # noqa: E402
+from adapter_presence import adapter_present
 
-from utils.network import _link as link_module  # noqa: E402
-from utils.network._link import (  # noqa: E402
+from utils.network import _link as link_module
+from utils.network._link import (
     _DOWN_THRESHOLD,
     _FAIL_LOG_EVERY,
     _RETRY_OFFSET,

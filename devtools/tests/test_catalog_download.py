@@ -16,12 +16,12 @@ from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from services.adapter_catalog import ReleaseRow  # noqa: E402
-from services.env_setup import _wheel_fetch as _rel_mod  # noqa: E402
+from services.adapter_catalog import ReleaseRow
+from services.env_setup import _wheel_fetch as _rel_mod
 
 _WHEEL = "finshin_adapter_tg-9.9.9-py3-none-any.whl"
 _OFFICIAL = (

@@ -67,7 +67,7 @@ grep -nE '不再|此前|原本|沿用|同源|待落地|唯一入|不碰|耗时|�
 ## 扫描范围与测试目录豁免
 
 <a id="测试目录豁免"></a>
-- 入库 md 恒随装载，不受命令行路径影响，范围是根 `README.md`、`CHANGELOG.md`、`docs/` 与 `assets/` 下的 md，`docs/design/` 除外。
+- 入库 md 恒随装载，不受命令行路径影响，范围是根 `README.md`、根与在册子仓的 `CHANGELOG.md`、`docs/` 与 `assets/` 下的 md，`docs/design/` 除外。
 - `CHANGELOG.md` 只进日志与文案，其余 md 只进文档写法，细则只吃对口载体。
 - 名为 `tests` 的目录整体跳过，点名扫它也 0 条，其余用例放宽项见 [用例放宽的部分](testing.md#用例放宽的部分)。
 - 没挂载的子仓没得扫，提交与发布的扫描范围和通过标准见 [五项闸门](release-workflow.md#五项闸门提交与发布前跑齐) 与 [子仓供件](release-workflow.md#子仓供件)。

@@ -20,8 +20,8 @@ from finshin_sdk import PROJECT_MANIFEST_FILE
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "packaging"))
 
-import gen_catalog  # noqa: E402
-import gen_release  # noqa: E402
+import gen_catalog
+import gen_release
 
 _SDK_REPO = "FinshinLabs/FinshinSDK"
 _TG_REPO = "FinshinLabs/FinshinAdapterTG"

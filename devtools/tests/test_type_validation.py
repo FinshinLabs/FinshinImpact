@@ -14,20 +14,20 @@ from typing import cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from finshin_sdk.contracts import FieldCondition, FieldSpec, SectionSpec  # noqa: E402
-from finshin_sdk.domain.config import ConfigPath, ConfigRef  # noqa: E402
-from finshin_sdk.domain.ids import PlatformCode  # noqa: E402
-from skin.messages import CheckMessage, ConfigMessage  # noqa: E402
-from utils.check import local_row  # noqa: E402
-from utils.config import FieldSchema, TabSchema, _assemble, current_plan  # noqa: E402
-from utils.config._models import is_blank as _is_blank  # noqa: E402
-from utils.config._validator import validate_types  # noqa: E402
-from utils.config_state import SourceConfigView, _ConfigManager  # noqa: E402
-from utils.network import RowId, RowStatus  # noqa: E402
+from finshin_sdk.contracts import FieldCondition, FieldSpec, SectionSpec
+from finshin_sdk.domain.config import ConfigPath, ConfigRef
+from finshin_sdk.domain.ids import PlatformCode
+from skin.messages import CheckMessage, ConfigMessage
+from utils.check import local_row
+from utils.config import FieldSchema, TabSchema, _assemble, current_plan
+from utils.config._models import is_blank as _is_blank
+from utils.config._validator import validate_types
+from utils.config_state import SourceConfigView, _ConfigManager
+from utils.network import RowId, RowStatus
 
 _API = "api"
 _CHAT = "chat"

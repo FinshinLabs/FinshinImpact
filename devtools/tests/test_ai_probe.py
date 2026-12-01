@@ -15,20 +15,20 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from bundled.ai import _probe  # noqa: E402
-from bundled.ai._config import SOURCE, PluginKeys, PluginSections  # noqa: E402
-from exceptions import (  # noqa: E402
+from bundled.ai import _probe
+from bundled.ai._config import SOURCE, PluginKeys, PluginSections
+from exceptions import (
     ConnectionFailedError,
     HTTPBodyError,
     HTTPStatusError,
     RequestTimeoutError,
 )
-from finshin_sdk.contracts import ProbeOutcome, ProbeResult  # noqa: E402
-from finshin_sdk.domain.config import ConfigPath  # noqa: E402
+from finshin_sdk.contracts import ProbeOutcome, ProbeResult
+from finshin_sdk.domain.config import ConfigPath
 
 _FORMAT_ERROR = "接口返回的内容不是预期的格式，请检查地址"
 _MODEL_NOTE = "地址和 Key 已通，问题多半在模型"

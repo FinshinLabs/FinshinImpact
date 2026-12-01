@@ -11,12 +11,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from skin.messages import EngineMessage  # noqa: E402
-from utils.logger._formatter import _resolve_mark  # noqa: E402
+from skin.messages import EngineMessage
+from utils.logger._formatter import _resolve_mark
 
 ALL_MARKS = {
     "✅",

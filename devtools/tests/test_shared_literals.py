@@ -19,20 +19,20 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "packaging"))
 sys.path.insert(0, str(ROOT / "packaging" / "launch"))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-import build  # noqa: E402
-import gen_catalog  # noqa: E402
-import gen_release  # noqa: E402
-import instancelock as launch_instancelock  # noqa: E402
-import pack_spec  # noqa: E402
+import build
+import gen_catalog
+import gen_release
+import instancelock as launch_instancelock
+import pack_spec
 
-from services import adapter_catalog as catalog_mod  # noqa: E402
-from services import release_feed  # noqa: E402
-from services.env_setup import _wheel_fetch, toolchain  # noqa: E402
-from system import (  # noqa: E402
+from services import adapter_catalog as catalog_mod
+from services import release_feed
+from services.env_setup import _wheel_fetch, toolchain
+from system import (
     app_identity,
     distributions,
     instance_lock,
@@ -41,7 +41,7 @@ from system import (  # noqa: E402
     profile_env,
     tool_settings,
 )
-from system.profile_env import _OWNER_PLACEHOLDER  # noqa: E402
+from system.profile_env import _OWNER_PLACEHOLDER
 
 _WORKFLOW = ROOT / ".github" / "workflows" / "static.yml"
 

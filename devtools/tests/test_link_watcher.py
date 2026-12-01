@@ -13,12 +13,12 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from ui._windows._link_watcher import LinkWatcher  # noqa: E402
-from utils.network import LinkStatus  # noqa: E402
+from ui._windows._link_watcher import LinkWatcher
+from utils.network import LinkStatus
 
 _UP = LinkStatus(down=False, elapsed=0, retries=0)
 

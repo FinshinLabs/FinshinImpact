@@ -18,9 +18,9 @@ SRC_DIR = Path(__file__).resolve().parents[2] / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from bootstrap import _slot as slot  # noqa: E402
-from system.native_dialog import describe  # noqa: E402
-from system.startup_guard import startup_guard  # noqa: E402
+from bootstrap import _slot as slot
+from system.native_dialog import describe
+from system.startup_guard import startup_guard
 
 
 class BootstrapGuardCase(unittest.TestCase):

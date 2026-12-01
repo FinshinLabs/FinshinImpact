@@ -15,23 +15,23 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from finshin_sdk.contracts import (  # noqa: E402
+from finshin_sdk.contracts import (
     CommandHelp,
     PluginDeclaration,
     PluginManifestDTO,
     SectionHelp,
 )
-from services.env_setup import deps_manifest  # noqa: E402
-from system.plugin_roster import (  # noqa: E402
+from services.env_setup import deps_manifest
+from system.plugin_roster import (
     BUNDLED_PLUGINS_PKG,
     INSTALLED_PLUGINS_DIR,
     INSTALLED_PLUGINS_PKG,
 )
-from utils.plugin import _manifest  # noqa: E402
+from utils.plugin import _manifest
 
 
 def _write(root: Path, name: str, title: str | None = None) -> None:

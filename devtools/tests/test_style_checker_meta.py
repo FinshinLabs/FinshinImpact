@@ -30,8 +30,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import check_coding_style  # noqa: E402
-from _style_checks import (  # noqa: E402
+import check_coding_style
+from _style_checks import (
     SECTIONS,
     Finding,
     ImportGraph,
@@ -40,7 +40,7 @@ from _style_checks import (  # noqa: E402
     load_waivers,
     run_checks,
 )
-from check_coding_style import _filter_findings, _judged_dead  # noqa: E402
+from check_coding_style import _filter_findings, _judged_dead
 
 _HERE = Path(__file__).resolve().parent
 _ROOT = _HERE.parent.parent

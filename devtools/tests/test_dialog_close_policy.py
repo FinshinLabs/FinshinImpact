@@ -15,18 +15,18 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from PySide6.QtCore import Qt, QTimer  # noqa: E402
-from PySide6.QtGui import QCloseEvent  # noqa: E402
-from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QApplication  # noqa: E402
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QCloseEvent
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from ui._dialogs._check import CheckDialog, Round  # noqa: E402
-from ui._dialogs._wait import WaitDialog  # noqa: E402
-from ui._primitives import BaseDialog, ClosePolicy  # noqa: E402
+from ui._dialogs._check import CheckDialog, Round
+from ui._dialogs._wait import WaitDialog
+from ui._primitives import BaseDialog, ClosePolicy
 
 
 class DialogClosePolicyTest(unittest.TestCase):

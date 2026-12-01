@@ -16,24 +16,24 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from adapter_presence import adapter_present  # noqa: E402
-from aiogram import Dispatcher  # noqa: E402
-from aiogram.types import Chat, Message, Update, User  # noqa: E402
+from adapter_presence import adapter_present
+from aiogram import Dispatcher
+from aiogram.types import Chat, Message, Update, User
 
-from bundled._shared.filters import CommandMatch  # noqa: E402
-from bundled._shared.messages import BotMessage  # noqa: E402
-from bundled.help import _commands  # noqa: E402
-from finshin_sdk.contracts import (  # noqa: E402
+from bundled._shared.filters import CommandMatch
+from bundled._shared.messages import BotMessage
+from bundled.help import _commands
+from finshin_sdk.contracts import (
     HandlerContext,
     MessageRoute,
 )
-from finshin_sdk.domain import ContentKind  # noqa: E402
-from finshin_sdk.domain.ids import PlatformCode  # noqa: E402
-from finshin_sdk.dto import MessageRefDTO, OutboundPayloadDTO  # noqa: E402
+from finshin_sdk.domain import ContentKind
+from finshin_sdk.domain.ids import PlatformCode
+from finshin_sdk.dto import MessageRefDTO, OutboundPayloadDTO
 
 _GROUP = Chat(id=-100123, type="supergroup", title="测试群")
 _PRIVATE = Chat(id=456, type="private")

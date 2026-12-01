@@ -25,24 +25,30 @@ from unittest.mock import AsyncMock, call, patch
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from adapter_presence import adapter_present  # noqa: E402
-from aiogram.exceptions import TelegramNetworkError  # noqa: E402
-from aiogram.methods import GetMe  # noqa: E402
-from config_plan import TG_SOURCE, token_item  # noqa: E402
+from adapter_presence import adapter_present
+from aiogram.exceptions import TelegramNetworkError
+from aiogram.methods import GetMe
+from config_plan import TG_SOURCE, token_item
 
-from bot._managers import BotManager, _apply, _settings  # noqa: E402
-from bot._service import AdapterRuntime  # noqa: E402
-from exceptions import ConfigOutputError  # noqa: E402
-from finshin_sdk.contracts import CapabilityCall  # noqa: E402
-from finshin_sdk.domain.config import ConfigPath, ConfigRef  # noqa: E402
-from finshin_sdk.domain.ids import PlatformCode  # noqa: E402
-from skin.messages import DialogMessage  # noqa: E402
-from ui import gui_bridge  # noqa: E402
-from utils.config import SourceEntry, SourceKind, SourceSaveRequest  # noqa: E402
+from bot._managers import (
+    BotManager,
+    _apply,
+    _file_apply,
+    _pending_flow,
+    _settings,
+)
+from bot._service import AdapterRuntime
+from exceptions import ConfigOutputError
+from finshin_sdk.contracts import CapabilityCall, Moment
+from finshin_sdk.domain.config import ConfigPath, ConfigRef
+from finshin_sdk.domain.ids import PlatformCode
+from skin.messages import DialogMessage
+from ui import gui_bridge
+from utils.config import SourceEntry, SourceKind, SourceSaveRequest
 
 _ADAPTER_LOADED = adapter_present()
 
@@ -95,8 +101,9 @@ class ManagerFlowTestBase(unittest.IsolatedAsyncioTestCase):
             patch.object(sm, "execute", new=AsyncMock()),
             patch.object(vm, "stop_service"),
             patch.object(_apply, "load_pending", return_value=None),
-            patch.object(_apply, "save_pending"),
-            patch.object(_apply, "discard_pending"),
+            patch.object(_pending_flow, "load_pending", return_value=None),
+            patch.object(_pending_flow, "save_pending"),
+            patch.object(_pending_flow, "discard_pending"),
             patch.object(
                 _apply,
                 "enabled_manifests",
@@ -181,9 +188,9 @@ class TestApplyConfig(ManagerFlowTestBase):
             await self.manager._applier.apply_config()
 
         self.dispatch.assert_awaited_once_with(
-            _apply.Moment.CONFIG_APPLIED, frozenset((PERSONA_ITEM,))
+            Moment.CONFIG_APPLIED, frozenset((PERSONA_ITEM,))
         )
-        _apply.discard_pending.assert_called_once_with()
+        _pending_flow.discard_pending.assert_called_once_with()
 
     async def test_failed_pending_dispatch_stays_for_retry(self) -> None:
         """启动补派发失败时保留待办"""
@@ -195,7 +202,7 @@ class TestApplyConfig(ManagerFlowTestBase):
         ):
             await self.manager._applier.apply_config()
 
-        _apply.discard_pending.assert_not_called()
+        _pending_flow.discard_pending.assert_not_called()
         notice.emit.assert_called_once_with(
             _apply.CheckMessage.CONFIG_APPLY_FAILED, False
         )
@@ -302,7 +309,7 @@ class TestApplyConfig(ManagerFlowTestBase):
         with (
             patch.object(_apply, "load_config", return_value={}),
             patch.object(_apply, "merge_source_config", return_value=candidate),
-            patch.object(_apply, "save_pending", side_effect=OSError("disk")),
+            patch.object(_pending_flow, "save_pending", side_effect=OSError("disk")),
             patch.object(_apply, "save_config") as save,
         ):
             await self.manager._applier.apply_source(
@@ -317,11 +324,11 @@ class TestApplyConfig(ManagerFlowTestBase):
         previous = ("restart", (PROXY_ITEM,))
         candidate = {"plugin.ai.data": {"record_keep": 31.0}}
         with (
-            patch.object(_apply, "load_pending", return_value=previous),
+            patch.object(_pending_flow, "load_pending", return_value=previous),
             patch.object(_apply, "load_config", return_value={}),
             patch.object(_apply, "merge_source_config", return_value=candidate),
             patch.object(_apply, "save_config"),
-            patch.object(_apply, "save_pending") as save,
+            patch.object(_pending_flow, "save_pending") as save,
         ):
             await self.manager._applier.apply_source(
                 SourceSaveRequest(
@@ -333,13 +340,13 @@ class TestApplyConfig(ManagerFlowTestBase):
             )
 
         self.dispatch.assert_awaited_once_with(
-            _apply.Moment.CONFIG_APPLIED, frozenset((RECORD_KEEP_ITEM,))
+            Moment.CONFIG_APPLIED, frozenset((RECORD_KEEP_ITEM,))
         )
         combined = save.call_args_list[0].args
         self.assertEqual(combined[0], "restart")
         self.assertEqual(set(combined[1]), {PROXY_ITEM, RECORD_KEEP_ITEM})
         self.assertEqual(save.call_args_list[1], call(*previous))
-        _apply.discard_pending.assert_not_called()
+        _pending_flow.discard_pending.assert_not_called()
 
     async def test_finish_stamps_dispatch_before_restart(self) -> None:
         """重启前先落待派发戳，重启途中退出也能由下次启动补派发"""
@@ -347,8 +354,8 @@ class TestApplyConfig(ManagerFlowTestBase):
         self.manager._applier._pending_restart = True
 
         async def restart(**_kwargs) -> None:
-            _apply.save_pending.assert_called_once()
-            stamped = _apply.save_pending.call_args.args
+            _pending_flow.save_pending.assert_called_once()
+            stamped = _pending_flow.save_pending.call_args.args
             self.assertEqual(stamped[0], "dispatch")
             self.assertEqual(stamped[1], previous[1])
 
@@ -364,7 +371,7 @@ class TestApplyConfig(ManagerFlowTestBase):
             await self.manager._applier.finish_config()
 
         self.dispatch.assert_awaited_once_with(
-            _apply.Moment.CONFIG_APPLIED, frozenset(previous[1])
+            Moment.CONFIG_APPLIED, frozenset(previous[1])
         )
         finished.emit.assert_called_once_with(True)
 
@@ -701,10 +708,12 @@ class TestCommitFileConfig(ManagerFlowTestBase):
             stamp_template=lambda _item: None,
             field_label=lambda _item: "对话",
         )
-        self.enterContext(patch.object(_apply, "config_view", return_value=view))
-        notice = self.enterContext(patch.object(_apply.gui_bridge, "request_notice"))
+        self.enterContext(patch.object(_file_apply, "config_view", return_value=view))
+        notice = self.enterContext(
+            patch.object(_file_apply.gui_bridge, "request_notice")
+        )
         applied_notice = self.enterContext(
-            patch.object(_apply.gui_bridge, "request_file_applied")
+            patch.object(_file_apply.gui_bridge, "request_file_applied")
         )
         return saved, applied_notice, notice
 
@@ -713,13 +722,13 @@ class TestCommitFileConfig(ManagerFlowTestBase):
         saved, applied_notice, _ = self._stage({"v": "旧正文"})
         root = Path("templates")
 
-        await self.manager._applier.commit_file_config(
+        await self.manager._file_applier.commit_file_config(
             "新正文", "面板内容", "plugin.ai", PERSONA_ITEM, root
         )
 
         self.assertEqual(saved["v"], "新正文")
         self.dispatch.assert_awaited_once_with(
-            _apply.Moment.CONFIG_APPLIED, frozenset((PERSONA_ITEM,))
+            Moment.CONFIG_APPLIED, frozenset((PERSONA_ITEM,))
         )
         applied_notice.emit.assert_called_once_with(
             DialogMessage.FILE_APPLIED.format(label="面板内容")
@@ -729,7 +738,7 @@ class TestCommitFileConfig(ManagerFlowTestBase):
         """正文与现在用的一样即只结清文件，不派发订阅"""
         saved, applied_notice, _ = self._stage({"v": "同一正文"})
 
-        await self.manager._applier.commit_file_config(
+        await self.manager._file_applier.commit_file_config(
             "同一正文", "文件内容", "plugin.ai", PERSONA_ITEM, None
         )
 
@@ -743,7 +752,7 @@ class TestCommitFileConfig(ManagerFlowTestBase):
         """服务未起时静默落盘，待办留给启动后的应用流程"""
         saved, applied_notice, _ = self._stage({"v": "旧正文"})
 
-        await self.manager._applier.commit_file_config(
+        await self.manager._file_applier.commit_file_config(
             "新正文",
             "内置模板",
             "plugin.ai",
@@ -755,14 +764,14 @@ class TestCommitFileConfig(ManagerFlowTestBase):
 
         self.assertEqual(saved["v"], "新正文")
         self.dispatch.assert_not_awaited()
-        _apply.save_pending.assert_called_once()
+        _pending_flow.save_pending.assert_called_once()
         applied_notice.emit.assert_not_called()
 
     async def test_startup_commit_summarizes_one_notice(self) -> None:
         """复核期间记账不逐条弹，取走时合成一条汇总并清空"""
         saved, applied_notice, _ = self._stage({"v": "旧正文"})
 
-        await self.manager._applier.commit_file_config(
+        await self.manager._file_applier.commit_file_config(
             "新正文",
             "面板内容",
             "plugin.ai",
@@ -772,7 +781,7 @@ class TestCommitFileConfig(ManagerFlowTestBase):
             notify=False,
             summarize=True,
         )
-        await self.manager._applier.commit_file_config(
+        await self.manager._file_applier.commit_file_config(
             "又一份",
             "文件内容",
             "plugin.ai",
@@ -784,20 +793,20 @@ class TestCommitFileConfig(ManagerFlowTestBase):
         )
 
         applied_notice.emit.assert_not_called()
-        summary = self.manager._applier.take_startup_applied()
+        summary = self.manager._file_applier.take_startup_applied()
         self.assertEqual(
             summary,
             DialogMessage.FILES_APPLIED.format(lines="对话：面板内容\n对话：文件内容"),
         )
         self.assertIsNone(
-            self.manager._applier.take_startup_applied(), "取走后不得重复上报"
+            self.manager._file_applier.take_startup_applied(), "取走后不得重复上报"
         )
 
     async def test_write_failure_leaves_body(self) -> None:
         """主文件与生效存档没都写成即通知失败，正文不动"""
         saved, applied_notice, notice = self._stage({"v": "旧正文"}, write_ok=False)
 
-        await self.manager._applier.commit_file_config(
+        await self.manager._file_applier.commit_file_config(
             "新正文", "面板内容", "plugin.ai", PERSONA_ITEM, None
         )
 
@@ -813,13 +822,13 @@ class TestCommitFileConfig(ManagerFlowTestBase):
         saved, applied_notice, notice = self._stage({"v": "旧正文"})
         self.dispatch.return_value = False
 
-        await self.manager._applier.commit_file_config(
+        await self.manager._file_applier.commit_file_config(
             "新正文", "面板内容", "plugin.ai", PERSONA_ITEM, None
         )
 
         self.assertEqual(saved["v"], "新正文")
-        _apply.save_pending.assert_called_once()
-        _apply.discard_pending.assert_not_called()
+        _pending_flow.save_pending.assert_called_once()
+        _pending_flow.discard_pending.assert_not_called()
         notice.emit.assert_called_once_with(
             _apply.CheckMessage.CONFIG_APPLY_FAILED, False
         )

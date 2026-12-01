@@ -13,12 +13,12 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from services.env_setup import subprocess_ops  # noqa: E402
-from skin.messages import PluginMessage  # noqa: E402
+from services.env_setup import subprocess_ops
+from skin.messages import PluginMessage
 
 _UV_OUTPUT = [
     "error: No solution found when resolving dependencies:",

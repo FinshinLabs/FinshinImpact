@@ -15,18 +15,18 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from finshin_sdk.domain import CommandRole  # noqa: E402
-from services.env_setup import deps_manifest  # noqa: E402
-from system import plugin_declaration  # noqa: E402
-from system.plugin_roster import (  # noqa: E402
+from finshin_sdk.domain import CommandRole
+from services.env_setup import deps_manifest
+from system import plugin_declaration
+from system.plugin_roster import (
     BUNDLED_PLUGINS_PKG,
     INSTALLED_PLUGINS_PKG,
 )
-from utils.plugin import _manifest  # noqa: E402
+from utils.plugin import _manifest
 
 _SDK_PIN = "finshin-sdk>=0.2.0,<0.4.0"
 _HEAD = """from finshin_sdk.contracts import CommandHelp, PluginDeclaration, SectionHelp

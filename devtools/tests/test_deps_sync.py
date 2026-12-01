@@ -19,18 +19,18 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "packaging"))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-import pack_spec  # noqa: E402
+import pack_spec
 
-from finshin_sdk.contracts import (  # noqa: E402
+from finshin_sdk.contracts import (
     PluginDeclaration,
     PluginManifestDTO,
 )
-from services import adapter_manifest  # noqa: E402
-from services.env_setup import deps_install, deps_keep, deps_startup  # noqa: E402
+from services import adapter_manifest
+from services.env_setup import deps_install, deps_keep, deps_startup
 
 _KEEP = ["aiogram==3.29.1", "pillow==12.1.1"]
 _DEV_PIN = "ruff==0.16.3"

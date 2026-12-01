@@ -17,29 +17,29 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from bundled._shared import access, grants  # noqa: E402
-from bundled._shared.messages import BotMessage  # noqa: E402
-from bundled.ai._chat import ChatMessage  # noqa: E402
-from bundled.ai.handlers import _ai_chat, _history  # noqa: E402
-from bundled.grant import _commands  # noqa: E402
-from bundled.grant._grant import GrantMessage  # noqa: E402
-from finshin_sdk.contracts import HandlerContext  # noqa: E402
-from finshin_sdk.domain import (  # noqa: E402
+from bundled._shared import access, grants
+from bundled._shared.messages import BotMessage
+from bundled.ai._chat import ChatMessage
+from bundled.ai.handlers import _ai_chat, _history
+from bundled.grant import _commands
+from bundled.grant._grant import GrantMessage
+from finshin_sdk.contracts import HandlerContext
+from finshin_sdk.domain import (
     ChatScope,
     CommandRole,
     ContentKind,
 )
-from finshin_sdk.domain.ids import (  # noqa: E402
+from finshin_sdk.domain.ids import (
     ContainerCode,
     MessageId,
     PlatformCode,
     UserId,
 )
-from finshin_sdk.dto import (  # noqa: E402
+from finshin_sdk.dto import (
     CommandDTO,
     ContentDTO,
     InboundEventDTO,

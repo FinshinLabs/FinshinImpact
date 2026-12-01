@@ -16,12 +16,12 @@ SRC_DIR = Path(__file__).resolve().parents[2] / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from bot.error_guard import error_guard  # noqa: E402
-from exceptions import (  # noqa: E402
+from bot.error_guard import error_guard
+from exceptions import (
     ConfigInputError,
     ConfigMissingError,
     ConfigPathMissingError,
@@ -30,9 +30,9 @@ from exceptions import (  # noqa: E402
     PluginsMissingError,
     describe_error,
 )
-from exceptions._config import ConfigError as _ConfigError  # noqa: E402
-from finshin_sdk.exceptions import ConnectivityError  # noqa: E402
-from ui import gui_bridge  # noqa: E402
+from exceptions._config import ConfigError as _ConfigError
+from finshin_sdk.exceptions import ConnectivityError
+from ui import gui_bridge
 
 
 class TestErrorGuard(unittest.TestCase):

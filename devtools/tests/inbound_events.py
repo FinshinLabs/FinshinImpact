@@ -13,14 +13,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from finshin_sdk.domain import (  # noqa: E402
+from finshin_sdk.domain import (
     ChatScope,
     ContentKind,
     is_flag_name,
     make_container,
 )
-from finshin_sdk.domain.ids import ChatId, MessageId, PlatformCode, UserId  # noqa: E402
-from finshin_sdk.dto import (  # noqa: E402
+from finshin_sdk.domain.ids import ChatId, MessageId, PlatformCode, UserId
+from finshin_sdk.dto import (
     CommandDTO,
     ContentDTO,
     InboundEventDTO,

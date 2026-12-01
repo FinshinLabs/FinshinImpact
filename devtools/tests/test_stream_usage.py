@@ -18,15 +18,15 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from bundled.ai.core import _client  # noqa: E402
-from bundled.ai.core._client import AIClient, StreamUsage  # noqa: E402
-from bundled.ai.services import _worker  # noqa: E402
-from exceptions import HTTPStatusError  # noqa: E402
-from finshin_sdk.domain.ids import SessionKey  # noqa: E402
+from bundled.ai.core import _client
+from bundled.ai.core._client import AIClient, StreamUsage
+from bundled.ai.services import _worker
+from exceptions import HTTPStatusError
+from finshin_sdk.domain.ids import SessionKey
 
 _TURN = [{"role": "user", "content": "说一句"}]
 

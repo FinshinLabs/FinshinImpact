@@ -25,15 +25,15 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from finshin_sdk.domain.ids import PlatformCode  # noqa: E402
-from services.adapter_catalog import Catalog, ReleaseRow  # noqa: E402
-from services.adapter_manifest import InstalledAdapter  # noqa: E402
-from services.env_setup import platform_rows as rows_mod  # noqa: E402
-from services.env_setup import platform_state as mod  # noqa: E402
+from finshin_sdk.domain.ids import PlatformCode
+from services.adapter_catalog import Catalog, ReleaseRow
+from services.adapter_manifest import InstalledAdapter
+from services.env_setup import platform_rows as rows_mod
+from services.env_setup import platform_state as mod
 
 _ADAPTER = "finshin-adapter-tg"
 _SDK = "finshin-sdk"

@@ -96,7 +96,7 @@ class SignalHandler:
             host._logger.info("关闭流程中忽略文件定稿请求")
             return
         self._commit_task = host._loop.create_task(
-            host._applier.commit_file_config(
+            host._file_applier.commit_file_config(
                 text,
                 label,
                 source,
@@ -113,7 +113,7 @@ class SignalHandler:
     ) -> None:
         """记下已看过的模板"""
         self._commit_task = self._host._loop.create_task(
-            self._host._applier.acknowledge_file_template(source, item, root)
+            self._host._file_applier.acknowledge_file_template(source, item, root)
         )
 
     def handle_file_reviews_finished(self) -> None:

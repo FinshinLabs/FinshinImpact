@@ -19,28 +19,28 @@ SRC_DIR = Path(__file__).resolve().parents[2] / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from exceptions import (  # noqa: E402
+from exceptions import (
     PluginEntryError,
     PluginImportError,
     PluginLoadError,
     PluginRoleError,
     describe_error,
 )
-from finshin_sdk.contracts import Moment  # noqa: E402
-from finshin_sdk.domain import PluginClaim  # noqa: E402
-from services.env_setup import deps_manifest  # noqa: E402
-from system.plugin_roster import (  # noqa: E402
+from finshin_sdk.contracts import Moment
+from finshin_sdk.domain import PluginClaim
+from services.env_setup import deps_manifest
+from system.plugin_roster import (
     BUNDLED_PLUGINS_PKG,
     INSTALLED_PLUGINS_DIR,
     INSTALLED_PLUGINS_PKG,
     resolve_claims,
 )
-from utils.external_scope import check_external_imports  # noqa: E402
-from utils.plugin import _manifest, _register  # noqa: E402
+from utils.external_scope import check_external_imports
+from utils.plugin import _manifest, _register
 
 _MANIFEST = """from finshin_sdk.contracts import CommandHelp, PluginDeclaration, SectionHelp
 from finshin_sdk.domain import CommandRole

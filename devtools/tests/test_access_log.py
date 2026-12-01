@@ -15,17 +15,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from inbound_events import Chat as _Chat  # noqa: E402
-from inbound_events import User as _User  # noqa: E402
-from inbound_events import album as _album  # noqa: E402
-from inbound_events import event, message  # noqa: E402
+from inbound_events import Chat as _Chat
+from inbound_events import User as _User
+from inbound_events import album as _album
+from inbound_events import event, message
 
-from finshin_sdk.contracts import HandlerContext  # noqa: E402
-from utils.middleware import LoggingMiddleware  # noqa: E402
+from finshin_sdk.contracts import HandlerContext
+from utils.middleware import LoggingMiddleware
 
 _GROUP = _Chat(id=-100123, type="supergroup", title="测试群")
 _PRIVATE = _Chat(id=456, type="private")

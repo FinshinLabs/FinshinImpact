@@ -12,11 +12,11 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from services.env_setup import deps_install as mod  # noqa: E402
+from services.env_setup import deps_install as mod
 
 _SDK_NAME = "finshin-sdk"
 _TG_NAME = "finshin-adapter-tg"

@@ -19,12 +19,12 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from PySide6.QtCore import Qt  # noqa: E402
-from PySide6.QtWidgets import (  # noqa: E402
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
     QLabel,
@@ -34,28 +34,28 @@ from PySide6.QtWidgets import (  # noqa: E402
     QWidget,
 )
 
-from finshin_sdk.contracts import ProbeSpec  # noqa: E402
-from finshin_sdk.domain.config import ConfigRef  # noqa: E402
-from skin.theme import (  # noqa: E402
+from finshin_sdk.contracts import ProbeSpec
+from finshin_sdk.domain.config import ConfigRef
+from skin.theme import (
     NOTICE_DIALOG,
     SETTINGS_DIALOG,
     ButtonSize,
     ButtonStyle,
     button_object_name,
 )
-from ui._dialogs import _file_row as file_row  # noqa: E402
-from ui._dialogs import _settings as settings_mod  # noqa: E402
-from ui._dialogs._file import _edit as file_edit  # noqa: E402
-from ui._dialogs._settings import _list_widget as list_widget  # noqa: E402
-from ui._dialogs._settings._field import FieldBuilder  # noqa: E402
-from ui._dialogs._settings._inputs import (  # noqa: E402
+from ui._dialogs import _file_row as file_row
+from ui._dialogs import _settings as settings_mod
+from ui._dialogs._file import _edit as file_edit
+from ui._dialogs._settings import _list_widget as list_widget
+from ui._dialogs._settings._field import FieldBuilder
+from ui._dialogs._settings._inputs import (
     ComboInput,
     _TextInput,
 )
-from ui._dialogs._settings._list_widget import ConfigListRow  # noqa: E402
-from utils.config import FieldSchema, SectionTable, TabSchema  # noqa: E402
-from utils.config._schema import _template_suffix  # noqa: E402
-from utils.config_state import SourceConfigView  # noqa: E402
+from ui._dialogs._settings._list_widget import ConfigListRow
+from utils.config import FieldSchema, SectionTable, TabSchema
+from utils.config._schema import _template_suffix
+from utils.config_state import SourceConfigView
 
 
 def _field(

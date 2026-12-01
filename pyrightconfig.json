@@ -1,5 +1,5 @@
 {
-  "exclude": ["devtools/tests", "**/build", "**/dist"],
+  "exclude": ["devtools/tests", "runtime", "finshin/plugin", "**/build", "**/dist"],
   "executionEnvironments": [
     {
       "root": "devtools/tests",

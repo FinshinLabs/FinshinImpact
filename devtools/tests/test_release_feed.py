@@ -14,12 +14,12 @@ from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from exceptions import RemoteVersionError  # noqa: E402
-from services import release_feed as mod  # noqa: E402
+from exceptions import RemoteVersionError
+from services import release_feed as mod
 
 _URL = (
     "https://github.com/FinshinLabs/finshin-adapter-tg/releases/download/"

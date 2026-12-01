@@ -14,24 +14,24 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from bundled._shared.access import require_role  # noqa: E402
-from bundled._shared.filters import CommandMatch  # noqa: E402
-from bundled.help import _services  # noqa: E402
-from exceptions import PluginRoleError  # noqa: E402
-from finshin_sdk.contracts import (  # noqa: E402
+from bundled._shared.access import require_role
+from bundled._shared.filters import CommandMatch
+from bundled.help import _services
+from exceptions import PluginRoleError
+from finshin_sdk.contracts import (
     CommandHelp,
     MessageRoute,
     PluginDeclaration,
-    PluginManifestDTO,  # noqa: E402
+    PluginManifestDTO,
     SectionHelp,
 )
-from finshin_sdk.domain import CommandRole  # noqa: E402
-from system.plugin_roster import BUNDLED_PLUGINS_PKG  # noqa: E402
-from utils.plugin import _manifest, _register  # noqa: E402
+from finshin_sdk.domain import CommandRole
+from system.plugin_roster import BUNDLED_PLUGINS_PKG
+from utils.plugin import _manifest, _register
 
 
 def _manifest_of(cmd: str, role: CommandRole) -> PluginManifestDTO:

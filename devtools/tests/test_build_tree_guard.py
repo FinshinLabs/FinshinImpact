@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "packaging"))
 
-import pack_release  # noqa: E402
+import pack_release
 
 _VERSION = "1.2.3"
 

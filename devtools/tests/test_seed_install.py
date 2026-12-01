@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "packaging"))
 
-from launch import runtime as mod  # noqa: E402
+from launch import runtime as mod
 
 _WHEEL = "finshin_sdk-0.1.0-py3-none-any.whl"
 

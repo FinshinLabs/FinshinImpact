@@ -23,19 +23,19 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from bot import _service as service_module  # noqa: E402
-from bot._service import AdapterRuntime  # noqa: E402
-from exceptions import (  # noqa: E402
+from bot import _service as service_module
+from bot._service import AdapterRuntime
+from exceptions import (
     PluginDependencyError,
     PluginEntryError,
     PluginLoadError,
     PluginMissingError,
 )
-from finshin_sdk.contracts import (  # noqa: E402
+from finshin_sdk.contracts import (
     BasePlugin,
     CapabilityCall,
     EventSubscription,
@@ -47,10 +47,10 @@ from finshin_sdk.contracts import (  # noqa: E402
     SectionSpec,
     SourceDeclaration,
 )
-from finshin_sdk.domain.config import ConfigRef  # noqa: E402
-from finshin_sdk.domain.ids import PlatformCode  # noqa: E402
-from system.plugin_roster import BUNDLED_PLUGINS_PKG  # noqa: E402
-from utils.plugin import _register  # noqa: E402
+from finshin_sdk.domain.config import ConfigRef
+from finshin_sdk.domain.ids import PlatformCode
+from system.plugin_roster import BUNDLED_PLUGINS_PKG
+from utils.plugin import _register
 
 
 async def _noop() -> None:

@@ -17,18 +17,18 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from config_plan import adapter_sections, fake_adapter_parts  # noqa: E402
+from config_plan import adapter_sections, fake_adapter_parts
 
-from bot._managers._config_sources import config_sources  # noqa: E402
-from bundled.ai._config import CONFIG_SOURCE, AIConfig  # noqa: E402
-from finshin_sdk.contracts import FieldSpec, ProbeContext, SectionSpec  # noqa: E402
-from finshin_sdk.domain.config import ConfigPath, ConfigRef  # noqa: E402
-from finshin_sdk.domain.ids import SourceCode  # noqa: E402
-from utils.config import (  # noqa: E402
+from bot._managers._config_sources import config_sources
+from bundled.ai._config import CONFIG_SOURCE, AIConfig
+from finshin_sdk.contracts import FieldSpec, ProbeContext, SectionSpec
+from finshin_sdk.domain.config import ConfigPath, ConfigRef
+from finshin_sdk.domain.ids import SourceCode
+from utils.config import (
     FieldSchema,
     SourceEntry,
     SourceKind,
@@ -38,9 +38,9 @@ from utils.config import (  # noqa: E402
     ensure_config,
     source_values,
 )
-from utils.config._io import ConfigIO  # noqa: E402
-from utils.config._schema import build_schema  # noqa: E402
-from utils.config_state import SourceConfigView, _ConfigManager  # noqa: E402
+from utils.config._io import ConfigIO
+from utils.config._schema import build_schema
+from utils.config_state import SourceConfigView, _ConfigManager
 
 _PROXY_VALUE = "http://127.0.0.1:7890"
 
@@ -50,6 +50,39 @@ _AI = CONFIG_SOURCE.sections  # 插件自己交出的段
 def _temp_file() -> Path:
     """临时目录里开一份配置文件路径"""
     return Path(tempfile.mkdtemp()) / "config.toml"
+
+
+def _section_spec(name: str, *items: tuple[str, str, str]) -> SectionSpec:
+    """造一段声明，每项写「键名 默认值 说明」"""
+    return SectionSpec(
+        section=name,
+        title=name,
+        fields=tuple(
+            FieldSpec(
+                section=name,
+                key=key,
+                value_type=str,
+                default=value,
+                label=key,
+                desc=desc,
+            )
+            for key, value, desc in items
+        ),
+    )
+
+
+def _source_entry(kind: SourceKind, code: str, *sections: SectionSpec) -> SourceEntry:
+    """造一份来源交出，段序即声明序"""
+    return SourceEntry(kind, code, code, sections)
+
+
+def _table_heads(path: Path) -> list[str]:
+    """盘上表头行的顺序，来源块行不算"""
+    return [
+        line
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.startswith("[") and not line.startswith("[[")
+    ]
 
 
 class TestDottedSectionRoundtrip(unittest.TestCase):
@@ -139,6 +172,154 @@ class TestDottedSectionRoundtrip(unittest.TestCase):
         text = path.read_text(encoding="utf-8")
         self.assertIn("[source.proxy.notes]", text)
         self.assertIn('proxy = "说明文案"', text)
+
+
+class TestNotesFollowTheirSection(unittest.TestCase):
+    """回归点
+
+    - 值表里没有的段，说明不单独落盘
+    - 段序与来源块序按交出声明排，说明键序不参与定序
+    - 每段的说明紧随本段
+    """
+
+    def test_note_without_values_stays_off_disk(self) -> None:
+        """还没落过盘的段不因说明写出一张无主说明表"""
+        path = _temp_file()
+        plan = _assemble(
+            (
+                _source_entry(
+                    SourceKind.ADAPTER,
+                    "tg",
+                    _section_spec("proxy", ("url", "http://1.1.1.1:1080", "代理地址")),
+                ),
+                _source_entry(
+                    SourceKind.PLUGIN,
+                    "ai",
+                    _section_spec("limits", ("depth", "3", "递归层数")),
+                ),
+            )
+        )
+        disk = {"adapter.tg.proxy": {"url": "http://1.1.1.1:1080"}}
+
+        ConfigIO(path).save(disk, notes=plan.notes())
+
+        self.assertEqual(_table_heads(path), ["[source.proxy]", "[source.proxy.notes]"])
+        self.assertNotIn("limits", path.read_text(encoding="utf-8"))
+        self.assertEqual(ConfigIO(path).load(), disk)
+
+    def test_moved_field_leaves_no_orphan_note(self) -> None:
+        """字段挪进新段后存别的来源，旧段说明不落盘，新段也不凭空出现"""
+        path = _temp_file()
+        tg = _source_entry(
+            SourceKind.ADAPTER, "tg", _section_spec("proxy", ("url", "", "代理地址"))
+        )
+        before = _assemble(
+            (
+                tg,
+                _source_entry(
+                    SourceKind.PLUGIN,
+                    "ai",
+                    _section_spec("chat", ("greeting", "你好", "开场白")),
+                ),
+            )
+        )
+        ConfigIO(path).save(before.defaults(), notes=before.notes())
+        after = _assemble(
+            (
+                tg,
+                _source_entry(
+                    SourceKind.PLUGIN,
+                    "ai",
+                    _section_spec("dialog", ("greeting", "你好", "开场白")),
+                ),
+            )
+        )
+        disk = {"adapter.tg.proxy": {"url": ""}, "plugin.ai.chat": {"greeting": "你好"}}
+
+        ConfigIO(path).save(disk, notes=after.notes())
+
+        text = path.read_text(encoding="utf-8")
+        self.assertNotIn("开场白", text)
+        self.assertNotIn("dialog", text)
+        self.assertEqual(ConfigIO(path).load(), disk)
+
+    def test_deleted_field_takes_its_note_off_disk(self) -> None:
+        """声明删掉一个带说明的字段后重存，那条说明与它的值都不留在盘上"""
+        path = _temp_file()
+        before = _assemble(
+            (
+                _source_entry(
+                    SourceKind.PLUGIN,
+                    "ai",
+                    _section_spec(
+                        "data",
+                        ("keep", "留着", "留着的那项"),
+                        ("gone", "删掉", "删掉的那项"),
+                    ),
+                ),
+            )
+        )
+        ConfigIO(path).save(before.defaults(), notes=before.notes())
+        after = _assemble(
+            (
+                _source_entry(
+                    SourceKind.PLUGIN,
+                    "ai",
+                    _section_spec("data", ("keep", "留着", "留着的那项")),
+                ),
+            )
+        )
+
+        ConfigIO(path).save(after.defaults(), notes=after.notes())
+
+        text = path.read_text(encoding="utf-8")
+        self.assertIn('keep = "留着的那项"', text)
+        self.assertNotIn("删掉的那项", text)
+        self.assertNotIn("gone", text)
+        self.assertEqual(_table_heads(path), ["[source.data]", "[source.data.notes]"])
+        self.assertEqual(ConfigIO(path).load(), after.defaults())
+
+    def test_source_swap_follows_declaration_order(self) -> None:
+        """两份来源换了交出顺序，块序与段序一起跟着换，说明仍紧贴本段"""
+        path = _temp_file()
+        tg = _source_entry(
+            SourceKind.ADAPTER, "tg", _section_spec("proxy", ("url", "", "代理地址"))
+        )
+        ai = _source_entry(
+            SourceKind.PLUGIN,
+            "ai",
+            _section_spec("api", ("key", "sk-1", "接口密钥")),
+            _section_spec("chat", ("greeting", "你好", "开场白")),
+        )
+
+        first = _assemble((tg, ai))
+        ConfigIO(path).save(first.defaults(), notes=first.notes())
+        self.assertEqual(
+            _table_heads(path),
+            [
+                "[source.proxy]",
+                "[source.proxy.notes]",
+                "[source.api]",
+                "[source.api.notes]",
+                "[source.chat]",
+                "[source.chat.notes]",
+            ],
+        )
+
+        second = _assemble((ai, tg))
+        ConfigIO(path).save(second.defaults(), notes=second.notes())
+        self.assertEqual(
+            _table_heads(path),
+            [
+                "[source.api]",
+                "[source.api.notes]",
+                "[source.chat]",
+                "[source.chat.notes]",
+                "[source.proxy]",
+                "[source.proxy.notes]",
+            ],
+        )
+        self.assertEqual(ConfigIO(path).load(), second.defaults())
 
 
 class TestSourceBlockShape(unittest.TestCase):

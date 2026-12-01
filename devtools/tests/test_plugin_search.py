@@ -19,19 +19,19 @@ SRC_DIR = Path(__file__).resolve().parents[2] / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from finshin_sdk.contracts import (  # noqa: E402
+from finshin_sdk.contracts import (
     CommandHelp,
     PluginDeclaration,
-    PluginManifestDTO,  # noqa: E402
+    PluginManifestDTO,
     SectionHelp,
 )
-from skin.messages import PluginMessage  # noqa: E402
-from ui._guide._conflict import _command_lines  # noqa: E402
-from ui._guide._search import (  # noqa: E402
+from skin.messages import PluginMessage
+from ui._guide._conflict import _command_lines
+from ui._guide._search import (
     _SCOPE_ALL,
     _SCOPE_CMD,
     _SCOPE_NAME,

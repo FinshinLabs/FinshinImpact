@@ -11,9 +11,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from exceptions import PlatformMissingError  # noqa: E402
-from system.profile_env import set_profile  # noqa: E402
-from utils import paths  # noqa: E402
+from exceptions import PlatformMissingError
+from system.profile_env import set_profile
+from utils import paths
 
 _MESSAGE = "没有可用的平台适配器\n请先装一个平台适配器，再重新打开本程序"
 

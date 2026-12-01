@@ -20,14 +20,14 @@ from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from bundled.ai.core import _store  # noqa: E402
-from bundled.ai.services import _cleanup  # noqa: E402
-from finshin_sdk.contracts import CapabilityCall, Moment, MomentEvent  # noqa: E402
-from finshin_sdk.domain.ids import SessionKey  # noqa: E402
+from bundled.ai.core import _store
+from bundled.ai.services import _cleanup
+from finshin_sdk.contracts import CapabilityCall, Moment, MomentEvent
+from finshin_sdk.domain.ids import SessionKey
 
 _DAY = 86400.0
 _KEEP = 30 * _DAY

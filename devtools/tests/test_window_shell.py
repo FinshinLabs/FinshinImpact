@@ -11,7 +11,7 @@ from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from system import shell  # noqa: E402
+from system import shell
 
 # 置顶层级与各道开关，测试按系统常量核对
 _HWND_NOTOPMOST = -2

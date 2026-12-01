@@ -12,14 +12,14 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from bundled.help import _commands  # noqa: E402
-from finshin_sdk.contracts import CommandHelp, FlagHelp  # noqa: E402
-from finshin_sdk.domain import BindFailure, BoundCommand, bind_command  # noqa: E402
-from finshin_sdk.dto import CommandDTO  # noqa: E402
+from bundled.help import _commands
+from finshin_sdk.contracts import CommandHelp, FlagHelp
+from finshin_sdk.domain import BindFailure, BoundCommand, bind_command
+from finshin_sdk.dto import CommandDTO
 
 # 一只纯开关与一只整数开关，与命令声明项同形
 _FLAGS = (("-i", None), ("-t", 0.0))

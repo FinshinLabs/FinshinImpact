@@ -10,9 +10,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from skin.messages import DialogMessage  # noqa: E402
-from skin.qss import build_release_notes_dialog_qss  # noqa: E402
-from skin.theme import PALETTE, TOOLBAR, ButtonStyle  # noqa: E402
+from skin.messages import DialogMessage
+from skin.qss import build_release_notes_dialog_qss
+from skin.theme import PALETTE, TOOLBAR, ButtonStyle
 
 SRC_DIR = Path(__file__).resolve().parent.parent.parent / "src"
 

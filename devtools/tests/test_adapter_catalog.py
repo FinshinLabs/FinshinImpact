@@ -17,13 +17,13 @@ from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from finshin_sdk.domain.ids import PlatformCode  # noqa: E402
-from services import adapter_catalog as catalog_mod  # noqa: E402
-from skin.messages import CatalogMessage  # noqa: E402
+from finshin_sdk.domain.ids import PlatformCode
+from services import adapter_catalog as catalog_mod
+from skin.messages import CatalogMessage
 
 # 夹具一律合成值，线上发新版不许把用例改红
 _SDK_URL = "https://example.invalid/FinshinSDK/finshin_sdk-9.9.9-py3-none-any.whl"

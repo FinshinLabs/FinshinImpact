@@ -19,11 +19,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from system.migrations import run_all  # noqa: E402
-from system.migrations._0001_old_layout import apply, matches  # noqa: E402
+from system.migrations import run_all
+from system.migrations._0001_old_layout import apply, matches
 from system.migrations._0002_ai_layout import apply as apply_current
 from system.migrations._0002_ai_layout import matches as matches_current
-from system.migrations._runner import MigrationInstance  # noqa: E402
+from system.migrations._runner import MigrationInstance
 
 _ROOT = Path("tg.000000")
 _MIGRATIONS_DIR = (

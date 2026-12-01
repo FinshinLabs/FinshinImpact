@@ -16,16 +16,16 @@ from types import SimpleNamespace
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from db_template import copy_migrated_db  # noqa: E402
+from db_template import copy_migrated_db
 
-from data import (  # noqa: E402
+from data import (
     build_repositories,
     close_all,
     get_connection,
 )
-from finshin_sdk.contracts import HandlerContext  # noqa: E402
-from finshin_sdk.domain import ChatScope, TaskStatus  # noqa: E402
-from finshin_sdk.domain.ids import (  # noqa: E402
+from finshin_sdk.contracts import HandlerContext
+from finshin_sdk.domain import ChatScope, TaskStatus
+from finshin_sdk.domain.ids import (
     ContainerCode,
     MessageId,
     PlatformCode,
@@ -33,14 +33,14 @@ from finshin_sdk.domain.ids import (  # noqa: E402
     TaskKey,
     UserId,
 )
-from finshin_sdk.dto import (  # noqa: E402
+from finshin_sdk.dto import (
     ContentDTO,
     InboundEventDTO,
     MessageRefDTO,
     PrincipalDTO,
     TaskDTO,
 )
-from services.tasks import TaskItem, TaskLedger  # noqa: E402
+from services.tasks import TaskItem, TaskLedger
 
 _CONTAINER = ContainerCode("g100123")
 

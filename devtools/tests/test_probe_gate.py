@@ -16,16 +16,16 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from PySide6.QtCore import Qt  # noqa: E402
-from PySide6.QtGui import QCloseEvent  # noqa: E402
-from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QApplication, QPushButton  # noqa: E402
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QCloseEvent
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QPushButton
 
-from finshin_sdk.contracts import (  # noqa: E402
+from finshin_sdk.contracts import (
     ConnectionPlan,
     FieldErrors,
     PlanVerdict,
@@ -35,13 +35,13 @@ from finshin_sdk.contracts import (  # noqa: E402
     ProbeRow,
     ProbeSpec,
 )
-from finshin_sdk.domain.config import ConfigRef  # noqa: E402
-from skin.messages import DialogMessage  # noqa: E402
-from skin.theme import ButtonSize, ButtonStyle, button_object_name  # noqa: E402
-from ui._bridge import gui_bridge  # noqa: E402
-from ui._dialogs import ConfigMode, Round, SettingsDialog  # noqa: E402
-from ui._windows._controllers import _save, _source_probe, _verify  # noqa: E402
-from utils.config import (  # noqa: E402
+from finshin_sdk.domain.config import ConfigRef
+from skin.messages import DialogMessage
+from skin.theme import ButtonSize, ButtonStyle, button_object_name
+from ui._bridge import gui_bridge
+from ui._dialogs import ConfigMode, Round, SettingsDialog
+from ui._windows._controllers import _save, _source_probe, _verify
+from utils.config import (
     FieldSchema,
     ProbeRecord,
     TabSchema,
@@ -49,7 +49,7 @@ from utils.config import (  # noqa: E402
     changed_sources,
     validate_types,
 )
-from utils.config_state import config_manager  # noqa: E402
+from utils.config_state import config_manager
 
 _SOURCE = "plugin.ai"
 _OTHER = "plugin.help"

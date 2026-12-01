@@ -18,23 +18,23 @@ from unittest.mock import AsyncMock, PropertyMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from bundled.ai._config import CONFIG_SOURCE, PERSONA_ITEM, AIConfig  # noqa: E402
-from skin.messages import DialogMessage  # noqa: E402
-from system.digest import text_digest  # noqa: E402
-from system.profile_env import inject_owner  # noqa: E402
-from ui._dialogs._diff import split_diff, split_diff_aligned  # noqa: E402
-from utils.config import (  # noqa: E402
+from bundled.ai._config import CONFIG_SOURCE, PERSONA_ITEM, AIConfig
+from skin.messages import DialogMessage
+from system.digest import text_digest
+from system.profile_env import inject_owner
+from ui._dialogs._diff import split_diff, split_diff_aligned
+from utils.config import (
     SourceEntry,
     SourceKind,
     _assemble,
     current_plan,
 )
-from utils.config._schema import build_schema  # noqa: E402
-from utils.config_state import SourceConfigView, _ConfigManager  # noqa: E402
+from utils.config._schema import build_schema
+from utils.config_state import SourceConfigView, _ConfigManager
 
 _V1 = "# 内置模板 v1\n"
 _V2 = "# 内置模板 v2\n"
@@ -435,9 +435,8 @@ class TestStartupOrder(unittest.TestCase):
             execute=execute,
             scan_file_configs=lambda: order.append("scan") or ((update,), (review,)),
         )
-        manager._applier = SimpleNamespace(
-            apply_config=apply_config, commit_file_config=commit
-        )
+        manager._applier = SimpleNamespace(apply_config=apply_config)
+        manager._file_applier = SimpleNamespace(commit_file_config=commit)
         manager._settings_manager = SimpleNamespace(execute=load_config)
 
         def finish_review(*args: object) -> None:

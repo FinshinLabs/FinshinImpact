@@ -15,28 +15,28 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from PySide6.QtWidgets import QApplication, QWidget  # noqa: E402
+from PySide6.QtWidgets import QApplication, QWidget
 
-from finshin_sdk.contracts import FieldSpec, SectionSpec  # noqa: E402
-from finshin_sdk.domain.config import ConfigRef  # noqa: E402
-from system.profile_env import set_profile  # noqa: E402
+from finshin_sdk.contracts import FieldSpec, SectionSpec
+from finshin_sdk.domain.config import ConfigRef
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from bundled.ai._config import (  # noqa: E402
+from bundled.ai._config import (
     CONFIG_SOURCE,
     PluginSections,
 )
-from ui._windows import _file_reviews as reviews  # noqa: E402
-from utils.config import (  # noqa: E402
+from ui._windows import _file_reviews as reviews
+from utils.config import (
     SourceEntry,
     SourceKind,
     _assemble,
     current_plan,
     source_identity,
 )
-from utils.config._schema import build_schema  # noqa: E402
-from utils.config_state import SourceConfigView, _ConfigManager  # noqa: E402
+from utils.config._schema import build_schema
+from utils.config_state import SourceConfigView, _ConfigManager
 
 
 def _file_field(section: str, key: str, label: str, template: str) -> FieldSpec:

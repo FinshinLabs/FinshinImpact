@@ -4,6 +4,7 @@
 - 完成时拦住未存改动，丢弃只退回本场磁盘快照
 """
 
+import logging
 from typing import TYPE_CHECKING
 
 from finshin_sdk.contracts import FieldErrors
@@ -25,6 +26,17 @@ from ..._dialogs import ChangeConfirmDialog, NoticeDialog, SettingsDialog
 
 if TYPE_CHECKING:
     from ._settings import SettingsController
+
+
+def _log_changes(logger: logging.Logger, logs: list) -> None:
+    """分级记录变更日志"""
+    names = [name for name, _, _ in logs]
+    joined = "、".join(names)
+    logger.info(f"保存 {len(names)} 项配置: {joined}")
+    if not logs:
+        return
+    detail = "".join(f"\n配置项：{key}\n原: {ori}\n新: {mod}" for key, ori, mod in logs)
+    logger.debug(detail)
 
 
 class SaveCoordinator:
@@ -79,7 +91,7 @@ class SaveCoordinator:
             )
             if not ChangeConfirmDialog.confirm(logs, parent=dialog):
                 return
-            self.log_changes(logs)
+            _log_changes(self._host.logger, logs)
 
         errors = validate_types(config_manager.schema, candidate, source=source)
         if errors:
@@ -220,15 +232,3 @@ class SaveCoordinator:
             and self._pending_source == source
             and dialog is self._host._panel
         )
-
-    def log_changes(self, logs: list) -> None:
-        """分级记录变更日志"""
-        names = [name for name, _, _ in logs]
-        joined = "、".join(names)
-        self._host.logger.info(f"保存 {len(names)} 项配置: {joined}")
-        if not logs:
-            return
-        detail = "".join(
-            f"\n配置项：{key}\n原: {ori}\n新: {mod}" for key, ori, mod in logs
-        )
-        self._host.logger.debug(detail)

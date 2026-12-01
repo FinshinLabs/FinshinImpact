@@ -23,23 +23,23 @@ SRC_DIR = Path(__file__).resolve().parents[2] / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from bot import _main as main_mod  # noqa: E402
-from bot._adapter_host import _assemble as assemble_mod  # noqa: E402
-from bot._adapter_host import _parts as parts_mod  # noqa: E402
-from bot._managers import _settings as settings_mod  # noqa: E402
-from bot.error_guard import error_guard  # noqa: E402
-from exceptions import (  # noqa: E402
+from bot import _main as main_mod
+from bot._adapter_host import _assemble as assemble_mod
+from bot._adapter_host import _parts as parts_mod
+from bot._managers import _settings as settings_mod
+from bot.error_guard import error_guard
+from exceptions import (
     AdapterImportError,
     AdapterMissingError,
     AdapterNotInstalledError,
     AdapterOutOfDateError,
 )
-from finshin_sdk import PROJECT_MANIFEST_FILE, PlatformAssembly  # noqa: E402
-from finshin_sdk.contracts import (  # noqa: E402
+from finshin_sdk import PROJECT_MANIFEST_FILE, PlatformAssembly
+from finshin_sdk.contracts import (
     AdapterParts,
     BaseAdapter,
     CredentialSpec,
@@ -47,11 +47,11 @@ from finshin_sdk.contracts import (  # noqa: E402
     PluginManifestDTO,
     SourceDeclaration,
 )
-from finshin_sdk.domain.config import ConfigRef  # noqa: E402
-from finshin_sdk.domain.ids import PlatformCode  # noqa: E402
-from finshin_sdk.dto import AdapterManifestDTO  # noqa: E402
-from services import adapter_manifest as manifest_mod  # noqa: E402
-from ui import gui_bridge  # noqa: E402
+from finshin_sdk.domain.config import ConfigRef
+from finshin_sdk.domain.ids import PlatformCode
+from finshin_sdk.dto import AdapterManifestDTO
+from services import adapter_manifest as manifest_mod
+from ui import gui_bridge
 
 _PARTS_KEYS = ("assemble", "engine_preload")
 

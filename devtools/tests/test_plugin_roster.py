@@ -10,12 +10,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from finshin_sdk.domain import (  # noqa: E402
+from finshin_sdk.domain import (
     CommandTaken,
     PluginClaim,
     PluginPriority,
 )
-from system.plugin_roster import (  # noqa: E402
+from system.plugin_roster import (
     BUNDLED_PLUGINS,
     BUNDLED_PRIORITY_TABLE,
     is_plugin_enabled,

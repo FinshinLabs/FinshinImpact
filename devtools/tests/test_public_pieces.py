@@ -12,16 +12,16 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from finshin_sdk import LogLevel, link_down, link_up, log  # noqa: E402
-from finshin_sdk import _link as link_module  # noqa: E402
-from finshin_sdk import _log as log_module  # noqa: E402
-from utils.logger import get_logger  # noqa: E402
-from utils.network import link_report  # noqa: E402
-from utils.network._link import _DOWN_THRESHOLD  # noqa: E402
+from finshin_sdk import LogLevel, link_down, link_up, log
+from finshin_sdk import _link as link_module
+from finshin_sdk import _log as log_module
+from utils.logger import get_logger
+from utils.network import link_report
+from utils.network._link import _DOWN_THRESHOLD
 
 
 class TestLogPiece(unittest.TestCase):

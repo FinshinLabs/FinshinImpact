@@ -12,11 +12,11 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from finshin_sdk.contracts import CredentialSpec  # noqa: E402
-from finshin_sdk.domain.config import ConfigPath  # noqa: E402
-from finshin_sdk.domain.ids import PlatformCode  # noqa: E402
-from finshin_sdk.dto import AdapterManifestDTO  # noqa: E402
-from services import adapter_credential as credential_mod  # noqa: E402
+from finshin_sdk.contracts import CredentialSpec
+from finshin_sdk.domain.config import ConfigPath
+from finshin_sdk.domain.ids import PlatformCode
+from finshin_sdk.dto import AdapterManifestDTO
+from services import adapter_credential as credential_mod
 
 _SPEC = CredentialSpec(
     label="假凭证",

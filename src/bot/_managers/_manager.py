@@ -17,7 +17,9 @@ from utils.logger import get_logger
 from ..error_guard import error_guard
 from ._apply import ConfigApplier, get_token_func
 from ._config_sources import config_sources
+from ._file_apply import FileApplier
 from ._initialization import FileContentReview, InitializationManager
+from ._pending_flow import PendingStampFlow
 from ._service import ServiceManager
 from ._settings import SettingsManager
 from ._signal import SignalHandler
@@ -39,8 +41,14 @@ class BotManager:
         self._starting = True
         self._file_reviews_done: Future[None] | None = None
 
+        # 待办戳经注入的派发入口取引擎，调用时才解析，构造顺序不成前向引用
+        self._pending_flow = PendingStampFlow(
+            lambda moment, changed: self._service_manager.dispatch(moment, changed)
+        )
+        self._file_applier = FileApplier(self._pending_flow)
+
         # 配置应用器持有生效通道与指纹，其读取函数供引擎与校验注入子管理器
-        self._applier = ConfigApplier(self)
+        self._applier = ConfigApplier(self, self._pending_flow)
         self._service_manager = ServiceManager(self._applier.get_config_func)
         self._settings_manager = SettingsManager(get_token_func)
         self._signals = SignalHandler(self)
@@ -53,7 +61,7 @@ class BotManager:
         await self._settings_manager.execute()
         updates, reviews = self._initializer.scan_file_configs()
         for update in updates:
-            await self._applier.commit_file_config(
+            await self._file_applier.commit_file_config(
                 update.text,
                 DialogMessage.SETUP_FILE_LABEL_TEMPLATE,
                 update.source,
@@ -88,7 +96,7 @@ class BotManager:
         gui_bridge.startup_ready.emit()
 
         # 复核期间的生效提示攒到最后统一报，避免与逐条复核窗叠在一起
-        summary = self._applier.take_startup_applied()
+        summary = self._file_applier.take_startup_applied()
         if summary is not None:
             gui_bridge.request_file_applied.emit(summary)
 

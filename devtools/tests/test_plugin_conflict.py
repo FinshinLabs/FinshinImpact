@@ -17,14 +17,14 @@ SRC_DIR = Path(__file__).resolve().parents[2] / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from finshin_sdk.domain import CommandTaken, PluginClaim  # noqa: E402
-from services.env_setup import deps_manifest  # noqa: E402
-from system.plugin_roster import BUNDLED_PLUGINS_PKG, resolve_claims  # noqa: E402
-from utils.plugin import _manifest  # noqa: E402
+from finshin_sdk.domain import CommandTaken, PluginClaim
+from services.env_setup import deps_manifest
+from system.plugin_roster import BUNDLED_PLUGINS_PKG, resolve_claims
+from utils.plugin import _manifest
 
 _HEAD = """from finshin_sdk.contracts import CommandHelp, PluginDeclaration, SectionHelp
 

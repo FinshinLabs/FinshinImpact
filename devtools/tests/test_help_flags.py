@@ -13,13 +13,13 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from bundled._shared.messages import BotMessage  # noqa: E402
-from bundled.help import _services  # noqa: E402
-from finshin_sdk.contracts import CommandHelp, FlagHelp  # noqa: E402
+from bundled._shared.messages import BotMessage
+from bundled.help import _services
+from finshin_sdk.contracts import CommandHelp, FlagHelp
 
 
 class TestMenuEntries(unittest.TestCase):

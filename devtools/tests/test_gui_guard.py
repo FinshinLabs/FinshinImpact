@@ -15,12 +15,12 @@ SRC_DIR = Path(__file__).resolve().parents[2] / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from ui._windows._controllers import _decorator, _system  # noqa: E402
-from ui._windows._controllers._decorator import gui_guard  # noqa: E402
+from ui._windows._controllers import _decorator, _system
+from ui._windows._controllers._decorator import gui_guard
 
 
 class StubController:

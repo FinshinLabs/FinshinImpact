@@ -12,16 +12,16 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from PySide6.QtCore import Qt  # noqa: E402
-from PySide6.QtWidgets import QApplication, QLabel, QScrollArea  # noqa: E402
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication, QLabel, QScrollArea
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from skin.messages._dialog import DialogMessage  # noqa: E402
-from skin.theme import NOTICE_DIALOG  # noqa: E402
-from ui._dialogs._notice import NoticeDialog  # noqa: E402
+from skin.messages._dialog import DialogMessage
+from skin.theme import NOTICE_DIALOG
+from ui._dialogs._notice import NoticeDialog
 
 
 class NoticeDialogLayoutTest(unittest.TestCase):

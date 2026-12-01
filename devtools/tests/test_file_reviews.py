@@ -9,15 +9,15 @@ from unittest.mock import MagicMock, patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from PySide6.QtWidgets import QApplication, QWidget  # noqa: E402
+from PySide6.QtWidgets import QApplication, QWidget
 
-from finshin_sdk.domain.config import ConfigRef  # noqa: E402
-from system.profile_env import set_profile  # noqa: E402
+from finshin_sdk.domain.config import ConfigRef
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from bot._main import Main  # noqa: E402
-from ui._windows import _file_reviews as reviews  # noqa: E402
+from bot._main import Main
+from ui._windows import _file_reviews as reviews
 
 
 class FileReviewQueueTest(unittest.TestCase):

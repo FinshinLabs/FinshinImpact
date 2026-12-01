@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from system.plugin_state import (  # noqa: E402
+from system.plugin_state import (
     StateKeys,
     load_instance_catalog,
     load_instance_enabled,

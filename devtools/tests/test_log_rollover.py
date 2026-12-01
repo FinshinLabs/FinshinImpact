@@ -13,12 +13,12 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from system.profile_env import set_profile  # noqa: E402
+from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from utils.logger import _handler  # noqa: E402
-from utils.logger._handler import create_file_handler  # noqa: E402
+from utils.logger import _handler
+from utils.logger._handler import create_file_handler
 
 _FORMAT = logging.Formatter("%(message)s")
 _LIMIT = 64  # 测试用的单文件上限（字节）
