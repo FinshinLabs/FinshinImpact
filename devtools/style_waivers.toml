@@ -79,12 +79,6 @@ reason = "打包生成的主脚本 from bootstrap import main，导入图查不�
 
 [[waiver]]
 section = "命名与门面导出"
-path = "src/exceptions/_config.py"
-match = "`ConfigError`"
-reason = "配置异常族基类只供同族子类继承，族名保留，下划线会带进 traceback"
-
-[[waiver]]
-section = "命名与门面导出"
 path = "src/exceptions/_gui.py"
 match = "`GUIError`"
 reason = "界面异常族基类只供同族子类继承，族名保留，下划线会带进 traceback"

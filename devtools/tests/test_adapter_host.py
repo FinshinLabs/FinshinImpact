@@ -38,7 +38,13 @@ from exceptions import (
     AdapterNotInstalledError,
     AdapterOutOfDateError,
 )
-from finshin_sdk import PROJECT_MANIFEST_FILE, PlatformAssembly
+from finshin_sdk import (
+    PROJECT_MANIFEST_FILE,
+    HostPaths,
+    PlatformAssembly,
+    host_paths,
+    plugin_catalog,
+)
 from finshin_sdk.contracts import (
     AdapterParts,
     BaseAdapter,
@@ -639,6 +645,8 @@ class TestAdapterHost(unittest.TestCase):
         self.assertEqual(seen["builder"], adapter.builder)
         self.assertEqual(assembly.report, [(row, None)])
         self.assertEqual(subscriptions, ())
+        self.assertIsInstance(host_paths(), HostPaths)
+        self.assertIsInstance(plugin_catalog(), (list, tuple))
 
 
 class TestInstalledSource(unittest.TestCase):

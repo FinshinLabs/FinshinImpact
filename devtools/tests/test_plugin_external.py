@@ -286,7 +286,7 @@ class ExternalRootCase(unittest.TestCase):
         (mate / "__init__.py").write_text(_MATE_ENTRY, encoding="utf-8")
         self._enable_installed()
 
-        manifests = _manifest.enabled_manifests(self.state)
+        manifests = _manifest._enabled_manifests(self.state)
         sink = _FakeSink()
         with patch.object(_register, "_resolve_plugins", lambda: manifests):
             result = _register.register_plugins(sink, lambda spec: spec)
@@ -306,7 +306,7 @@ class TestExternalRootReads(ExternalRootCase):
         _write_plugin(self.installed, "outer", "外部")
         self._enable_installed()
 
-        picked = _manifest.enabled_manifests(self.state)
+        picked = _manifest._enabled_manifests(self.state)
 
         self.assertEqual(
             [(m.name, m.module) for m in picked],
@@ -322,7 +322,7 @@ class TestExternalRootReads(ExternalRootCase):
         _write_plugin(self.installed, "dup", "外部")
         self._enable_installed()
 
-        picked = _manifest.enabled_manifests(self.state)
+        picked = _manifest._enabled_manifests(self.state)
 
         self.assertEqual(
             [(m.declaration.title, m.module) for m in picked],
@@ -348,7 +348,7 @@ class TestExternalRootReads(ExternalRootCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-        picked = _manifest.enabled_manifests(self.state)
+        picked = _manifest._enabled_manifests(self.state)
 
         self.assertEqual(
             [(m.declaration.title, m.module) for m in picked],
@@ -375,7 +375,7 @@ class TestExternalRootReads(ExternalRootCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-        picked = _manifest.enabled_manifests(self.state)
+        picked = _manifest._enabled_manifests(self.state)
 
         self.assertEqual(
             [(m.declaration.title, m.module) for m in picked],
@@ -431,7 +431,7 @@ class TestExternalRootImports(ExternalRootCase):
             {"__init__.py": _ENTRY, "_inner.py": _INNER},
         )
         self._enable_installed()
-        manifests = _manifest.enabled_manifests(self.state)
+        manifests = _manifest._enabled_manifests(self.state)
         sink = _FakeSink()
 
         with patch.object(_register, "_resolve_plugins", lambda: manifests):

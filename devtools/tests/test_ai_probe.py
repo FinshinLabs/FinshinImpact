@@ -21,14 +21,14 @@ set_profile("tg.000000")
 
 from bundled.ai import _probe
 from bundled.ai._config import SOURCE, PluginKeys, PluginSections
-from exceptions import (
+from finshin_sdk.contracts import ProbeOutcome, ProbeResult
+from finshin_sdk.domain.config import ConfigPath
+from finshin_sdk.exceptions import (
     ConnectionFailedError,
     HTTPBodyError,
     HTTPStatusError,
     RequestTimeoutError,
 )
-from finshin_sdk.contracts import ProbeOutcome, ProbeResult
-from finshin_sdk.domain.config import ConfigPath
 
 _FORMAT_ERROR = "接口返回的内容不是预期的格式，请检查地址"
 _MODEL_NOTE = "地址和 Key 已通，问题多半在模型"

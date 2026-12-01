@@ -9,17 +9,14 @@
 
 from enum import StrEnum
 
+from finshin_sdk import LogLevel, add_admin, list_admins, log, remove_admin
 from finshin_sdk.contracts import HandlerContext, MessageRoute
 from finshin_sdk.domain import ChatScope, CommandRole, StepInput
 from finshin_sdk.domain.ids import PrincipalKey, UserId
-from utils.logger import get_logger
 
 from .._shared.access import require_role
 from .._shared.filters import CommandMatch
-from .._shared.grants import add_admin, list_admins, remove_admin
 from ._grant import GrantMessage
-
-_logger = get_logger("Plg.Grant")
 
 
 class _GrantStep(StrEnum):
@@ -73,7 +70,7 @@ async def _apply(ctx: HandlerContext, step: _GrantStep, raw_id: str) -> bool:
                 GrantMessage.UNGRANT_REMOVED if done else GrantMessage.UNGRANT_MISSING
             )
     except Exception as e:
-        _logger.send_error("授权名单写入失败", e)
+        log("Plg.Grant", LogLevel.ERROR, "授权名单写入失败", e)
         await ctx.respond(GrantMessage.GRANT_RETRY_TARGET)
         return False
     await ctx.respond(text.format(id=raw_id))
@@ -134,7 +131,7 @@ async def _show_admins(platform_raw: object, ctx: HandlerContext) -> None:
     try:
         keys = await list_admins()
     except Exception as e:
-        _logger.send_error("授权名单读取失败", e)
+        log("Plg.Grant", LogLevel.ERROR, "授权名单读取失败", e)
         await ctx.respond(GrantMessage.ADMIN_READ_FAILED)
         return
 
@@ -157,7 +154,7 @@ async def _finish_grant(platform_raw: object, ctx: HandlerContext) -> None:
     key = ctx.event.principal.dotted
     step = _pending[key]
     target = (ctx.event.content.text or "").strip()
-    _logger.info(f"{key} 分步待输入 {step} {target}")
+    log("Plg.Grant", LogLevel.INFO, f"{key} 分步待输入 {step} {target}")
 
     if target == StepInput.STOP:
         _pending.pop(key, None)

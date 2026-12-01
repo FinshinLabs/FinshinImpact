@@ -314,7 +314,7 @@ class TestConfigManagerFallback(unittest.TestCase):
 
     def test_required_missing_still_raises(self) -> None:
         """schema 里没有的项照抛缺键"""
-        from exceptions import ConfigPathMissingError
+        from finshin_sdk.exceptions import ConfigPathMissingError
 
         view = self._view()
         view._manager.load({_API_SECTION: {"api_key": "", "temperature": 0.5}})

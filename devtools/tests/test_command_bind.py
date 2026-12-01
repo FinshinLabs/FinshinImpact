@@ -11,10 +11,15 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from system.profile_env import set_profile
 
 set_profile("tg.000000")
+
+from catalog_bind import bind_test_catalog
+
+bind_test_catalog()
 
 from bundled.help import _commands
 from finshin_sdk.contracts import CommandHelp, FlagHelp

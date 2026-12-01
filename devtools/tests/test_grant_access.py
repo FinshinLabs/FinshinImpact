@@ -21,12 +21,13 @@ from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from bundled._shared import access, grants
+from bundled._shared import access
 from bundled._shared.messages import BotMessage
 from bundled.ai._chat import ChatMessage
 from bundled.ai.handlers import _ai_chat, _history
 from bundled.grant import _commands
 from bundled.grant._grant import GrantMessage
+from finshin_sdk import add_admin, bind_access
 from finshin_sdk.contracts import HandlerContext
 from finshin_sdk.domain import (
     ChatScope,
@@ -159,20 +160,13 @@ class AccessCase(unittest.TestCase):
         self.owner = "456"
         self.pending: dict[str, str] = {}
 
-        async def _fake_repo() -> _FakeRepo:
-            return self.repo
-
-        for target, name, value in (
-            (grants, "_repo", _fake_repo),
-            (access, "_owner_id", lambda: self.owner),
-            (_commands, "_pending", self.pending),
-        ):
-            patcher = patch.object(target, name, new=value)
-            patcher.start()
-            self.addCleanup(patcher.stop)
+        bind_access(lambda: self.owner, self.repo)
+        patcher = patch.object(_commands, "_pending", self.pending)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     async def _grant_user(self, target: str) -> None:
-        await grants.add_admin(target, "tg.g100123.456")
+        await add_admin(target, "tg.g100123.456")
 
     def _take(self, user_id: str, text: str) -> bool:
         """判定待输入过滤器是否接管这条正文"""
@@ -213,7 +207,7 @@ class TestCommandGate(AccessCase):
         self.addCleanup(patcher1.stop)
 
         self.records = Path(tempfile.mkdtemp())
-        self.cfg = SimpleNamespace(record_dir=self.records, init=({"content": "人设"},))
+        self.cfg = SimpleNamespace(record_dir=self.records, prompt="人设")
 
     def test_owner_clears_db_and_record(self) -> None:
         """主人清记忆把库内上下文与记录文件一起删掉"""

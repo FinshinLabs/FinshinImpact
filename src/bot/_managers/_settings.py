@@ -138,7 +138,8 @@ class SettingsManager(BaseManager):
         verdicts: list[PlanVerdict] = []
 
         for entry in entries:
-            if selected_source is None and entry.kind is not SourceKind.ADAPTER:
+            adapter = entry.kind is SourceKind.ADAPTER
+            if selected_source is None and not adapter:
                 continue
             source = source_identity(entry.kind, entry.code)
             plans = self._plans(entry, changed)
@@ -152,7 +153,8 @@ class SettingsManager(BaseManager):
                 record,
                 local_frame,
                 reuse=selected_source is None,
-                reuse_record=selected_source is None,
+                # 插件来源复用界面留下的同指纹记录，不符照旧重跑
+                reuse_record=selected_source is None or not adapter,
             )
             verdicts.extend(verdicts_for_entry)
             if selected_source is not None:

@@ -4,10 +4,10 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any, TypeVar, cast, get_origin
 
-from exceptions import ConfigAttrError, ConfigPathMissingError
 from finshin_sdk.contracts import SourceConfig
 from finshin_sdk.domain.config import ConfigRef
 from finshin_sdk.domain.ids import SourceCode
+from finshin_sdk.exceptions import ConfigAttrError, ConfigPathMissingError
 from system.profile_env import get_profile, read_owner
 
 from ._config_body import ConfigBody

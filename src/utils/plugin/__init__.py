@@ -4,7 +4,7 @@
 """
 
 from ._manifest import (
-    enabled_manifests as enabled_manifests,
+    instance_enabled_manifests as instance_enabled_manifests,
     plugin_code_dir as plugin_code_dir,
 )
 from ._register import (

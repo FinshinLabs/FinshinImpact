@@ -104,11 +104,18 @@ allow_indirect_imports = True
 name = sdk internal layers
 type = layers
 layers =
+    finshin_sdk._error_guard
     finshin_sdk.exceptions
     finshin_sdk._assembly
+    finshin_sdk._access
+    finshin_sdk._paths
+    finshin_sdk._catalog
     finshin_sdk.contracts
     finshin_sdk._log
     finshin_sdk._link
+    finshin_sdk._digest
+    finshin_sdk._atomic_write
+    finshin_sdk._speaker
     finshin_sdk.dto
     finshin_sdk.domain
 

@@ -75,13 +75,13 @@ class TestEnabledOrder(unittest.TestCase):
 
     def test_only_bundled_enabled_without_state(self) -> None:
         """未勾选就不启用，随包表里的三只除外"""
-        picked = _manifest.enabled_manifests(self.root / "profile.json")
+        picked = _manifest._enabled_manifests(self.root / "profile.json")
 
         self.assertEqual([m.name for m in picked], ["help", "ai"])
 
     def test_manifest_has_only_declared_dto_fields(self) -> None:
         """加载记录只保留名字、模块、依赖与代码声明"""
-        picked = _manifest.enabled_manifests(self.root / "profile.json")
+        picked = _manifest._enabled_manifests(self.root / "profile.json")
 
         self.assertEqual(
             [field for field in picked[0].__dataclass_fields__],
@@ -93,7 +93,7 @@ class TestEnabledOrder(unittest.TestCase):
         state = self.root / "profile.json"
         state.write_text('{"plugins": {"enabled": ["extra"]}}', encoding="utf-8")
 
-        picked = _manifest.enabled_manifests(state)
+        picked = _manifest._enabled_manifests(state)
 
         self.assertEqual([m.name for m in picked], ["help", "extra", "ai"])
 

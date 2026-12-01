@@ -20,6 +20,10 @@ from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
+from catalog_bind import bind_test_catalog
+
+bind_test_catalog()
+
 from adapter_presence import adapter_present
 from aiogram import Dispatcher
 from aiogram.types import Chat, Message, Update, User

@@ -113,14 +113,13 @@ async def worker_loop(ctx: HandlerContext, config: AIConfig) -> None:
 
     session_key = make_session_key(ctx.event.principal)
 
-    # 人设轮每轮按当前配置与磁盘正文重取，库里那行人设正文只当版本标记
-    persona = config.init[0]["content"]
+    # 发模型正文每轮按当前配置与磁盘正文重取，主人身份现填
     prompt_text = config.prompt
 
-    # 人设正文版本对不上即清全部历史
-    snapshot = await purge_stale(persona, session_key, config.record_dir)
+    # 发模型正文版本对不上即清全部历史
+    snapshot = await purge_stale(config, session_key, config.record_dir)
 
-    window = open_window(persona, snapshot.messages)
+    window = open_window(prompt_text, snapshot.messages)
     prompt = compose_user_text(ctx.event)
 
     # 超线从最旧一组问答丢起，丢空仍超即不再调模型，本轮不入库不落记录

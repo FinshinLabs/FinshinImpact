@@ -3,6 +3,7 @@
 - 连续裸常量赋值无分组注释疑似堆积
 - 同域成员不重复域前缀
 - 接口包 dto 类型一律 DTO 后缀
+- 协议类体声明的成员禁 `_` 前缀，属性注解与方法名同判，双下划线包边的魔术方法名除外
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ def check_style(files: list[FileData]) -> list[Finding]:
         findings.extend(_check_scatter(file))
         findings.extend(_check_class_domain_prefix(file))
         findings.extend(_check_dto_suffix(file))
+        findings.extend(_check_protocol_members(file))
     return findings
 
 
@@ -146,6 +148,52 @@ def _check_dto_suffix(file: FileData) -> list[Finding]:
                     )
                 )
     return findings
+
+
+def _check_protocol_members(file: FileData) -> list[Finding]:
+    """协议类体声明的成员禁 `_` 前缀"""
+    findings: list[Finding] = []
+    for node in ast.walk(file.tree):
+        if not isinstance(node, ast.ClassDef) or not _is_protocol(node):
+            continue
+        for item in node.body:
+            for name, line in _member_names(item):
+                if _is_private_member(name):
+                    findings.append(
+                        _f(
+                            file,
+                            line,
+                            f"协议类 `{node.name}` 成员 `{name}` 禁 `_` 前缀，"
+                            "跨文件契约一律公开名",
+                            hard=True,
+                        )
+                    )
+    return findings
+
+
+def _is_private_member(name: str) -> bool:
+    """`_` 起头即私有，双下划线包边的魔术方法名除外"""
+    if name.startswith("__") and name.endswith("__"):
+        return False
+    return name.startswith("_")
+
+
+def _is_protocol(node: ast.ClassDef) -> bool:
+    """类基类里有 Protocol"""
+    for base in node.bases:
+        name = base.id if isinstance(base, ast.Name) else getattr(base, "attr", "")
+        if name == "Protocol":
+            return True
+    return False
+
+
+def _member_names(item: ast.stmt) -> list[tuple[str, int]]:
+    """类体内一条语句声明的成员名与行号"""
+    if isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef):
+        return [(item.name, item.lineno)]
+    if isinstance(item, ast.AnnAssign) and isinstance(item.target, ast.Name):
+        return [(item.target.id, item.lineno)]
+    return []
 
 
 def _f(file: FileData, line: int, message: str, hard: bool) -> Finding:

@@ -38,6 +38,7 @@ grep -nE '不再|此前|原本|沿用|同源|待落地|唯一入|不碰|耗时|�
 - [5. 命名](coding-style-details.md#5-命名)：按名字样式、消费范围与门面关系判，具体匹配以代码为准。
   - 模块级函数、类与别名赋值都进检查，`TypeVar`/`NewType`/`ParamSpec`/`TypeAliasType` 不判。
   - 标识类型集中定义处不判，按设计公开。
+  - 协议类体声明的属性注解与方法名禁 `_` 起头，双下划线包边的魔术方法名除外，命中报硬性。
 - [6. 注解](coding-style-details.md#6-注解)：查缺注解、裸抑制标记、回调注入位与参数隔断。
   - 协程形参含 `Message` 注解或 `platform_raw` 时进入回调检查，事件与上下文形参的命名、位置、注解违规报硬性。
   - `Middleware.__call__` 一并查。
@@ -67,7 +68,7 @@ grep -nE '不再|此前|原本|沿用|同源|待落地|唯一入|不碰|耗时|�
 ## 扫描范围与测试目录豁免
 
 <a id="测试目录豁免"></a>
-- 入库 md 恒随装载，不受命令行路径影响，范围是根 `README.md`、根与在册子仓的 `CHANGELOG.md`、`docs/` 与 `assets/` 下的 md，`docs/design/` 除外。
+- 入库 md 恒随装载，不受命令行路径影响，范围是根与在册子仓的 `README.md`、根与在册子仓的 `CHANGELOG.md`、`docs/` 与 `assets/` 下的 md，`docs/design/` 除外。
 - `CHANGELOG.md` 只进日志与文案，其余 md 只进文档写法，细则只吃对口载体。
 - 名为 `tests` 的目录整体跳过，点名扫它也 0 条，其余用例放宽项见 [用例放宽的部分](testing.md#用例放宽的部分)。
 - 没挂载的子仓没得扫，提交与发布的扫描范围和通过标准见 [五项闸门](release-workflow.md#五项闸门提交与发布前跑齐) 与 [子仓供件](release-workflow.md#子仓供件)。

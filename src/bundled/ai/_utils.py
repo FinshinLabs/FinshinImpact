@@ -1,7 +1,7 @@
 """AI 工具
 
 - 消息构建与发言人标注拼装
-- 会话窗口归一与人设版本判定
+- 会话窗口归一与发模型正文版本判定
 - 上下文体量折算，含每条消息的打包开销
 """
 
@@ -19,7 +19,7 @@ from utils.speaker import (
     speaker_mark,
 )
 
-# 会话窗口条数上限，含人设首行，条数只当兜底
+# 会话窗口条数上限，含提示词首行，条数只当兜底
 _MAX_CONTEXT_MESSAGES = 120
 
 # 一轮问答入库的消息条数
@@ -59,24 +59,24 @@ def make_session_key(principal: PrincipalDTO) -> SessionKey:
     return SessionDTO(platform=principal.platform, container=principal.container).dotted
 
 
-def open_window(persona: str, history: _Rows, *, new_count: int = _ROUND_ROWS) -> _Rows:
+def open_window(prompt: str, history: _Rows, *, new_count: int = _ROUND_ROWS) -> _Rows:
     """归一会话窗口
 
-    - 缺人设首行或人设正文换过即整串重起，只留人设行
-    - 窗口连同人设行与新写入的条数一起算上限
+    - 缺提示词首行或发模型正文换过即整串重起，只留提示词行
+    - 窗口连同提示词行与新写入的条数一起算上限
     - 越过上限从头部成对丢最旧问答
     """
-    kept = history[1:] if matches_persona(persona, history) else ()
+    kept = history[1:] if matches_prompt(prompt, history) else ()
     _, tail = _cut_oldest(kept, _MAX_CONTEXT_MESSAGES - 1 - new_count)
-    return (MessageDTO(role=ChatRole.SYSTEM, content=persona), *tail)
+    return (MessageDTO(role=ChatRole.SYSTEM, content=prompt), *tail)
 
 
-def matches_persona(persona: str, history: _Rows) -> bool:
-    """判定窗口首行存的是当前人设正文"""
+def matches_prompt(prompt: str, history: _Rows) -> bool:
+    """判定窗口首行存的是当前发模型正文"""
     return (
         bool(history)
         and history[0].role == ChatRole.SYSTEM
-        and history[0].content == persona
+        and history[0].content == prompt
     )
 
 
@@ -185,7 +185,7 @@ def build_turns(
 ) -> list[dict[str, str]]:
     """构建发给模型的消息列表
 
-    - 人设轮按当前正文现取，库里那行人设不重复发
+    - 提示词轮按当前正文现取，库里那行提示词不重复发
     - 发给模型的正文里的网址换成占位标记
     """
     turns = [build_message(ChatRole.SYSTEM, persona)]

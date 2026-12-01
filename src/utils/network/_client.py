@@ -11,7 +11,7 @@ from typing import Any, Literal
 
 import httpx
 
-from exceptions import (
+from finshin_sdk.exceptions import (
     ConnectionFailedError,
     HTTPBodyError,
     HTTPStatusError,
@@ -21,6 +21,27 @@ from exceptions import (
 # 请求默认超时：读、写与连接池三档共用
 _DEFAULT_TIMEOUT = 90.0
 _CONNECT_TIMEOUT = 10.0
+
+# GitHub 匿名额度：正文出现这些字样即按次数用完说
+_LIMIT_MARKS = ("rate limit", "abuse detection")
+
+# 认得出原因的那几个状态码
+_LIMIT_CODES = (401, 403, 429)
+
+_CAUSE_LIMITED = "（这台机器一小时内问 GitHub 的次数用完了，稍后再试）"
+_CAUSE_MISSING = "（GitHub 上没找到那份内容）"
+
+
+def _cause_of(status_code: int, msg: str) -> str:
+    """按状态码与正文里的信号归类那一句原因"""
+    if status_code == 404:
+        return _CAUSE_MISSING
+    if status_code in _LIMIT_CODES and any(
+        mark in msg.lower() for mark in _LIMIT_MARKS
+    ):
+        return _CAUSE_LIMITED
+
+    return ""
 
 
 class BaseClient:
@@ -67,7 +88,11 @@ class BaseClient:
         except httpx.ConnectError as e:
             raise ConnectionFailedError() from e
         except httpx.HTTPStatusError as e:
-            raise HTTPStatusError(e.response.status_code, e.response.text) from e
+            raise HTTPStatusError(
+                e.response.status_code,
+                e.response.text,
+                cause=_cause_of(e.response.status_code, e.response.text),
+            ) from e
 
     @classmethod
     async def stream_post(
@@ -101,7 +126,7 @@ class BaseClient:
     ) -> Any:
         """非流式 POST 请求
 
-        - 网络与状态码异常各自转成本体异常上抛
+        - 网络与状态码异常各自转成接口包异常上抛
         """
         async with cls._create_client(
             base_url=base_url,
@@ -133,7 +158,7 @@ class BaseClient:
     ) -> dict[str, Any] | str | bytes | None:
         """GET 请求
 
-        - 网络与状态码异常各自转成本体异常上抛
+        - 网络与状态码异常各自转成接口包异常上抛
         """
         async with cls._create_client(
             base_url=base_url,

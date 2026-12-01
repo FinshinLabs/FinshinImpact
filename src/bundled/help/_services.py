@@ -7,17 +7,9 @@
 import threading
 from pathlib import Path
 
+from finshin_sdk import LogLevel, host_paths, lines_digest, log, plugin_catalog
 from finshin_sdk.contracts import CommandHelp, FlagHelp
 from finshin_sdk.domain import CommandFlag, CommandRole
-from system.digest import lines_digest
-from system.profile_env import (
-    ASSET_FONT_NAME,
-    ASSETS_DIR,
-    INSTANCE_PROFILE_NAME,
-)
-from utils.logger import get_logger
-from utils.paths import HELP_IMAGE, PROFILE_DIR
-from utils.plugin import enabled_manifests
 
 from .._shared.messages import BotMessage
 from ._render import HelpRenderConfig, draw_menu
@@ -31,14 +23,7 @@ _MenuEntry = tuple[str, str, str]
 # 段与段之间的空行，只撑开留白，不参与文字宽度
 _MENU_GAP: _MenuRow = ("gap", "", None)
 
-# 帮助图属实例产物，落实例数据目录，随实例隔离不共用
-_SAVE_PATH = HELP_IMAGE
-
-# 指纹与图片同目录成对落盘，任一缺失即视为缓存未命中
-_DIGEST_PATH = HELP_IMAGE.with_suffix(".digest")
 _RENDER_LOCK = threading.Lock()
-_FONT_PATH = ASSETS_DIR / ASSET_FONT_NAME  # 字体是全局资源，不随实例复制
-_logger = get_logger("Plg.Help")
 _HELP = HelpRenderConfig()
 
 
@@ -78,7 +63,7 @@ def _build_menu_data() -> list[_MenuRow]:
     - 每个有内容的插件块之前插一行空行
     """
     rows: list[_MenuRow] = [*_MENU_HEAD]
-    for manifest in enabled_manifests(PROFILE_DIR / INSTANCE_PROFILE_NAME):
+    for manifest in plugin_catalog():
         block: list[_MenuRow] = []
         for section in manifest.declaration.help:
             if section.section:
@@ -153,10 +138,11 @@ def _cache_hit(digest: str) -> bool:
 
     - 图片与指纹文件同在且内容一致才算命中
     """
-    if not _SAVE_PATH.is_file() or not _DIGEST_PATH.is_file():
+    paths = host_paths()
+    if not paths.help_image.is_file() or not paths.help_digest.is_file():
         return False
     try:
-        return _DIGEST_PATH.read_text(encoding="utf-8").strip() == digest
+        return paths.help_digest.read_text(encoding="utf-8").strip() == digest
     except OSError:
         return False
 
@@ -217,23 +203,23 @@ def prewarm() -> None:
     try:
         with _RENDER_LOCK:
             if _cache_hit(digest):
-                _logger.debug("帮助菜单未变，复用缓存图片")
+                log("Plg.Help", LogLevel.DEBUG, "帮助菜单未变，复用缓存图片")
                 return
             _render_menu(digest)
-        _logger.debug("帮助菜单图片已刷新")
+        log("Plg.Help", LogLevel.DEBUG, "帮助菜单图片已刷新")
     except Exception as e:
-        _logger.send_error("帮助菜单预热失败，首次请求时重试", e)
+        log("Plg.Help", LogLevel.ERROR, "帮助菜单预热失败，首次请求时重试", e)
 
 
 def generate_image() -> Path:
     """获取帮助菜单图片"""
     digest = _menu_digest()
     if _cache_hit(digest):
-        return _SAVE_PATH
+        return host_paths().help_image
     with _RENDER_LOCK:
         # 锁内再判一次，防两个线程都从没命中挤进来重复画图
         if _cache_hit(digest):
-            return _SAVE_PATH
+            return host_paths().help_image
         return _render_menu(digest)
 
 
@@ -242,9 +228,10 @@ def _render_menu(digest: str) -> Path:
 
     - 图与指纹成对落盘，缺一即判缓存未命中
     """
-    draw_menu(_menu_cells(), _HELP, _FONT_PATH, _SAVE_PATH)
-    _DIGEST_PATH.write_text(digest, encoding="utf-8")
-    return _SAVE_PATH
+    paths = host_paths()
+    draw_menu(_menu_cells(), _HELP, paths.font_file, paths.help_image)
+    paths.help_digest.write_text(digest, encoding="utf-8")
+    return paths.help_image
 
 
 def _menu_cells() -> list[tuple[str, str | None]]:

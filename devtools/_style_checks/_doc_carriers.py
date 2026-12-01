@@ -12,7 +12,7 @@ from pathlib import Path
 _MD_FILE_ROOTS: tuple[str, ...] = ("README.md",)
 _MD_DIR_ROOTS: tuple[str, ...] = ("docs", "assets")
 
-# 在册子仓的发布记录，finshin/ 被 gitignore，须逐仓点名，不整树递归。新增子仓须同步此表
+# 在册子仓随装载的发布记录与 README，finshin/ 被 gitignore，须逐仓点名，不整树递归。新增子仓须同步此表
 _SUBREPO_ROOTS: tuple[str, ...] = ("finshin/sdk", "finshin/adapter/tg")
 
 # docs 下工作底稿不进判定范围，按目录段整树排除
@@ -29,9 +29,10 @@ def iter_md(root: Path, changelog_name: str) -> Iterator[Path]:
         if path.is_file():
             yield path
     for name in _SUBREPO_ROOTS:
-        path = root / name / changelog_name
-        if path.is_file():
-            yield path
+        for filename in ("README.md", changelog_name):
+            path = root / name / filename
+            if path.is_file():
+                yield path
     for name in _MD_DIR_ROOTS:
         base = root / name
         if not base.is_dir():

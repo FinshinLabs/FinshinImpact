@@ -9,7 +9,8 @@ import traceback
 
 from PySide6.QtCore import QThread, Signal
 
-from exceptions import NetworkError, describe_error
+from exceptions import describe_error
+from finshin_sdk.exceptions import NetworkError
 from services.adapter_catalog import load_catalog
 from services.env_setup.subprocess_ops import log_ops
 from skin.messages import PlatformMessage

@@ -1,6 +1,6 @@
 """异常聚合包
 
-- 代发全部自定义异常族
+- 代发本体定义的异常族
 - 代发异常文案查询
 """
 
@@ -13,11 +13,9 @@ from ._adapter import (
     PlatformMissingError as PlatformMissingError,
 )
 from ._config import (
-    ConfigAttrError as ConfigAttrError,
     ConfigInputError as ConfigInputError,
     ConfigMissingError as ConfigMissingError,
     ConfigOutputError as ConfigOutputError,
-    ConfigPathMissingError as ConfigPathMissingError,
     ProfileMissingError as ProfileMissingError,
 )
 from ._describe import describe_error as describe_error
@@ -28,13 +26,6 @@ from ._gui import (
     FontLoadError as FontLoadError,
     FontMissingError as FontMissingError,
     FontRegisterError as FontRegisterError,
-)
-from ._network import (
-    ConnectionFailedError as ConnectionFailedError,
-    HTTPBodyError as HTTPBodyError,
-    HTTPStatusError as HTTPStatusError,
-    NetworkError as NetworkError,
-    RequestTimeoutError as RequestTimeoutError,
 )
 from ._plugins import (
     PluginDependencyError as PluginDependencyError,

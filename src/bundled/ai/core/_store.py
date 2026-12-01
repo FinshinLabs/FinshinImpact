@@ -1,7 +1,7 @@
 """会话落库
 
 - 按会话键读写消息
-- 人设正文变化后清掉全部会话与落盘记录
+- 发模型正文变化后清掉全部会话与落盘记录
 - 闲置够久的会话按最后问答时间清除
 """
 
@@ -18,7 +18,7 @@ from utils.logger import get_logger
 from utils.paths import DB_FILE
 
 from .._config import AIConfig
-from .._utils import matches_persona
+from .._utils import matches_prompt
 
 # 同会话两路并发写会算出同一个序号，写入按会话键串行
 _write_locks: dict[SessionKey, asyncio.Lock] = defaultdict(asyncio.Lock)
@@ -53,7 +53,7 @@ async def _read_session(session_key: SessionKey) -> SessionDTO:
 async def save_session(session_key: SessionKey, window: tuple[MessageDTO, ...]) -> None:
     """覆盖写会话窗口
 
-    - 人设首行随窗口一起重作，序号从头排
+    - 提示词首行随窗口一起重作，序号从头排
     """
     async with _write_locks[session_key]:
         repo = await _repo()
@@ -65,7 +65,7 @@ async def save_session(session_key: SessionKey, window: tuple[MessageDTO, ...]) 
 async def clear_session(session_key: SessionKey) -> None:
     """清空会话消息
 
-    - 人设首行随后一轮重建
+    - 提示词首行随后一轮重建
     """
     async with _write_locks[session_key]:
         repo = await _repo()
@@ -75,7 +75,7 @@ async def clear_session(session_key: SessionKey) -> None:
 async def _purge_history(record_dir: Path) -> None:
     """清空全部会话与落盘记录
 
-    - 换过人设正文后所有人的历史一并作废
+    - 换过发模型正文后所有人的历史一并作废
     - 先落清理记号，删净后撤记号
     """
     _set_pending_mark(record_dir, True)
@@ -85,11 +85,11 @@ async def _purge_history(record_dir: Path) -> None:
 
 
 async def purge_on_persona_changed(config: AIConfig, event: MomentEvent) -> None:
-    """人设正文变化后清理会话与落盘记录"""
-    if not config.persona_changed():
+    """发模型正文变化后清理会话与落盘记录"""
+    if not config.prompt_changed():
         return
     await _purge_history(config.record_dir)
-    config.mark_persona_applied()
+    config.mark_prompt_applied()
 
 
 async def purge_pending(record_dir: Path) -> None:
@@ -139,17 +139,19 @@ def _purge_records(record_dir: Path) -> bool:
 
 
 async def purge_stale(
-    persona: str, session_key: SessionKey, record_dir: Path
+    config: AIConfig, session_key: SessionKey, record_dir: Path
 ) -> SessionDTO:
-    """人设版本不符时的历史清理
+    """发模型正文版本不符时的历史清理
 
-    - 首条记录的人设与当前不符即清空历史与落盘记录
-    - 清理前先记一行日志
+    - 首条记录的提示词与当前不符即清空历史与落盘记录
+    - 清完记下当前正文，随后的人设派发不再重清
     """
+    prompt = config.prompt
     snapshot = await _read_session(session_key)
-    if snapshot.messages and not matches_persona(persona, snapshot.messages):
-        _logger.info("库内人设与生效正文不符，按兜底清全部历史与记录")
+    if snapshot.messages and not matches_prompt(prompt, snapshot.messages):
+        _logger.info("库内提示词与当前不符，按兜底清全部历史与记录")
         await _purge_history(record_dir)
+        config.mark_prompt_applied()
         snapshot = await _read_session(session_key)
     return snapshot
 

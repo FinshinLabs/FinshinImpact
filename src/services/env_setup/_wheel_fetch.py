@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
 
-from exceptions import NetworkError
+from finshin_sdk.exceptions import NetworkError
 from skin.messages import CatalogMessage
 from system.digest import file_digest
 from system.links import mirror_sources

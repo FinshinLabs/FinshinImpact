@@ -24,15 +24,18 @@ from bot.error_guard import error_guard
 from exceptions import (
     ConfigInputError,
     ConfigMissingError,
-    ConfigPathMissingError,
     FontMissingError,
-    HTTPStatusError,
     PluginsMissingError,
     describe_error,
 )
-from exceptions._config import ConfigError as _ConfigError
-from finshin_sdk.exceptions import ConnectivityError
+from finshin_sdk.exceptions import (
+    ConfigError,
+    ConfigPathMissingError,
+    ConnectivityError,
+    HTTPStatusError,
+)
 from ui import gui_bridge
+from utils.network._client import _cause_of
 
 
 class TestErrorGuard(unittest.TestCase):
@@ -93,8 +96,8 @@ class TestErrorGuard(unittest.TestCase):
 
         - 键是配置项身份，悬浮文案取异常那句
         """
-        from exceptions import ConfigAttrError
         from finshin_sdk.domain.config import ConfigPath
+        from finshin_sdk.exceptions import ConfigAttrError
 
         item = ConfigPath(source="adapter.tg", section="proxy", key="url")
 
@@ -141,7 +144,7 @@ class TestErrorGuard(unittest.TestCase):
 
         @error_guard("测试")
         async def boom() -> None:
-            raise _ConfigError()
+            raise ConfigError()
 
         try:
             loop.run_until_complete(boom())
@@ -184,9 +187,9 @@ class TestErrorGuard(unittest.TestCase):
 
         @error_guard("测试", reraise=True)
         def boom() -> None:
-            raise _ConfigError()
+            raise ConfigError()
 
-        with self.assertRaises(_ConfigError):
+        with self.assertRaises(ConfigError):
             boom()
         self.assertIn("notice", self.received)
 
@@ -229,12 +232,18 @@ class TestDescribeError(unittest.TestCase):
         - 这条红了说明映射表又把整页响应塞回界面
         - 认不出原因的状态码仍只报码，别编一句出来
         """
+        missing = "<html>页面不存在</html>"
         self.assertEqual(
-            describe_error(HTTPStatusError(404, "<html>页面不存在</html>")),
+            describe_error(
+                HTTPStatusError(404, missing, cause=_cause_of(404, missing))
+            ),
             "HTTP 状态码：404（GitHub 上没找到那份内容）",
         )
+        blocked = "<html>法律原因屏蔽</html>"
         self.assertEqual(
-            describe_error(HTTPStatusError(451, "<html>法律原因屏蔽</html>")),
+            describe_error(
+                HTTPStatusError(451, blocked, cause=_cause_of(451, blocked))
+            ),
             "HTTP 状态码：451",
         )
 
@@ -245,7 +254,7 @@ class TestDescribeError(unittest.TestCase):
         """
         body = '{"message":"API rate limit exceeded for 1.2.3.4"}'
         self.assertEqual(
-            describe_error(HTTPStatusError(403, body)),
+            describe_error(HTTPStatusError(403, body, cause=_cause_of(403, body))),
             "HTTP 状态码：403（这台机器一小时内问 GitHub 的次数用完了，稍后再试）",
         )
 

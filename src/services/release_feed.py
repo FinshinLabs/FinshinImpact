@@ -14,13 +14,12 @@ from pathlib import Path
 from typing import Any, NoReturn, cast
 
 from exceptions import (
-    HTTPStatusError,
     LocalVersionError,
-    NetworkError,
     NewVersionError,
     RemoteVersionError,
     describe_error,
 )
+from finshin_sdk.exceptions import HTTPStatusError, NetworkError
 from skin.messages import VersionMessage
 from system.links import GITHUB
 from system.tool_settings import declaration

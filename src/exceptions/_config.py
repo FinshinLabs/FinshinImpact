@@ -1,16 +1,10 @@
 """配置异常族
 
-- 定义致命与可恢复两级配置异常
+- 定义本体自留的配置异常
+- 定义配置异常文案映射表
 """
 
-from typing import Any
-
-from finshin_sdk.domain.config import ConfigPath
-from finshin_sdk.exceptions import BotError
-
-
-class ConfigError(BotError):
-    """配置系统异常基类"""
+from finshin_sdk.exceptions import ConfigAttrError, ConfigError, ConfigPathMissingError
 
 
 class ConfigMissingError(ConfigError):
@@ -33,31 +27,6 @@ class ConfigOutputError(ConfigError):
     """配置写入错误异常"""
 
     fatal = True
-
-
-class ConfigPathMissingError(ConfigError):
-    """指定键的配置路径缺失异常"""
-
-    def __init__(self, key_path: ConfigPath, missing_key: str) -> None:
-        self.key_path = key_path
-        self.missing_key = missing_key
-        super().__init__()
-
-
-class ConfigAttrError(ConfigError):
-    """配置取值异常
-
-    - 取值类型与期望类型不符
-    """
-
-    def __init__(
-        self, key_path: ConfigPath, expected_type: type, actual_value: Any = None
-    ) -> None:
-        self.key_path = key_path
-        self.expected_type = expected_type.__name__
-        self.actual_type = type(actual_value).__name__
-        self.actual_value = actual_value
-        super().__init__()
 
 
 CONFIG_MAP = {

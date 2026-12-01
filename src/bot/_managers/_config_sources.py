@@ -8,11 +8,14 @@
 from pathlib import Path
 
 from finshin_sdk.contracts import SourceDeclaration
-from system.profile_env import INSTANCE_PROFILE_NAME
 from utils.config import SourceEntry, SourceKind
 from utils.logger import get_logger
-from utils.paths import PLATFORM, PROFILE_DIR
-from utils.plugin import bind_plugin_config, enabled_manifests, plugin_code_dir
+from utils.paths import PLATFORM
+from utils.plugin import (
+    bind_plugin_config,
+    instance_enabled_manifests,
+    plugin_code_dir,
+)
 
 from .._adapter_host import parts_for
 
@@ -49,7 +52,7 @@ def _enabled_plugin_declarations() -> tuple[
     - 装载不成的那一只跳过
     """
     declarations: list[tuple[str, SourceDeclaration, Path | None]] = []
-    for manifest in enabled_manifests(PROFILE_DIR / INSTANCE_PROFILE_NAME):
+    for manifest in instance_enabled_manifests():
         try:
             declared = bind_plugin_config(manifest).contract().source
         except Exception as e:

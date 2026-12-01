@@ -106,7 +106,7 @@ class ManagerFlowTestBase(unittest.IsolatedAsyncioTestCase):
             patch.object(_pending_flow, "discard_pending"),
             patch.object(
                 _apply,
-                "enabled_manifests",
+                "instance_enabled_manifests",
                 return_value=(SimpleNamespace(name="ai"),),
             ),
             patch.object(_apply, "bind_plugin_config"),

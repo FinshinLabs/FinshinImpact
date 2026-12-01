@@ -10,18 +10,23 @@ import sys
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
+from catalog_bind import bind_test_catalog
+
+bind_test_catalog()
+
 from bundled._shared.access import require_role
 from bundled._shared.filters import CommandMatch
 from bundled.help import _services
 from exceptions import PluginRoleError
+from finshin_sdk import bind_plugin_catalog
 from finshin_sdk.contracts import (
     CommandHelp,
     MessageRoute,
@@ -68,10 +73,14 @@ def _routes(name: str, limit: CommandRole | None) -> tuple[MessageRoute, ...]:
 class TestMenuRoleNote(unittest.TestCase):
     """帮助图描述尾部的权限说明"""
 
+    def setUp(self) -> None:
+        # 用例绑的是假清单，不复位会渗到后面的用例
+        self.addCleanup(bind_test_catalog)
+
     def _desc(self, role: CommandRole) -> str:
         manifest = _manifest_of("md", role)
-        with patch.object(_services, "enabled_manifests", lambda path: [manifest]):
-            help_list, specs, _ = _services._build_help_menu()
+        bind_plugin_catalog(lambda: [manifest])
+        help_list, specs, _ = _services._build_help_menu()
         self.assertEqual(specs["md"].role, role)
         return help_list["md"]
 
@@ -125,7 +134,7 @@ class TestBuiltinManifests(unittest.TestCase):
     """随仓三只插件的声明与守卫对得上"""
 
     def test_builtin_plugins_pass_the_check(self) -> None:
-        for manifest in _manifest.enabled_manifests(Path("unused")):
+        for manifest in _manifest._enabled_manifests(Path("unused")):
             module = importlib.import_module(manifest.module)
             plugin = _register._entry_class(manifest, module)()
             plugin.bind_config(SimpleNamespace())

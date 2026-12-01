@@ -46,6 +46,7 @@ from utils.paths import PLATFORM
 
 from ._adapter_host import parts_for
 from ._managers import BotManager
+from ._plugin_hosts import bind_plugin_hosts
 
 # 退出清理
 _LOOP_JOIN_TIMEOUT = 5  # 等事件循环线程退出最多 5 秒
@@ -92,6 +93,9 @@ class Main:
             if profile:
                 window.setWindowTitle(f"{WINDOW.title} - {profile}")
             self._wire_signals(window, instances)
+
+            # 配置来源清单拼装会在装配前导入插件模块，注入件得先绑上
+            bind_plugin_hosts()
 
             loop_thread = threading.Thread(
                 target=self._loop.run_forever,

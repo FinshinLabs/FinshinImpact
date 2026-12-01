@@ -763,6 +763,35 @@ class SettingsSourceValidationTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(passed)
         self.assertEqual(len(calls), 1)
 
+    async def test_save_reuses_carried_record(self) -> None:
+        from bot._managers import _settings as mod
+
+        manager = mod.SettingsManager(lambda: "token")
+        manager.sources = self._plugin_sources()
+        record = ProbeRecord(("url",), None)
+        with (
+            patch.object(mod, "get_schema", return_value=_schema()),
+            patch.object(
+                mod.config_manager,
+                "get_all",
+                return_value={
+                    "plugin.ai.api": {"url": "http://a"},
+                    "plugin.help.basic": {"mode": "off"},
+                },
+            ),
+            patch.object(mod, "run_probe_round") as run,
+            patch.object(mod, "log_verdict") as logv,
+        ):
+            passed = await manager.verify_connectivity(
+                selected_source=_SOURCE,
+                probes={_SOURCE: record},
+                changed=frozenset({ConfigRef("api", "url")}),
+            )
+        self.assertTrue(passed)
+        run.assert_not_called()
+        logv.assert_not_called()
+        self.assertEqual(manager.last_probe, record)
+
     async def test_save_without_covered_change_does_not_run_network(self) -> None:
         from bot._managers import _settings as mod
 

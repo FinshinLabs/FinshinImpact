@@ -10,6 +10,7 @@
 import asyncio
 import time
 
+from finshin_sdk import LogLevel, log
 from finshin_sdk.contracts import HandlerContext, MessageRoute
 from finshin_sdk.domain import (
     BindFailure,
@@ -20,7 +21,6 @@ from finshin_sdk.domain import (
     bind_command,
 )
 from finshin_sdk.dto import CommandDTO, OutboundPayloadDTO
-from utils.logger import get_logger
 
 from .._shared.messages import BotMessage
 from ._services import (
@@ -33,9 +33,6 @@ from ._services import (
 
 # 内部常量配置
 _HELP_MENU = "help"  # 帮助菜单命令名
-
-
-_logger = get_logger("Plg.Help")
 
 
 def _bind(command: CommandDTO) -> BoundCommand | BindFailure:
@@ -122,8 +119,10 @@ async def _reject_command(platform_raw: object, ctx: HandlerContext) -> None:
     if command.head in help_list:
         failure = _bind(command)
         if isinstance(failure, BindFailure):
-            _logger.debug(
-                f"{command.head} 绑不进：开关 {failure.flag} 收到 {failure.got}"
+            log(
+                "Plg.Help",
+                LogLevel.DEBUG,
+                f"{command.head} 绑不进：开关 {failure.flag} 收到 {failure.got}",
             )
     if ctx.event.scope == ChatScope.UNKNOWN:
         return
@@ -147,9 +146,11 @@ async def _show_menu(platform_raw: object, ctx: HandlerContext) -> None:
     drawn = time.perf_counter()
     await ctx.respond(OutboundPayloadDTO(kind=ContentKind.PHOTO, local_path=str(path)))
     sent = time.perf_counter()
-    _logger.debug(
+    log(
+        "Plg.Help",
+        LogLevel.DEBUG,
         f"帮助图送出：取图 {(drawn - started) * 1000:.0f} 毫秒、"
-        f"上传 {(sent - drawn) * 1000:.0f} 毫秒、图 {path.stat().st_size // 1024} KB"
+        f"上传 {(sent - drawn) * 1000:.0f} 毫秒、图 {path.stat().st_size // 1024} KB",
     )
 
 

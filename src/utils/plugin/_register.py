@@ -35,15 +35,13 @@ from finshin_sdk.contracts import (
 )
 from finshin_sdk.domain import CommandRole, PluginMark, is_own_action
 from system.plugin_roster import BUNDLED_PLUGINS, BUNDLED_PLUGINS_PKG
-from system.profile_env import INSTANCE_PROFILE_NAME
 
 from ..config import SourceKind, source_identity
 from ..config_state import config_view
 from ..error_guard import guard
 from ..external_scope import check_external_imports
 from ..logger import get_logger
-from ..paths import PROFILE_DIR
-from ._manifest import enabled_manifests, plugin_code_dir
+from ._manifest import instance_enabled_manifests, plugin_code_dir
 
 _logger = get_logger("Plugin")
 
@@ -274,7 +272,7 @@ def _checked_hooks(declared: object, field: str) -> tuple[Any, ...]:
 
 def _resolve_plugins() -> list[PluginManifestDTO]:
     """计算本次注册序列"""
-    return enabled_manifests(PROFILE_DIR / INSTANCE_PROFILE_NAME)
+    return instance_enabled_manifests()
 
 
 def _check_roles(manifest: PluginManifestDTO, routes: tuple[MessageRoute, ...]) -> None:

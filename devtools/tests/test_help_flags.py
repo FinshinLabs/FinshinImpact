@@ -12,25 +12,35 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
+from catalog_bind import bind_test_catalog
+
+bind_test_catalog()
+
 from bundled._shared.messages import BotMessage
 from bundled.help import _services
+from finshin_sdk import bind_plugin_catalog
 from finshin_sdk.contracts import CommandHelp, FlagHelp
 
 
 class TestMenuEntries(unittest.TestCase):
     """帮助图的命令条目与开关条目"""
 
+    def setUp(self) -> None:
+        # 用例绑的是假清单，不复位会渗到后面的用例
+        self.addCleanup(bind_test_catalog)
+
     def _entries(self, flags: tuple[FlagHelp, ...]) -> list[tuple[str, str, str]]:
         command = CommandHelp(cmd="md", desc="图片输出", flags=flags)
         section = SimpleNamespace(section="", note="", commands=(command,))
         manifest = SimpleNamespace(declaration=SimpleNamespace(help=(section,)))
-        with patch.object(_services, "enabled_manifests", lambda path: [manifest]):
-            return _services._build_help_menu()[2]
+        bind_plugin_catalog(lambda: [manifest])
+        return _services._build_help_menu()[2]
 
     def test_flags_follow_command_one_entry_each(self) -> None:
         entries = self._entries(
@@ -65,8 +75,8 @@ class TestMenuEntries(unittest.TestCase):
 
     def test_empty_manifest_adds_no_extra_blank_row(self) -> None:
         manifest = SimpleNamespace(declaration=SimpleNamespace(help=()))
-        with patch.object(_services, "enabled_manifests", lambda path: [manifest]):
-            entries = _services._build_help_menu()[2]
+        bind_plugin_catalog(lambda: [manifest])
+        entries = _services._build_help_menu()[2]
         self.assertEqual(entries.count(("gap", "", "")), 1)
 
     def test_spec_registered_for_command(self) -> None:
@@ -74,8 +84,8 @@ class TestMenuEntries(unittest.TestCase):
         command = CommandHelp(cmd="md", desc="图片输出", flags=flags)
         section = SimpleNamespace(section="", note="", commands=(command,))
         manifest = SimpleNamespace(declaration=SimpleNamespace(help=(section,)))
-        with patch.object(_services, "enabled_manifests", lambda path: [manifest]):
-            help_list, specs, _ = _services._build_help_menu()
+        bind_plugin_catalog(lambda: [manifest])
+        help_list, specs, _ = _services._build_help_menu()
         self.assertEqual(help_list["md"], "图片输出")
         self.assertEqual(specs["md"].flags, flags)
 

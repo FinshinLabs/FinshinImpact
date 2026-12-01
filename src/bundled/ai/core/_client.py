@@ -10,7 +10,7 @@ from collections.abc import AsyncGenerator
 from dataclasses import dataclass
 from typing import Any
 
-from exceptions import HTTPStatusError
+from finshin_sdk.exceptions import HTTPStatusError
 from system.atomic_write import write_text_atomic
 from utils.logger import get_logger
 from utils.network import BaseClient

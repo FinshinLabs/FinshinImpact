@@ -25,8 +25,8 @@ set_profile("tg.000000")
 from bundled.ai.core import _client
 from bundled.ai.core._client import AIClient, StreamUsage
 from bundled.ai.services import _worker
-from exceptions import HTTPStatusError
 from finshin_sdk.domain.ids import SessionKey
+from finshin_sdk.exceptions import HTTPStatusError
 
 _TURN = [{"role": "user", "content": "说一句"}]
 

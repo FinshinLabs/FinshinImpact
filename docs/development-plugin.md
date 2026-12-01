@@ -9,7 +9,7 @@
 - 建目录 `src/bundled/<Name>/`，`__init__.py` 里写一只 `BasePlugin` 子类，一只模块只准有一只。
 - 插件与适配器契约从 `finshin_sdk.contracts` 取，配置类型从 `finshin_sdk.domain.config` 取，标识类型从 `finshin_sdk.domain.ids` 取。
 - 入口类写一只 `contract()`，交一份 `PluginContract`：来源声明必交，路由、常驻循环、可排队动作与时机订阅都可以不交，不交即没有那一类能力，交出的清单按交出顺序生效。
-- `bind_config(view)` 在实例创建后与来源保存成功后接收当前视图。视图按 `ConfigRef` 读值，并交出 `source`、`owner_id` 与文件型正文读写方法。
+- `bind_config(view)` 在实例创建后与来源保存成功后接收当前视图。视图按 `ConfigRef` 读值，并交出 `source`、`owner_id` 与文件型正文读写方法。视图的 `owner_id` 属性给面板用，`finshin_sdk.owner_id()` 给处理函数用，读的是同一份主人档。
 - `routes` 交按顺序判定的路由，谓词只吃归一后的处理上下文，`loops` 交无参常驻协程，`actions` 交可排队动作。
 - 动作名写成 `插件名.动作`，前段不等于自己的插件名整只拒装，循环随 Bot 服务起停，异常日志等停服收拢时落，循环本身不重跑。
 - `BasePlugin`、`PluginContract`、`MessageRoute`、`QueuedAction`、`EventSubscription` 与 `HandlerContext` 从 `finshin_sdk.contracts` 取，共用守卫、谓词与话术放 `src/bundled/_shared/`。
@@ -60,7 +60,14 @@ DECLARATION = PluginDeclaration(
 ### 权限与提示
 
 - 权限档写 `CommandHelp.role`，取 `CommandRole.OWNER` / `CommandRole.ADMIN` / `CommandRole.MEMBER`，不写即 `CommandRole.MEMBER`，装配时与 `require_role(CommandRole.X)` 比对，不符整份拒装。
+- 名单读写走 `finshin_sdk` 的 `is_admin`、`add_admin`、`remove_admin`、`list_admins`。
 - 对话门槛仍写进判定函数读 `role_of`，命令声明不认，帮助图按档位自动追加（仅主人）/（需授权），`SectionHelp.note` 只写字段表达不了的规矩。
+
+### 宿主注入件
+
+- 宿主注入件五只：`bind_logger`、`bind_link_report`、`bind_access`、`bind_paths`、`bind_plugin_catalog`。其中后三只在插件装载前先绑一次，平台装配时再绑一次。插件不调，没绑就调用抛错。
+- 插件取用走 `finshin_sdk`：日志 `log`、断链 `link_down` 与 `link_up`、名单四函数、成品路径 `host_paths()`、启用清单 `plugin_catalog()`。
+- `host_paths()` 交的是宿主算好的帮助图、帮助图指纹文件与全局字体三只成品路径，插件自己的文件位置自己按包目录定。清单每次调用取一次宿主实现的结果，插件在导入期取的快照不随面板勾选刷新，要跟着变就订阅 `Moment.CONFIG_APPLIED` 重算。
 
 ### 装库链路
 

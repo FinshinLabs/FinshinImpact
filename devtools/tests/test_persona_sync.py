@@ -4,7 +4,7 @@
 - 写入只保存原文，主人占位符不替换
 - 未改副本自动换新，改过的副本只提示
 - 外部正文与生效存档不同才列为正文复核
-- 发送模型才注入主人，存档与版本比较都用原文
+- 发送模型才注入主人，存档保存原文，版本比较用填入主人的正文
 """
 
 import asyncio
@@ -14,7 +14,8 @@ import unittest
 from contextlib import ExitStack
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, PropertyMock, patch
+from typing import cast
+from unittest.mock import AsyncMock, Mock, PropertyMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
@@ -23,6 +24,10 @@ from system.profile_env import set_profile
 set_profile("tg.000000")
 
 from bundled.ai._config import CONFIG_SOURCE, PERSONA_ITEM, AIConfig
+from bundled.ai._utils import open_window
+from bundled.ai.core import purge_stale
+from finshin_sdk.domain import ChatRole
+from finshin_sdk.dto import MessageDTO
 from skin.messages import DialogMessage
 from system.digest import text_digest
 from system.profile_env import inject_owner
@@ -335,41 +340,78 @@ class TestExternalDetection(_StageBase):
 class TestAIConfigPersona(_StageBase):
     """运行期注入与版本比较"""
 
-    def test_owner_only_changes_prompt_not_raw_persona(self) -> None:
-        """换主人只换发送正文，不改原文与生效基准"""
+    def test_owner_change_changes_prompt_and_version(self) -> None:
+        """换主人即换发模型正文与生效基准，原文不动"""
         self.seed("主人是 {OWNER_ID}\n")
         with patch.object(
-            SourceConfigView, "owner_id", new_callable=PropertyMock, return_value="456"
-        ):
+            SourceConfigView, "owner_id", new_callable=PropertyMock
+        ) as owner:
+            owner.return_value = "456"
             config = AIConfig(self.view)
             self.assertEqual(config.persona, "主人是 {OWNER_ID}\n")
             self.assertEqual(config.prompt, "主人是 456\n")
-            self.assertEqual(config.init[0]["content"], "主人是 {OWNER_ID}\n")
-            config.mark_persona_applied()
-            self.assertFalse(config.persona_changed())
+            config.mark_prompt_applied()
+            self.assertFalse(config.prompt_changed())
+
+            owner.return_value = "789"
+            self.assertTrue(config.prompt_changed())
+
+    def test_owner_change_drops_window_history(self) -> None:
+        """提示词版本不符时窗口只留当前提示词"""
+        history = (
+            MessageDTO(role=ChatRole.SYSTEM, content="主人是 456\n"),
+            MessageDTO(role=ChatRole.USER, content="你好"),
+            MessageDTO(role=ChatRole.ASSISTANT, content="你好，旅行者"),
+        )
+        window = open_window("主人是 789\n", history)
+
+        self.assertEqual(window[0].content, "主人是 789\n")
+        self.assertEqual(len(window), 1)
+
+    def test_stale_prompt_clears_history_and_records(self) -> None:
+        """库里提示词不符即清全部历史并记下新基准"""
+        mark = Mock()
+        config = cast(
+            AIConfig,
+            SimpleNamespace(prompt="主人是 789\n", mark_prompt_applied=mark),
+        )
+        snapshot = SimpleNamespace(
+            messages=(MessageDTO(role=ChatRole.SYSTEM, content="主人是 456\n"),)
+        )
+        with (
+            patch(
+                "bundled.ai.core._store._read_session",
+                new=AsyncMock(return_value=snapshot),
+            ),
+            patch("bundled.ai.core._store._purge_history", new=AsyncMock()) as purge,
+        ):
+            asyncio.run(purge_stale(config, "s", self.root))
+
+        purge.assert_awaited_once()
+        mark.assert_called_once()
 
     def test_inject_owner_keeps_missing_placeholder(self) -> None:
         """没有占位符的正文不追加主人"""
         self.assertEqual(inject_owner(_V1, "456"), _V1)
 
-    def test_body_change_detected_against_raw_text(self) -> None:
+    def test_body_change_detected(self) -> None:
         """正文变化才判需要清历史"""
         self.seed(_V1)
         config = AIConfig(self.view)
-        config.mark_persona_applied()
+        config.mark_prompt_applied()
         self.view.write_text(PERSONA_ITEM, _V2)
 
-        self.assertTrue(config.persona_changed())
+        self.assertTrue(config.prompt_changed())
 
     def test_first_persona_dispatch_stays_pending_until_applied(self) -> None:
         """首次人设派发按变化处理，清理成功后才记基准"""
         self.seed(_V1)
         config = AIConfig(self.view)
 
-        self.assertTrue(config.persona_changed())
-        self.assertTrue(config.persona_changed())
-        config.mark_persona_applied()
-        self.assertFalse(config.persona_changed())
+        self.assertTrue(config.prompt_changed())
+        self.assertTrue(config.prompt_changed())
+        config.mark_prompt_applied()
+        self.assertFalse(config.prompt_changed())
 
     def test_pending_persona_dispatch_after_start_clears_history(self) -> None:
         """启动不预记基准，随后补派发仍能清掉旧历史"""
@@ -389,7 +431,7 @@ class TestAIConfigPersona(_StageBase):
             asyncio.run(subscriptions[1].run(event))
 
         purge.assert_awaited_once()
-        self.assertFalse(plugin._config.persona_changed())
+        self.assertFalse(plugin._config.prompt_changed())
 
 
 class TestStartupOrder(unittest.TestCase):

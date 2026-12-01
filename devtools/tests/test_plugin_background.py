@@ -22,10 +22,15 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from system.profile_env import set_profile
 
 set_profile("tg.000000")
+
+from catalog_bind import bind_test_catalog
+
+bind_test_catalog()
 
 from bot import _service as service_module
 from bot._service import AdapterRuntime

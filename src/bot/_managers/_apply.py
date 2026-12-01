@@ -12,7 +12,7 @@ from finshin_sdk.contracts import FieldErrors
 from finshin_sdk.domain.config import ConfigPath
 from finshin_sdk.domain.ids import SourceCode
 from skin.messages import CheckMessage
-from system.profile_env import INSTANCE_PROFILE_NAME, get_profile, read_token
+from system.profile_env import get_profile, read_token
 from ui import gui_bridge
 from utils.config import (
     ProbeRecord,
@@ -27,8 +27,8 @@ from utils.config import (
 )
 from utils.config_state import config_manager
 from utils.network import link_report
-from utils.paths import PLATFORM, PROFILE_DIR
-from utils.plugin import bind_plugin_config, enabled_manifests
+from utils.paths import PLATFORM
+from utils.plugin import bind_plugin_config, instance_enabled_manifests
 
 from .._adapter_host import parts_for
 from ..error_guard import error_guard
@@ -177,9 +177,7 @@ class ConfigApplier:
             if is_plugin:
                 name = entry.code
                 manifest = next(
-                    item
-                    for item in enabled_manifests(PROFILE_DIR / INSTANCE_PROFILE_NAME)
-                    if item.name == name
+                    item for item in instance_enabled_manifests() if item.name == name
                 )
                 bind_plugin_config(manifest)
                 if not await self._flow.replay_now(pending, previous, changed):

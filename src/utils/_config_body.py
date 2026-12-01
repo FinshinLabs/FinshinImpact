@@ -3,9 +3,9 @@
 from pathlib import Path
 from typing import Protocol
 
-from exceptions import ConfigPathMissingError
 from finshin_sdk.domain.config import ConfigPath, ConfigRef
 from finshin_sdk.domain.ids import SourceCode
+from finshin_sdk.exceptions import ConfigPathMissingError
 from system.digest import text_digest
 
 from .config import (

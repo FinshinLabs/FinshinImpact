@@ -23,8 +23,6 @@ from finshin_sdk.domain.ids import SourceCode
 from system.profile_env import inject_owner
 from utils.paths import RECORDS_DIR
 
-from ._utils import build_message
-
 T = TypeVar("T")
 
 # 来源身份与计时口径
@@ -241,7 +239,7 @@ class AIConfig:
     request_path = "/chat/completions"
 
     def __init__(self, view: SourceConfig) -> None:
-        self._persona_version: str | None = None
+        self._prompt_version: str | None = None
         self.bind(view)
 
     def bind(self, view: SourceConfig) -> None:
@@ -301,15 +299,15 @@ class AIConfig:
             PERSONA_ITEM
         )
 
-    def persona_changed(self) -> bool:
-        """当前正文是否已不同于本次进程的生效基准"""
-        if self._persona_version is None:
+    def prompt_changed(self) -> bool:
+        """当前发模型正文是否已不同于上次清理时记下的那份"""
+        if self._prompt_version is None:
             return True
-        return self.persona != self._persona_version
+        return self.prompt != self._prompt_version
 
-    def mark_persona_applied(self) -> None:
-        """历史清理成功后记下当前正文"""
-        self._persona_version = self.persona
+    def mark_prompt_applied(self) -> None:
+        """清理后记下当前发模型正文"""
+        self._prompt_version = self.prompt
 
     @property
     def owner_id(self) -> str:
@@ -320,8 +318,3 @@ class AIConfig:
     def prompt(self) -> str:
         """填入主人身份后的发模型正文"""
         return inject_owner(self.persona, str(self.owner_id))
-
-    @property
-    def init(self) -> tuple[dict[str, str], ...]:
-        """保存人设原文的初始消息"""
-        return (build_message("system", self.persona),)

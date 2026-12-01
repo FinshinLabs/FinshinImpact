@@ -30,10 +30,10 @@ async def _history_impl(
 ) -> None:
     """发送历史记录
 
-    - 人设正文换过即先清干净再取记录
+    - 发模型正文换过即先清干净再取记录
     """
     key = make_session_key(ctx.event.principal)
-    await purge_stale(config.init[0]["content"], key, config.record_dir)
+    await purge_stale(config, key, config.record_dir)
     file_path = _get_file_path(key, config.record_dir)
 
     if not file_path.exists():

@@ -16,6 +16,7 @@
 - 门面再导出无包外生产消费者报待核，取用方与惰性表键都算出口面
 - 枚举 auto 只在进入排序比较时提示写死数字，只判相等不报
 - 连续裸常量只按大写名成组，小写对象赋值会断开分组
+- 协议类体声明的属性注解与方法名禁 `_` 起头，公开成员不误报
 - 豁免清单只罩待核，路径可写通配符，本轮装载到的路径没命中才判失效转硬性
 - devtools 树可直连私有模块：不报越界，其引用不把 src 公共名算成对外
 - 扫描目标路径写错即报错退出
@@ -114,6 +115,14 @@ _SAMPLES: dict[str, tuple[tuple[str, str], ...]] = {
             "src/ui/_probe_b.py",
             _skeleton("src/ui/_probe_b.py")
             + "from ._probe_a import _Hidden\n\n_USE = _Hidden\n",
+        ),
+        (
+            "src/ui/_probe_protocol.py",
+            _skeleton("src/ui/_probe_protocol.py")
+            + "from typing import Protocol\n\n\n"
+            + "class _Store(Protocol):\n"
+            + _CLASS_DOC
+            + "    _config: object\n",
         ),
     ),
     "魔法数字与字符串": (
@@ -343,6 +352,47 @@ class TestConstantScatter(unittest.TestCase):
         """三个未分组大写常量仍报堆积"""
         messages = self._messages("_A = 1\n_B = 2\n_C = 3\n")
         self.assertEqual(len([m for m in messages if "裸常量" in m]), 1)
+
+
+class TestProtocolMembers(unittest.TestCase):
+    """协议类体声明的成员禁 `_` 起头"""
+
+    def _messages(self, body: str) -> list[str]:
+        source = (
+            _skeleton("src/ui/_probe_protocol.py")
+            + "from typing import Protocol\n\n\n"
+            + "class _Store(Protocol):\n"
+            + _CLASS_DOC
+            + body
+        )
+        return _scan([("src/ui/_probe_protocol.py", source)]).get("命名与门面导出", [])
+
+    def test_private_annotation_flags_once(self) -> None:
+        """旧协议形状的私有属性注解命中一次"""
+        messages = self._messages("    _config: object\n")
+        self.assertEqual(len([m for m in messages if "协议类" in m]), 1)
+
+    def test_private_method_flags_once(self) -> None:
+        """私有方法名同判，命中一次"""
+        messages = self._messages("    def _load(self) -> None: ...\n")
+        self.assertEqual(len([m for m in messages if "协议类" in m]), 1)
+
+    def test_dunder_magic_name_silent(self) -> None:
+        """双下划线包边的魔术方法名零条目"""
+        messages = self._messages("    def __len__(self) -> int: ...\n")
+        self.assertEqual([m for m in messages if "协议类" in m], [])
+
+    def test_double_leading_underscore_flags_once(self) -> None:
+        """前双后单的双下划线私有名仍命中一次"""
+        messages = self._messages("    __secret: object\n")
+        self.assertEqual(len([m for m in messages if "协议类" in m]), 1)
+
+    def test_public_members_silent(self) -> None:
+        """公开属性与方法零条目"""
+        messages = self._messages(
+            "    config: object\n\n    def load(self) -> None: ...\n"
+        )
+        self.assertEqual([m for m in messages if "协议类" in m], [])
 
 
 class TestMessageClasses(unittest.TestCase):

@@ -7,7 +7,7 @@
 import asyncio
 from typing import Any, Literal, cast
 
-from exceptions import ConnectionFailedError, RequestTimeoutError
+from finshin_sdk.exceptions import ConnectionFailedError, RequestTimeoutError
 from system.links import GITHUB
 
 from ._client import BaseClient

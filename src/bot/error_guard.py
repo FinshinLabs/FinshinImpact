@@ -7,9 +7,9 @@
 from collections.abc import Callable
 from typing import ParamSpec, TypeVar
 
-from exceptions import ConfigAttrError, ConfigPathMissingError, describe_error
+from exceptions import describe_error
 from finshin_sdk.contracts import FieldErrors
-from finshin_sdk.exceptions import BotError
+from finshin_sdk.exceptions import BotError, ConfigAttrError, ConfigPathMissingError
 from skin.messages import ConfigMessage, MiscMessage
 from ui import gui_bridge
 from utils.error_guard import guard

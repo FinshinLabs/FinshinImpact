@@ -8,26 +8,15 @@ from collections.abc import Awaitable, Callable
 from functools import wraps
 from typing import ParamSpec, cast
 
-from bot.error_guard import error_guard
+from finshin_sdk import LogLevel, is_admin, log, owner_id
 from finshin_sdk.contracts import HandlerContext
 from finshin_sdk.domain import CommandRole, PluginMark
 from finshin_sdk.dto import PrincipalDTO
-from system.profile_env import get_profile, read_owner
-from utils.logger import get_logger
 
-from .grants import is_admin
 from .messages import BotMessage
-
-_logger = get_logger("Plg.Access")
 
 # 泛型类型变量（用于装饰器的类型推导）
 P = ParamSpec("P")
-
-
-@error_guard("主人身份读取", reraise=True)
-def _owner_id() -> str:
-    """取实例主人 id"""
-    return read_owner(get_profile())
 
 
 async def role_of(principal: PrincipalDTO) -> CommandRole:
@@ -36,7 +25,7 @@ async def role_of(principal: PrincipalDTO) -> CommandRole:
     - 命中配置中的主人即主人档
     - 命中授权名单算管理员，其余为用户
     """
-    if _owner_id() == principal.user:
+    if owner_id() == principal.user:
         return CommandRole.OWNER
     if await is_admin(principal.user):
         return CommandRole.ADMIN
@@ -59,7 +48,11 @@ def require_role(
         async def wrapper(*args: P.args, **kwargs: P.kwargs) -> None:
             ctx = cast(HandlerContext, kwargs["ctx"])
             if await role_of(ctx.event.principal) > limit:
-                _logger.info(f"{ctx.event.principal.dotted} 无权执行命令")
+                log(
+                    "Plg.Access",
+                    LogLevel.INFO,
+                    f"{ctx.event.principal.dotted} 无权执行命令",
+                )
                 await ctx.respond(BotMessage.CMD_NO_PERMISSION)
                 return
             await func(*args, **kwargs)

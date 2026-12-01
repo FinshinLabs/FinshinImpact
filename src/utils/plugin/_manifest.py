@@ -31,9 +31,10 @@ from system.plugin_roster import (
     resolve_claims,
 )
 from system.plugin_state import StateKeys, load_instance_enabled
-from system.profile_env import ROOT_DIR
+from system.profile_env import INSTANCE_PROFILE_NAME, ROOT_DIR
 
 from ..logger import get_logger
+from ..paths import PROFILE_DIR
 
 _logger = get_logger("Plugin")
 
@@ -179,10 +180,9 @@ def plugin_code_dir(manifest: PluginManifestDTO) -> Path | None:
     return None
 
 
-def enabled_manifests(state_path: Path) -> list[PluginManifestDTO]:
+def _enabled_manifests(state_path: Path) -> list[PluginManifestDTO]:
     """读取启用插件的加载记录序列
 
-    - 注册表与帮助聚合共用本函数取序列
     - 一根目录都定位不到或无声明返回空列表
     - 外部根里名字撞上随包表的插件不进序列，改名单也不放行
     - 同名插件按根的顺序取先读到的，随包压住外部
@@ -209,3 +209,11 @@ def enabled_manifests(state_path: Path) -> list[PluginManifestDTO]:
         for manifest in _resolve_enabled(manifests, enabled)
         if manifest.name in allowed
     ]
+
+
+def instance_enabled_manifests() -> list[PluginManifestDTO]:
+    """读取本实例启用插件的加载记录序列
+
+    - 实例自描述文件固定取当前实例
+    """
+    return _enabled_manifests(PROFILE_DIR / INSTANCE_PROFILE_NAME)

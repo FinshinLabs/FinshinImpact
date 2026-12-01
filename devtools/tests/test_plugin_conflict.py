@@ -142,7 +142,7 @@ class TestLoaderRefusal(unittest.TestCase):
 
     def _picked(self) -> list[str]:
         """取本次装载序列的插件名"""
-        return [m.name for m in _manifest.enabled_manifests(self.state)]
+        return [m.name for m in _manifest._enabled_manifests(self.state)]
 
     def test_clashing_pair_neither_loads(self) -> None:
         """状态文件同时勾上互斥的两只，两只都不装载"""

@@ -18,6 +18,10 @@ from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
+from catalog_bind import bind_test_catalog
+
+bind_test_catalog()
+
 from inbound_events import Chat as _Chat
 from inbound_events import Msg as _Msg
 from inbound_events import User as _User
