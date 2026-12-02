@@ -7,9 +7,9 @@
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
+from finshin_sdk import inject_owner
 from finshin_sdk.domain.config import ConfigRef
 from skin.theme import NOTICE_DIALOG, SETTINGS_DIALOG, ButtonSize, ButtonStyle
-from system.profile_env import inject_owner
 from system.shell import open_directory
 from utils.config import FieldSchema
 from utils.config_state import SourceConfigView

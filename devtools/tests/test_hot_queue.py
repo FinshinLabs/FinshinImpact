@@ -16,7 +16,7 @@ from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from finshin_sdk.contracts import HandlerContext, InteractionPort
+from finshin_sdk.contracts import HandlerContext, InteractionPort, TaskItem
 from finshin_sdk.domain import ChatScope
 from finshin_sdk.domain.ids import (
     ContainerCode,
@@ -33,7 +33,7 @@ from finshin_sdk.dto import (
     OutboundPayloadDTO,
     PrincipalDTO,
 )
-from services.tasks._queue import HotQueue, TaskItem
+from services.tasks._queue import HotQueue
 
 _GROUP = SessionKey("tg.g100123")
 _GROUP_CONTAINER = ContainerCode("g100123")

@@ -8,16 +8,16 @@
 import re
 import time
 
-from finshin_sdk.domain import ChatRole, ContentKind
-from finshin_sdk.domain.ids import SessionKey
-from finshin_sdk.dto import InboundEventDTO, MessageDTO, PrincipalDTO, SessionDTO
-from utils.speaker import (
+from finshin_sdk import (
     bot_quote_block,
     link_mark,
     media_mark,
     quote_block,
     speaker_mark,
 )
+from finshin_sdk.domain import ChatRole, ContentKind
+from finshin_sdk.domain.ids import SessionKey
+from finshin_sdk.dto import InboundEventDTO, MessageDTO, PrincipalDTO, SessionDTO
 
 # 会话窗口条数上限，含提示词首行，条数只当兜底
 _MAX_CONTEXT_MESSAGES = 120

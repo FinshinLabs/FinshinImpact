@@ -29,7 +29,6 @@ ASSET_FONT_NAME = "font.ttf"  # 界面令牌与帮助图共用
 ASSET_EMOJI_FONT_NAME = "seguiemj.ttf"
 TOKEN_KEY = "token"  # 自描述文件里的键名，改名即令全部既有实例失效
 OWNER_KEY = "owner"
-_OWNER_PLACEHOLDER = "{OWNER_ID}"
 
 
 def _find_root() -> Path:
@@ -138,8 +137,3 @@ def read_owner(code: str) -> str:
     data = read_profile_data(code)
     owner = data.get(OWNER_KEY, "")
     return str(owner).strip() if isinstance(owner, str) else ""
-
-
-def inject_owner(text: str, owner_id: str) -> str:
-    """主人为空时保留占位符，其余原样替换"""
-    return text.replace(_OWNER_PLACEHOLDER, owner_id) if owner_id.strip() else text

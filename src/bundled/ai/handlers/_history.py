@@ -33,7 +33,7 @@ async def _history_impl(
     - 发模型正文换过即先清干净再取记录
     """
     key = make_session_key(ctx.event.principal)
-    await purge_stale(config, key, config.record_dir)
+    await purge_stale(config, key)
     file_path = _get_file_path(key, config.record_dir)
 
     if not file_path.exists():
@@ -58,7 +58,7 @@ async def _clear_impl(
 ) -> None:
     """清除记忆"""
     key = make_session_key(ctx.event.principal)
-    await clear_session(key)
+    await clear_session(config, key)
     _get_file_path(key, config.record_dir).unlink(missing_ok=True)
     await ctx.respond(ChatMessage.HISTORY_MEMORY_CLEARED)
 

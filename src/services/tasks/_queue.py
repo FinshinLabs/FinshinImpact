@@ -1,24 +1,10 @@
 """按容器分串的热队列"""
 
 import asyncio
-from dataclasses import dataclass, replace
+from dataclasses import replace
 
-from finshin_sdk.contracts import HandlerContext
-from finshin_sdk.domain.ids import PrincipalKey, SessionKey
-
-
-@dataclass(frozen=True, slots=True)
-class TaskItem:
-    """排队中的一条任务
-
-    - 到达序号由队列在入队时按容器顺序补齐
-    """
-
-    container_key: SessionKey
-    principal_key: PrincipalKey
-    kind: str
-    ctx: HandlerContext
-    sequence: int = 0
+from finshin_sdk.contracts import TaskItem
+from finshin_sdk.domain.ids import SessionKey
 
 
 class HotQueue:

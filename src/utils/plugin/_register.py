@@ -65,7 +65,8 @@ def register_plugins(
     - 交回逐项报告，以及全部插件交出的常驻循环、动作清单与时机订阅
     - 未启用的插件不进报告
     - 必装插件加载失败直接上抛，可选插件失败把异常记进报告
-    - 全部插件加载失败整体上抛
+    - 一条加载记录都没有时交回空报告，不当成加载失败
+    - 有记录但全部失败整体上抛
     """
     report: _PluginReport = []
     backgrounds: list[BackgroundLoop] = []
@@ -118,9 +119,8 @@ def register_plugins(
                 raise
             report.append((manifest, PluginLoadError(type(e).__name__)))
 
-    if success_count == 0:
+    if success_count == 0 and report:
         raise PluginsMissingError() from None
-
     return report, tuple(backgrounds), tuple(handlers), tuple(subscriptions)
 
 

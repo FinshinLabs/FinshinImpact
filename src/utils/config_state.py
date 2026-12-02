@@ -8,7 +8,7 @@ from finshin_sdk.contracts import SourceConfig
 from finshin_sdk.domain.config import ConfigRef
 from finshin_sdk.domain.ids import SourceCode
 from finshin_sdk.exceptions import ConfigAttrError, ConfigPathMissingError
-from system.profile_env import get_profile, read_owner
+from system.profile_env import get_profile, profile_dir, read_owner
 
 from ._config_body import ConfigBody
 from .config import (
@@ -82,6 +82,14 @@ class SourceConfigView(ConfigBody, SourceConfig):
     def owner_id(self) -> str:
         """当前实例主人"""
         return read_owner(get_profile())
+
+    @property
+    def data_dir(self) -> Path:
+        """本来源的运行数据目录
+
+        - 实例根 data 下按来源身份码最后一段分格，插件取短名、适配器取平台短名
+        """
+        return profile_dir(get_profile()) / "data" / self._source.rsplit(".", 1)[-1]
 
     def get(self, item: ConfigRef, expected: type[T]) -> T:
         """按来源内身份读值并转换类型"""

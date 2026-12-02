@@ -33,22 +33,53 @@ from data import (
     build_repositories,
     close_all,
     get_connection,
+    purge_dead_tasks,
 )
-from finshin_sdk.contracts import CapabilityCall, Moment, MomentEvent
+from finshin_sdk.contracts import (
+    CapabilityCall,
+    Moment,
+    MomentEvent,
+    TaskItem,
+)
 from finshin_sdk.domain import TaskStatus
 from finshin_sdk.domain.ids import (
     ContainerCode,
     MessageId,
     PlatformCode,
+    SessionKey,
     TaskKey,
     UserId,
 )
 from finshin_sdk.dto import (
     MessageRefDTO,
     PrincipalDTO,
+    TaskDTO,
     TaskPatchDTO,
     TaskRequestDTO,
 )
+
+
+class _RepoQueue:
+    """真库上的队列替身，未完成清单与判死走真仓储"""
+
+    def __init__(self, repos: object, conn: object) -> None:
+        self._repos = repos
+        self._conn = conn
+
+    async def enqueue(self, item: TaskItem) -> None:
+        raise AssertionError("停机交代不应入队")
+
+    def size(self, container_key: SessionKey) -> int:
+        return 0
+
+    async def release(self) -> None:
+        return None
+
+    async def pending_items(self) -> tuple[TaskDTO, ...]:
+        return await self._repos.task.list_all_unfinished()  # type: ignore[attr-defined]
+
+    async def fail_dead(self) -> int:
+        return await purge_dead_tasks(self._conn)  # type: ignore[arg-type]
 
 
 class _FakeSayer:
@@ -116,10 +147,12 @@ class TestReportLostTasks(unittest.IsolatedAsyncioTestCase):
         conn = await get_connection(self.db)
         self.addAsyncCleanup(close_all)
         self.repos = build_repositories(conn)
-
-        patcher = patch.object(_receipt, "DB_FILE", self.db)
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        queue = patch("finshin_sdk._task_queue._queue", _RepoQueue(self.repos, conn))
+        queue.start()
+        self.addCleanup(queue.stop)
+        sink = patch("finshin_sdk._log._sink", lambda source, level, msg, exc: None)
+        sink.start()
+        self.addCleanup(sink.stop)
 
         self.cfg = SimpleNamespace(
             lost_lines=("甲句", "乙句"),

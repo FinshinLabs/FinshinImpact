@@ -192,14 +192,14 @@ class TestCommandGate(AccessCase):
         super().setUp()
         self.cleared: list[str] = []
 
-        async def _fake_clear(key: str) -> None:
+        async def _fake_clear(_config: object, key: str) -> None:
             self.cleared.append(key)
 
         patcher = patch.object(_history, "clear_session", _fake_clear)
         patcher.start()
         self.addCleanup(patcher.stop)
 
-        async def _no_stale_check(_persona: str, _key: str, _dir: Path) -> None:
+        async def _no_stale_check(_config: object, _key: str) -> None:
             """门禁用例只验权限，人设版本检查按不过期处理"""
 
         patcher1 = patch.object(_history, "purge_stale", _no_stale_check)

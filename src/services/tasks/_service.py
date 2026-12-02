@@ -6,11 +6,12 @@
 import asyncio
 from collections.abc import Callable, Iterable
 
-from finshin_sdk.contracts import ActionRun, QueuedAction
+from finshin_sdk.contracts import ActionRun, QueuedAction, TaskItem
 from finshin_sdk.domain.ids import SessionKey
+from finshin_sdk.dto import TaskDTO
 
 from ._ledger import TaskLedger
-from ._queue import HotQueue, TaskItem
+from ._queue import HotQueue
 
 # 同时开跑的容器数上限，受 AI 服务商 QPS 与本机连接数约束
 _MAX_CONCURRENT = 4
@@ -74,6 +75,17 @@ class _TaskService:
             await asyncio.gather(*runners, return_exceptions=True)
         await self._queue.discard_all()
         self._ledger.reset()
+
+    async def pending_items(self) -> tuple[TaskDTO, ...]:
+        """列出全部未完成任务"""
+        return await self._ledger.pending_items()
+
+    async def fail_dead(self) -> int:
+        """把中断在半途的任务判为失败
+
+        - 返回判死条数
+        """
+        return await self._ledger.fail_dead()
 
     async def _drain(self, container_key: SessionKey) -> None:
         """逐条消费容器任务

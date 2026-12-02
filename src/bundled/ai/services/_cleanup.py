@@ -10,15 +10,17 @@ import time
 from pathlib import Path
 from typing import NoReturn
 
+from finshin_sdk import LogLevel, log, task_queue
 from finshin_sdk.contracts import MomentEvent
 from finshin_sdk.domain.ids import SessionKey
-from services.tasks import get_task_service
-from utils.logger import get_logger
 
 from .._config import AIConfig
-from ..core import purge_idle_sessions, purge_pending, purge_sessions
-
-_logger = get_logger("Plg.AI.Cleanup")
+from ..core import (
+    close_session_db,
+    purge_idle_sessions,
+    purge_pending,
+    purge_sessions,
+)
 
 # 配置生效那一叫的旗，醒了就按新间隔重排
 _wakeup = asyncio.Event()
@@ -50,16 +52,21 @@ def _purge_records(deadline: float, record_dir: Path) -> tuple[SessionKey, ...]:
         try:
             if path.stat().st_mtime < deadline:
                 path.unlink(missing_ok=True)
-                _logger.info(f"清理过期记录: {path.name}")
+                log("Plg.AI.Cleanup", LogLevel.INFO, f"清理过期记录: {path.name}")
                 expired.append(SessionKey(path.stem))
         except OSError as e:
-            _logger.send_error(f"清理记录文件失败: {path.name}", e)
+            log(
+                "Plg.AI.Cleanup",
+                LogLevel.ERROR,
+                f"清理记录文件失败: {path.name}",
+                e,
+            )
     return tuple(expired)
 
 
 async def _release_inflight() -> None:
     """收掉在途问答"""
-    await get_task_service().release()
+    await task_queue().release()
 
 
 async def cleanup_loop(config: AIConfig) -> NoReturn:
@@ -69,16 +76,19 @@ async def cleanup_loop(config: AIConfig) -> NoReturn:
     - 起手先按记号补完上次断掉的历史清理
     """
     try:
-        await purge_pending(config.record_dir)
+        await purge_pending(config)
         while True:
             deadline = time.time() - config.keep_seconds
 
-            purged = await purge_sessions(_purge_records(deadline, config.record_dir))
-            purged += await purge_idle_sessions(deadline)
+            purged = await purge_sessions(
+                config, _purge_records(deadline, config.record_dir)
+            )
+            purged += await purge_idle_sessions(config, deadline)
             if purged:
-                _logger.info(f"清理过期上下文: {purged} 串")
+                log("Plg.AI.Cleanup", LogLevel.INFO, f"清理过期上下文: {purged} 串")
 
             # 扫完再睡，启动即扫一遍重启前攒下的记录
             await _sleep_or_wake(config.waiting_time)
     finally:
         await _release_inflight()
+        await close_session_db()

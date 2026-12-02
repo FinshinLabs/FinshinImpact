@@ -12,7 +12,7 @@
 4. 安装依赖与开发工具：`uv sync --all-packages`，镜像源可自行配置。
 5. 启动：`python -m bootstrap`，先弹"选择机器人"，选定或新建实例后出现管理面板。
 6. 首次运行点"新建"，平台下拉只列本机装着适配器包的平台，装新的走下拉右侧"管理平台组件"，按提示填凭证即生成 `instances/<身份码>/`，启动后按配置向导填写。
-7. 实例目录含 `config/`（`config.toml`、迁移前备份 `.bak`、文件型配置项目录与 `pending.json`）、`profile.json`（凭证、主人 id、插件启用集与目录指纹）、`records/`、`db/`（`bot.db` 与 `backups/`）、`logs/`，整体不进版本库。
+7. 实例目录含 `config/`（`config.toml`、迁移前备份 `.bak`、文件型配置项目录与 `pending.json`）、`profile.json`（凭证、主人 id、插件启用集与目录指纹）、`data/<插件>/`、`db/`（`bot.db` 与 `backups/`）、`logs/`，整体不进版本库。
 8. 凭证存 `profile.json`，不进配置面板，改凭证走选实例窗的编辑入口。
 9. 身份码经环境变量 `FINSHINIMPACT_PROFILE` 传递，选窗在任何业务模块 import 前写入，发布包手动运行 `runtime\python.exe main.py` 也会先弹选择窗。
 10. `config/config.toml` 由本体按来源与配置项身份读写。文件型配置项的主文件、生效存档与模板戳放在 `config/<来源.段.键>/`。旧实例位置由迁移脚本读取，运行期不回落旧位置。

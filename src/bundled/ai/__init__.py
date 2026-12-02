@@ -25,7 +25,10 @@ from ._config import (
     RECORD_KEEP_ITEM as _RECORD_KEEP_ITEM,
     AIConfig as _AIConfig,
 )
-from .core import purge_on_persona_changed as _purge_on_persona_changed
+from .core import (
+    bind_cache as _bind_cache,
+    purge_on_persona_changed as _purge_on_persona_changed,
+)
 from .handlers import get_routes as _get_routes
 from .services import (
     chat_task_handler as _chat_task_handler,
@@ -52,6 +55,7 @@ class AIPlugin(BasePlugin):
             self._config = _AIConfig(view)
         else:
             self._config.bind(view)
+        _bind_cache(self._config.cache_file)
 
     def contract(self) -> PluginContract:
         """插件能力与配置来源声明"""

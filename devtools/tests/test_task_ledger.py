@@ -23,7 +23,7 @@ from data import (
     close_all,
     get_connection,
 )
-from finshin_sdk.contracts import HandlerContext
+from finshin_sdk.contracts import HandlerContext, TaskItem
 from finshin_sdk.domain import ChatScope, TaskStatus
 from finshin_sdk.domain.ids import (
     ContainerCode,
@@ -40,7 +40,7 @@ from finshin_sdk.dto import (
     PrincipalDTO,
     TaskDTO,
 )
-from services.tasks import TaskItem, TaskLedger
+from services.tasks import TaskLedger
 
 _CONTAINER = ContainerCode("g100123")
 

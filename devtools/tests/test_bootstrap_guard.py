@@ -5,6 +5,7 @@
 - 引导段正常返回时不碰弹窗
 - 入口脚本那层兜底：主程序导入之前就炸也弹一句再退出
 - 身份码未落定时引导段各窗导入不碰实例路径
+- 同身份实例在跑时引导段按冲突退出，不迁移也不结算
 """
 
 import os
@@ -147,8 +148,123 @@ class GuideChainWithoutProfile(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr[-400:])
 
 
-if __name__ == "__main__":
-    unittest.main()
+class SlotLockConflict(unittest.TestCase):
+    """抢实例锁失败时引导段直接退出，不碰运行中的配置"""
+
+    def test_preset_profile_conflict_skips_migrate_and_settle(self) -> None:
+        """预设身份抢锁失败：返回冲突，迁移与结算都不执行"""
+        migrated: list[str] = []
+        settled: list[str] = []
+
+        with (
+            patch.object(slot, "get_profile", lambda: "tg.000001"),
+            patch.object(slot, "acquire_instance_lock", lambda: False),
+            patch.object(slot, "_migrate_config", migrated.append),
+            patch("ui.settle_runtime", settled.append),
+        ):
+            result = slot._acquire_slot()
+
+        self.assertEqual(result, slot._SlotResult.CONFLICT)
+        self.assertEqual(migrated, [])
+        self.assertEqual(settled, [])
+
+    def test_picked_profile_conflict_skips_migrate(self) -> None:
+        """选完身份抢锁失败：返回冲突，迁移、面板与结算都不执行"""
+        migrated: list[str] = []
+        settled: list[str] = []
+        opened: list[str] = []
+
+        with (
+            patch.object(slot, "get_profile", lambda: ""),
+            patch.object(slot, "acquire_bootstrap_lock", lambda: True),
+            patch.object(slot, "release_bootstrap_lock", lambda: None),
+            patch("ui.pick_profile", lambda: "tg.000002"),
+            patch.object(slot, "set_profile", lambda code: code),
+            patch.object(slot, "acquire_instance_lock", lambda: False),
+            patch.object(slot, "_migrate_config", migrated.append),
+            patch("ui.settle_runtime", settled.append),
+            patch(
+                "ui.open_panel",
+                lambda code, mode: opened.append(f"{mode}:{code}") or False,
+            ),
+        ):
+            result = slot._acquire_slot()
+
+        self.assertEqual(result, slot._SlotResult.CONFLICT)
+        self.assertEqual(migrated, [])
+        self.assertEqual(settled, [])
+        self.assertEqual(opened, [])
+
+    def test_picked_profile_acquires_before_migrate_panel_and_settle(self) -> None:
+        """选完身份抢锁成功：先锁，再迁移，再开面板，最后结算"""
+        calls: list[tuple[str, str]] = []
+
+        def record(kind: str, code: str) -> None:
+            calls.append((kind, code))
+
+        with (
+            patch.object(slot, "get_profile", lambda: ""),
+            patch.object(slot, "acquire_bootstrap_lock", lambda: True),
+            patch.object(slot, "release_bootstrap_lock", lambda: None),
+            patch("ui.pick_profile", lambda: "tg.000002"),
+            patch.object(slot, "set_profile", lambda code: code),
+            patch.object(
+                slot,
+                "acquire_instance_lock",
+                lambda: record("lock", "") or True,
+            ),
+            patch.object(
+                slot,
+                "_migrate_config",
+                lambda code: record("migrate", code),
+            ),
+            patch("services.env_setup.deps_manifest.panel_needed", lambda code: True),
+            patch(
+                "ui.open_panel",
+                lambda code, mode: record("panel", code) or True,
+            ),
+            patch("ui.settle_runtime", lambda code: record("settle", code)),
+        ):
+            result = slot._acquire_slot()
+
+        self.assertEqual(result, slot._SlotResult.RUN)
+        self.assertEqual(
+            calls,
+            [
+                ("lock", ""),
+                ("migrate", "tg.000002"),
+                ("panel", "tg.000002"),
+                ("settle", "tg.000002"),
+            ],
+        )
+
+    def test_preset_profile_acquires_before_migrate_and_settle(self) -> None:
+        """预设身份抢锁成功：先锁，再迁移，最后结算"""
+        calls: list[tuple[str, str]] = []
+
+        def migrate(code: str) -> None:
+            calls.append(("migrate", code))
+
+        def settle(code: str) -> None:
+            calls.append(("settle", code))
+
+        with (
+            patch.object(slot, "get_profile", lambda: "tg.000001"),
+            patch.object(
+                slot,
+                "acquire_instance_lock",
+                lambda: calls.append(("lock", "")) or True,
+            ),
+            patch.object(slot, "_migrate_config", migrate),
+            patch("ui.settle_runtime", settle),
+        ):
+            result = slot._acquire_slot()
+
+        self.assertEqual(result, slot._SlotResult.RUN)
+        self.assertEqual(
+            calls,
+            [("lock", ""), ("migrate", "tg.000001"), ("settle", "tg.000001")],
+        )
 
 
 class LaunchCardCleanup(unittest.TestCase):
@@ -179,3 +295,7 @@ class LaunchCardCleanup(unittest.TestCase):
                 slot._guide()
 
         self.assertEqual(closed, [1])
+
+
+if __name__ == "__main__":
+    unittest.main()

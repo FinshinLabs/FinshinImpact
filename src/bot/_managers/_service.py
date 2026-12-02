@@ -18,6 +18,7 @@ from finshin_sdk.contracts import (
     Moment,
     MomentEvent,
     PluginManifestDTO,
+    TaskItem,
     covers_hit,
 )
 from finshin_sdk.domain import ContentKind
@@ -31,7 +32,6 @@ from ._base import BaseManager
 
 if TYPE_CHECKING:
     from finshin_sdk.dto import PrincipalDTO
-    from services.tasks import TaskItem
 
     from .._service import AdapterRuntime
 

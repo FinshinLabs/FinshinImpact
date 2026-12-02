@@ -26,11 +26,11 @@ set_profile("tg.000000")
 from bundled.ai._config import CONFIG_SOURCE, PERSONA_ITEM, AIConfig
 from bundled.ai._utils import open_window
 from bundled.ai.core import purge_stale
+from finshin_sdk import inject_owner
 from finshin_sdk.domain import ChatRole
 from finshin_sdk.dto import MessageDTO
 from skin.messages import DialogMessage
 from system.digest import text_digest
-from system.profile_env import inject_owner
 from ui._dialogs._diff import split_diff, split_diff_aligned
 from utils.config import (
     SourceEntry,
@@ -385,7 +385,7 @@ class TestAIConfigPersona(_StageBase):
             ),
             patch("bundled.ai.core._store._purge_history", new=AsyncMock()) as purge,
         ):
-            asyncio.run(purge_stale(config, "s", self.root))
+            asyncio.run(purge_stale(config, "s"))
 
         purge.assert_awaited_once()
         mark.assert_called_once()
@@ -393,6 +393,24 @@ class TestAIConfigPersona(_StageBase):
     def test_inject_owner_keeps_missing_placeholder(self) -> None:
         """没有占位符的正文不追加主人"""
         self.assertEqual(inject_owner(_V1, "456"), _V1)
+
+    def test_persona_reads_applied_not_disk_copy(self) -> None:
+        """只改主文件时仍读上次生效，成对写后才读新正文"""
+        self.seed(_V1)
+        self.write_copy(_EDITED)
+        config = AIConfig(self.view)
+        self.assertEqual(config.persona, _V1)
+
+        self.view.write_text(PERSONA_ITEM, _V2)
+
+        self.assertEqual(config.persona, _V2)
+
+    def test_empty_body_reads_as_empty_not_template(self) -> None:
+        """生效正文为空时读出空串，不退回内置模板"""
+        self.seed(_V1)
+        self.view.write_text(PERSONA_ITEM, "")
+
+        self.assertEqual(AIConfig(self.view).persona, "")
 
     def test_body_change_detected(self) -> None:
         """正文变化才判需要清历史"""
@@ -403,8 +421,8 @@ class TestAIConfigPersona(_StageBase):
 
         self.assertTrue(config.prompt_changed())
 
-    def test_first_persona_dispatch_stays_pending_until_applied(self) -> None:
-        """首次人设派发按变化处理，清理成功后才记基准"""
+    def test_first_prompt_dispatch_stays_pending_until_applied(self) -> None:
+        """首次比对按变化处理，清理成功后才记基准"""
         self.seed(_V1)
         config = AIConfig(self.view)
 
@@ -413,7 +431,7 @@ class TestAIConfigPersona(_StageBase):
         config.mark_prompt_applied()
         self.assertFalse(config.prompt_changed())
 
-    def test_pending_persona_dispatch_after_start_clears_history(self) -> None:
+    def test_pending_persona_change_after_start_clears_history(self) -> None:
         """启动不预记基准，随后补派发仍能清掉旧历史"""
         from bundled.ai import AIPlugin
 

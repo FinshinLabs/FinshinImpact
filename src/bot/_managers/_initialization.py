@@ -21,9 +21,10 @@ from utils.config import SourceEntry, read_template_stamp, source_identity
 from utils.config_state import SourceConfigView, config_view
 from utils.init_files import init_project_files
 from utils.lifecycle import register_lifecycle
-from utils.paths import DB_BACKUP_DIR, DB_FILE
+from utils.paths import AI_SESSION_DB, DB_BACKUP_DIR, DB_FILE
 
 from ._base import BaseManager
+from ._session_carry import carry_sessions
 
 
 @dataclass(frozen=True)
@@ -139,7 +140,7 @@ class InitializationManager(BaseManager):
         return tuple(updates), tuple(reviews)
 
     async def _migrate_database(self) -> None:
-        """补做迁移并拒绝读不懂的库结构"""
+        """补做迁移、核库结构版本并把旧库会话行搬进 AI 会话库"""
         conn = await get_connection(DB_FILE)
         register_lifecycle(close_all, "SQLite 库连接", "hook_async")
         await run_migrations(conn, DB_FILE, DB_BACKUP_DIR)
@@ -147,3 +148,7 @@ class InitializationManager(BaseManager):
             raise RuntimeError(
                 f"库结构版本高于本程序支持的 {SUPPORTED_SCHEMA}，请升级程序或从备份恢复"
             )
+        try:
+            await carry_sessions(conn, AI_SESSION_DB)
+        except Exception as e:
+            self.logger.error(f"AI 会话库搬运失败，下次启动重试: {e}")

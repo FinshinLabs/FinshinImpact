@@ -8,7 +8,7 @@
 import json
 from typing import Any
 
-from exceptions import describe_error
+from finshin_sdk import LogLevel, describe_error, log
 from finshin_sdk.contracts import (
     ConfigValues,
     ConnectionPlan,
@@ -25,7 +25,6 @@ from finshin_sdk.exceptions import (
     HTTPStatusError,
     RequestTimeoutError,
 )
-from utils.logger import get_logger
 
 from ._config import (
     KEY_ITEM,
@@ -36,8 +35,6 @@ from ._config import (
     PluginSections,
 )
 from .core import AIClient
-
-_logger = get_logger("Plg.AI.Probe")
 
 # 进度表那一行
 _ROW_ID = "ai"
@@ -159,7 +156,11 @@ async def _exclude_address_key(detail: str, base_url: str, api_key: str) -> Prob
     except HTTPBodyError as e:
         return _unknown_failure(f"{detail}\n{e.body}")
     except Exception as e:
-        _logger.debug(f"模型列表探测抛出表外的错：{type(e).__name__}")
+        log(
+            "Plg.AI.Probe",
+            LogLevel.DEBUG,
+            f"模型列表探测抛出表外的错：{type(e).__name__}",
+        )
         return _unknown_failure(detail)
 
     if isinstance(body, dict) and body.get("error"):
@@ -211,7 +212,11 @@ async def _run(base_url: str, api_key: str, model: str) -> ProbeResult:
     except ConnectionFailedError:
         return _field_failure(PluginKeys.URL, _CONNECT_NOTE, "连不上接口")
     except Exception as e:
-        _logger.debug(f"接口探测抛出表外的错：{type(e).__name__}")
+        log(
+            "Plg.AI.Probe",
+            LogLevel.DEBUG,
+            f"接口探测抛出表外的错：{type(e).__name__}",
+        )
         return ProbeResult(accepted=False, detail="请求失败")
 
     result = _judge(body)

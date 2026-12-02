@@ -11,7 +11,7 @@ import sys
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
@@ -23,7 +23,7 @@ from config_plan import assemble_for_case
 
 from bundled.ai._utils import make_session_key
 from bundled.ai.services import _ai_chat, _cleanup
-from finshin_sdk.contracts import QueuedAction
+from finshin_sdk.contracts import QueuedAction, TaskItem
 from finshin_sdk.domain import ChatScope
 from finshin_sdk.domain.ids import (
     ContainerCode,
@@ -37,6 +37,7 @@ from finshin_sdk.dto import (
     InboundEventDTO,
     MessageRefDTO,
     PrincipalDTO,
+    TaskDTO,
 )
 from services.tasks import configure_task_service, get_task_service
 
@@ -86,6 +87,32 @@ class _StubLedger:
         self.calls.append("reset")
 
 
+class _ServiceQueue:
+    """按调用时取服务的队列替身"""
+
+    async def enqueue(self, item: TaskItem) -> None:
+        await get_task_service().enqueue(item)
+
+    def size(self, container_key: SessionKey) -> int:
+        return get_task_service().size(container_key)
+
+    async def release(self) -> None:
+        await get_task_service().release()
+
+    async def pending_items(self) -> tuple[TaskDTO, ...]:
+        return await get_task_service().pending_items()
+
+    async def fail_dead(self) -> int:
+        return await get_task_service().fail_dead()
+
+
+def _bind_service_queue(case: unittest.TestCase) -> None:
+    """把服务队列绑到接口包，结束后收回"""
+    binder = patch("finshin_sdk._task_queue._queue", _ServiceQueue())
+    binder.start()
+    case.addCleanup(binder.stop)
+
+
 async def _enqueue(*, ctx: _Ctx) -> None:
     """走过对话入口的入队处理"""
     await _ai_chat.handle_ai_chat(ctx)
@@ -125,6 +152,9 @@ class TestContainerKeying(unittest.TestCase):
 
 class TestEnqueueThroughService(unittest.TestCase):
     """对话入队交给任务服务"""
+
+    def setUp(self) -> None:
+        _bind_service_queue(self)
 
     def test_second_group_message_waits_behind_the_first(self) -> None:
         """同群第二条排在第一条之后，第一条答完才轮到它"""
@@ -172,6 +202,7 @@ class TestShutdownRelease(unittest.TestCase):
 
     def setUp(self) -> None:
         assemble_for_case(self)
+        _bind_service_queue(self)
 
     def test_teardown_clears_queue(self) -> None:
         """收尾清空排队"""
@@ -208,6 +239,7 @@ class TestShutdownRelease(unittest.TestCase):
             patch.object(_cleanup, "_purge_records", lambda _deadline, _record_dir: ()),
             patch.object(_cleanup, "purge_sessions", _no_purge),
             patch.object(_cleanup, "purge_idle_sessions", _no_purge),
+            patch.object(_cleanup, "close_session_db", AsyncMock()),
         ):
             queued = asyncio.run(_run())
         configure_task_service([], ledger=_StubLedger(), on_fault=_fault)

@@ -1,7 +1,7 @@
 """data 层真库测试
 
 - 建表、版本行与 WAL 外键一次验完
-- 主体、会话、任务、授权、媒体索引逐条往返
+- 主体、任务、授权、媒体索引逐条往返
 - 迁移重跑幂等、老库补做、备份只留三份、高版本拒读、启动清死行同批查
 """
 
@@ -35,25 +35,16 @@ from finshin_sdk.domain.ids import (
     ContainerCode,
     MessageId,
     PlatformCode,
-    SessionKey,
     TaskKey,
     UserId,
 )
 from finshin_sdk.dto import (
     MediaEntryDTO,
-    MessageDTO,
     MessageRefDTO,
     PrincipalDTO,
-    SessionDTO,
-    SessionPatchDTO,
     TaskPatchDTO,
     TaskRequestDTO,
 )
-
-# 闲置判定样本时刻（秒），只用于比对清除界限
-_STALE_AT = 1.0
-_LIVE_AT = 9.0
-_DEADLINE = 5.0
 
 # 任务载荷样本，读回时按整串比对
 _CHAT_PAYLOAD: TaskPayload = ((ChatRole.USER, "同一句话"),)
@@ -103,16 +94,6 @@ def _ref() -> MessageRefDTO:
     )
 
 
-def _session_key() -> SessionKey:
-    """取测试会话键"""
-    return SessionKey("tg.g100123")
-
-
-def _empty_session() -> SessionDTO:
-    """构造空会话快照供比对"""
-    return SessionDTO(platform=PlatformCode("tg"), container=ContainerCode("g100123"))
-
-
 async def _one(conn: aiosqlite.Connection, sql: str, *params: object) -> aiosqlite.Row:
     """取单行查询结果
 
@@ -122,11 +103,6 @@ async def _one(conn: aiosqlite.Connection, sql: str, *params: object) -> aiosqli
         row = await cursor.fetchone()
     assert row is not None, sql
     return row
-
-
-def _contents(session: SessionDTO) -> list[str]:
-    """取会话消息正文序列供比对"""
-    return [message.content for message in session.messages]
 
 
 class _RealDb(unittest.IsolatedAsyncioTestCase):
@@ -320,163 +296,6 @@ class TestPrincipal(_RealDb):
             principal.dotted,
         )
         self.assertEqual(row[0], "李四")
-
-
-class TestSession(_RealDb):
-    """会话追加、限量、重置与四条清除"""
-
-    async def test_load_missing_returns_empty(self) -> None:
-        """库里没这串即空快照，不报错"""
-        self.assertEqual(
-            await self.repos.session.load(_session_key()), _empty_session()
-        )
-
-    async def test_append_with_sender(self) -> None:
-        """追加问答带上发言人"""
-        key = _session_key()
-
-        patched = await self.repos.session.apply_patch(
-            key,
-            SessionPatchDTO(
-                append=(
-                    MessageDTO(
-                        role=ChatRole.USER,
-                        content="你好",
-                        created_at=1.0,
-                        sender_id="456",
-                        sender_name="张三",
-                    ),
-                    MessageDTO(role=ChatRole.ASSISTANT, content="在的", created_at=2.0),
-                ),
-            ),
-        )
-
-        self.assertEqual(_contents(patched), ["你好", "在的"])
-        self.assertEqual(patched.messages[0].sender_id, "456")
-        self.assertEqual(patched.messages[0].sender_name, "张三")
-
-    async def test_limit_takes_tail(self) -> None:
-        """限量只取最末几条"""
-        key = _session_key()
-        await self.repos.session.apply_patch(
-            key,
-            SessionPatchDTO(
-                append=(
-                    MessageDTO(role=ChatRole.USER, content="你好", created_at=1.0),
-                    MessageDTO(role=ChatRole.ASSISTANT, content="在的", created_at=2.0),
-                )
-            ),
-        )
-
-        tail = await self.repos.session.load(key, limit=1)
-
-        self.assertEqual(_contents(tail), ["在的"])
-
-    async def test_append_keeps_previous(self) -> None:
-        """再追加一轮不丢旧问答"""
-        key = _session_key()
-        await self.repos.session.apply_patch(
-            key,
-            SessionPatchDTO(
-                append=(
-                    MessageDTO(role=ChatRole.USER, content="你好", created_at=1.0),
-                    MessageDTO(role=ChatRole.ASSISTANT, content="在的", created_at=2.0),
-                )
-            ),
-        )
-
-        await self.repos.session.apply_patch(
-            key,
-            SessionPatchDTO(append=(MessageDTO(role=ChatRole.USER, content="第三条"),)),
-        )
-
-        self.assertEqual(
-            _contents(await self.repos.session.load(key)), ["你好", "在的", "第三条"]
-        )
-
-    async def test_reset_to_system_empties_rows(self) -> None:
-        """重置清空消息行"""
-        key = _session_key()
-        await self.repos.session.apply_patch(
-            key,
-            SessionPatchDTO(append=(MessageDTO(role=ChatRole.USER, content="你好"),)),
-        )
-
-        reset = await self.repos.session.apply_patch(
-            key, SessionPatchDTO(reset_to_system=True)
-        )
-
-        self.assertEqual(reset.messages, ())
-
-    async def test_delete_one_key_leaves_others(self) -> None:
-        """按键清除连带消息行，另一串不动，键不在库内即零"""
-        mine = SessionKey("tg.g100456")
-        theirs = SessionKey("tg.g100789")
-        await self._seed(mine, "我的问答")
-        await self._seed(theirs, "别人的问答")
-
-        self.assertEqual(await self.repos.session.delete(mine), 1)
-        self.assertEqual(await self.repos.session.delete(mine), 0)
-
-        self.assertEqual(_contents(await self.repos.session.load(mine)), [])
-        self.assertEqual(
-            (await _one(self.conn, "SELECT COUNT(*) FROM session WHERE key = ?", mine))[
-                0
-            ],
-            0,
-        )
-        self.assertEqual(
-            _contents(await self.repos.session.load(theirs)), ["别人的问答"]
-        )
-
-    async def test_delete_all_empties_both_tables(self) -> None:
-        """整表清除跨会话生效"""
-        other = SessionKey("tg.g100456")
-        await self._seed(_session_key(), "本串问答")
-        await self._seed(other, "另一群")
-
-        await self.repos.session.delete_all()
-
-        self.assertEqual(_contents(await self.repos.session.load(other)), [])
-        self.assertEqual((await _one(self.conn, "SELECT COUNT(*) FROM session"))[0], 0)
-        self.assertEqual(
-            (await _one(self.conn, "SELECT COUNT(*) FROM session_message"))[0], 0
-        )
-
-    async def test_delete_idle_clears_stale_and_empty(self) -> None:
-        """按最后问答时间清闲置，没消息的会话按零计一并清"""
-        live = SessionKey("tg.g100456")
-        stale = SessionKey("tg.g100789")
-        empty = SessionKey("tg.g100999")
-        await self._seed(live, "新问答", created_at=_LIVE_AT)
-        await self._seed(stale, "旧问答", created_at=_STALE_AT)
-        await self.repos.session.apply_patch(
-            empty, SessionPatchDTO(reset_to_system=True)
-        )
-
-        self.assertEqual(await self.repos.session.delete_idle(_DEADLINE), 2)
-
-        self.assertEqual(_contents(await self.repos.session.load(stale)), [])
-        self.assertEqual(_contents(await self.repos.session.load(live)), ["新问答"])
-        self.assertEqual((await _one(self.conn, "SELECT COUNT(*) FROM session"))[0], 1)
-        self.assertEqual(
-            (await _one(self.conn, "SELECT COUNT(*) FROM session_message"))[0], 1
-        )
-
-    async def _seed(
-        self, key: SessionKey, content: str, *, created_at: float = 1.0
-    ) -> None:
-        """往库里塞一条问答"""
-        await self.repos.session.apply_patch(
-            key,
-            SessionPatchDTO(
-                append=(
-                    MessageDTO(
-                        role=ChatRole.USER, content=content, created_at=created_at
-                    ),
-                )
-            ),
-        )
 
 
 class TestTask(_RealDb):

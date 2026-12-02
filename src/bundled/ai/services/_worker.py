@@ -10,11 +10,11 @@ from collections.abc import AsyncGenerator
 from pathlib import Path
 from typing import Any, Literal
 
+from finshin_sdk import LogLevel, log
 from finshin_sdk.contracts import HandlerContext
 from finshin_sdk.domain.ids import SessionKey
 from finshin_sdk.dto import InboundEventDTO
 from finshin_sdk.exceptions import DomainError, MessageVanishedError
-from utils.logger import get_logger
 
 from .._chat import ChatMessage
 from .._config import AIConfig
@@ -29,8 +29,6 @@ from .._utils import (
     open_window,
 )
 from ..core import AIClient, StreamUsage, purge_stale, save_session
-
-_logger = get_logger("Plg.AI.Worker")
 
 
 def _save_conversation_record(
@@ -48,10 +46,11 @@ def _save_conversation_record(
         f"AI回复：\n{final_msg}\n\n\n"
     )
     try:
+        record_dir.mkdir(parents=True, exist_ok=True)
         with open(record_dir / f"{key}.md", "a", encoding="utf8") as f:
             f.write(wrt)
     except Exception as e:
-        _logger.send_error("保存本地对话记录失败", e)
+        log("Plg.AI.Worker", LogLevel.ERROR, "保存本地对话记录失败", e)
 
 
 async def _handle_ai_message(
@@ -90,12 +89,14 @@ async def _collect_reply(
             case "final":
                 final_msg = data
             case "error":
-                _logger.send_error("流式处理错误", data)
+                log("Plg.AI.Worker", LogLevel.ERROR, "流式处理错误", data)
                 has_error = True
     if usage.prompt_tokens is not None:
         learn_turn_overhead(turns, usage.prompt_tokens)
-        _logger.debug(
-            f"{key} 上下文估算 {tokens}，{len(turns)} 条，端点报 {usage.prompt_tokens}"
+        log(
+            "Plg.AI.Worker",
+            LogLevel.DEBUG,
+            f"{key} 上下文估算 {tokens}，{len(turns)} 条，端点报 {usage.prompt_tokens}",
         )
     return final_msg, has_error
 
@@ -104,7 +105,7 @@ async def worker_loop(ctx: HandlerContext, config: AIConfig) -> None:
     """核心工作循环"""
     text = ctx.event.content.text
     if not text:
-        _logger.debug("消息无文本，跳过")
+        log("Plg.AI.Worker", LogLevel.DEBUG, "消息无文本，跳过")
         return
 
     # 任务开始前探一次，原消息已删即中断，不持续轮询
@@ -113,11 +114,11 @@ async def worker_loop(ctx: HandlerContext, config: AIConfig) -> None:
 
     session_key = make_session_key(ctx.event.principal)
 
-    # 发模型正文每轮按当前配置与磁盘正文重取，主人身份现填
+    # 发模型正文每轮按当前配置与人设生效存档重取，主人身份现填
     prompt_text = config.prompt
 
     # 发模型正文版本对不上即清全部历史
-    snapshot = await purge_stale(config, session_key, config.record_dir)
+    snapshot = await purge_stale(config, session_key)
 
     window = open_window(prompt_text, snapshot.messages)
     prompt = compose_user_text(ctx.event)
@@ -144,7 +145,9 @@ async def worker_loop(ctx: HandlerContext, config: AIConfig) -> None:
         # 分段与防频控归适配层端口，此处只交整段正文
         await ctx.send(final_msg, quote=True)
 
-        await save_session(session_key, (*window, *make_rows(ctx.event, final_msg)))
+        await save_session(
+            config, session_key, (*window, *make_rows(ctx.event, final_msg))
+        )
 
         await asyncio.to_thread(
             _save_conversation_record,
@@ -157,5 +160,5 @@ async def worker_loop(ctx: HandlerContext, config: AIConfig) -> None:
     except DomainError:
         raise
     except Exception as e:
-        _logger.send_error("Worker 运行时错误", e)
+        log("Plg.AI.Worker", LogLevel.ERROR, "Worker 运行时错误", e)
         await ctx.send(ChatMessage.AI_UNAVAILABLE, quote=True)

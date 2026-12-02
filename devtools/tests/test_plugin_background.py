@@ -12,6 +12,8 @@
 - 回归点 8：插件声明的任务处理随报告一起交出
 - 回归点 9：时机订阅按声明顺序交出，形态非法整条丢
 - 回归点 10：引擎开跑前逐个跑订阅了它的件，交出的只有说话那一路，报错不挡轮询
+- 回归点 11：空加载记录交空报告
+- 回归点 12：有记录但全部失败上抛
 """
 
 import asyncio
@@ -29,6 +31,7 @@ from system.profile_env import set_profile
 set_profile("tg.000000")
 
 from catalog_bind import bind_test_catalog
+from plugin_sink import FakeSink
 
 bind_test_catalog()
 
@@ -39,6 +42,7 @@ from exceptions import (
     PluginEntryError,
     PluginLoadError,
     PluginMissingError,
+    PluginsMissingError,
 )
 from finshin_sdk.contracts import (
     BasePlugin,
@@ -73,14 +77,6 @@ async def _handle(raw: object, ctx: object) -> None:
     await asyncio.sleep(0)
 
 
-class _FakeDispatcher:
-    def __init__(self) -> None:
-        self.routers: list[object] = []
-
-    def include_router(self, router: object) -> None:
-        self.routers.append(router)
-
-
 def _register_modules(modules: dict[str, object], names: list[str]):
     """按假插件表跑一轮注册
 
@@ -94,7 +90,7 @@ def _register_modules(modules: dict[str, object], names: list[str]):
         return found
 
     _register._LOADED.clear()
-    dispatcher = _FakeDispatcher()
+    dispatcher = FakeSink()
     manifests = [
         SimpleNamespace(
             name=name,
@@ -353,6 +349,22 @@ class TestCollectBackgrounds(unittest.TestCase):
         self.assertIsNone(report[1][1])
 
 
+class TestEmptyAndAllFailed(unittest.TestCase):
+    """回归点 11/12"""
+
+    def test_no_records_returns_empty(self) -> None:
+        """一条加载记录都没有时交回空四元组，不抛"""
+        (report, hooks, handlers, subscriptions), routers = _register_modules({}, [])
+
+        self.assertEqual((report, hooks, handlers, subscriptions), ([], (), (), ()))
+        self.assertEqual(routers, [])
+
+    def test_all_records_failed_raises(self) -> None:
+        """有记录但全部失败时整体上抛"""
+        with self.assertRaises(PluginsMissingError):
+            _register_modules({"broken": _bare_module()}, ["broken"])
+
+
 class _FakeAdapter:
     """只喂 _polling_task 需要的 start 协程、释放连接与外发端口"""
 
@@ -493,7 +505,7 @@ class TestAIPluginDeclares(unittest.TestCase):
         from bundled.ai.services import cleanup_loop, wake_cleanup
 
         plugin = AIPlugin()
-        plugin.bind_config(SimpleNamespace())
+        plugin.bind_config(SimpleNamespace(data_dir=Path("data")))
         contract = plugin.contract()
         config = plugin._config
         self.assertEqual(len(contract.loops), 1)

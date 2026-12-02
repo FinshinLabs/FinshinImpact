@@ -1,6 +1,6 @@
 """启动资格判定
 
-- 引导锁内完成身份选择与启动结算，再抢实例锁
+- 引导段先选身份并抢实例锁，抢到才迁移与结算
 - 非正常启动结果分别提示并给出退出码
 - 抢到实例锁才导入主程序，路径常量在导入期随身份码确定
 - 工具层与引擎的导入交后台线程，主线程全程泵事件让提示卡秒表连走
@@ -57,19 +57,24 @@ def _migrate_config(code: str) -> None:
 def _acquire_slot() -> _SlotResult:
     """取得本实例的启动资格
 
-    - 引导锁内先选身份再抢实例锁
+    - 引导锁内先选身份再抢实例锁，抢到才迁移与结算
+    - 同身份实例在跑直接判冲突，迁移、面板与结算都不做
     - 插件目录与状态指纹不符时先开面板，再结算依赖并补装缺库
     - 引导锁被占说明已有选择窗打开，本进程直接退出
     - 选窗关闭即释放引导锁，运行期间双击启动器仍可再开选择窗
     """
     profile = get_profile()
     if profile:
-        # 预设身份：不弹选窗，无需引导锁，结算与抢实例锁前完成
+        # 预设身份：不弹选窗，无需引导锁
+        # 先抢锁再迁移与结算，避免迁移或结算期间另一实例先起
+        if not acquire_instance_lock():
+            return _SlotResult.CONFLICT
+
         from ui import settle_runtime
 
         _migrate_config(profile)
         settle_runtime(profile)
-        return _SlotResult.RUN if acquire_instance_lock() else _SlotResult.CONFLICT
+        return _SlotResult.RUN
 
     if not acquire_bootstrap_lock():
         return _SlotResult.PICKER_BUSY
@@ -84,6 +89,11 @@ def _acquire_slot() -> _SlotResult:
 
         # 身份码落环境变量后路径常量才按实例冻结，须早于任何 utils 导入
         set_profile(code)
+
+        # 先抢锁再迁移与开面板，避免迁移、面板或结算期间另一实例先起
+        if not acquire_instance_lock():
+            return _SlotResult.CONFLICT
+
         _migrate_config(code)
 
         # 插件目录与实例状态指纹不符即弹面板，取消视为放弃本次启动
@@ -96,8 +106,6 @@ def _acquire_slot() -> _SlotResult:
         # 启用集变动此刻结算，缺库补装装完才起，装失败禁用相关插件
         settle_runtime(code)
 
-        if not acquire_instance_lock():
-            return _SlotResult.CONFLICT
         return _SlotResult.RUN
     finally:
         release_bootstrap_lock()

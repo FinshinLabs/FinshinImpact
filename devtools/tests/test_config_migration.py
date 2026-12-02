@@ -23,6 +23,8 @@ from system.migrations import run_all
 from system.migrations._0001_old_layout import apply, matches
 from system.migrations._0002_ai_layout import apply as apply_current
 from system.migrations._0002_ai_layout import matches as matches_current
+from system.migrations._0003_data_layout import apply as apply_data
+from system.migrations._0003_data_layout import matches as matches_data
 from system.migrations._runner import MigrationInstance
 
 _ROOT = Path("tg.000000")
@@ -357,6 +359,64 @@ waiting = 1.5
             )
             self.assertTrue((root / "profile.json.bak").is_file())
 
+    def test_dev8_defaults_fill_the_gap(self) -> None:
+        """dev8 只有密钥与温度时补回接口地址与模型名"""
+        document = tomllib.loads(
+            """[[source]]
+id = "plugin.AI"
+
+[source.model]
+api_key = "sk-dev8"
+temperature = 0.7
+
+[source.chore]
+owner = "123"
+
+[source.chore.notes]
+owner = "旧主人说明"
+"""
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "profile.json").write_text(_PROFILE, encoding="utf-8")
+
+            apply_current(MigrationInstance(root=root, document=document))
+
+        api = document["source"][0]["api"]
+        self.assertEqual(api["url"], "https://maas.qianwenaiapi.com/compatible-mode/v1")
+        self.assertEqual(api["model"], "qwen3.7-flash")
+        self.assertNotIn("temperature", api)
+        chat = document["source"][0]["chat"]
+        self.assertNotIn("owner", chat)
+        self.assertNotIn("owner", chat.get("notes", {}))
+        self.assertFalse(matches_current(_instance(document)))
+
+    def test_dev8_defaults_leave_existing_values(self) -> None:
+        """新来源已有接口地址时不覆盖，只补缺的那项"""
+        document = tomllib.loads(
+            """[[source]]
+id = "plugin.AI"
+
+[source.model]
+api_key = "sk-dev8"
+
+[[source]]
+id = "plugin.ai"
+
+[source.api]
+url = "https://custom.test/v1"
+"""
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "profile.json").write_text(_PROFILE, encoding="utf-8")
+
+            apply_current(MigrationInstance(root=root, document=document))
+
+        api = document["source"][0]["api"]
+        self.assertEqual(api["url"], "https://custom.test/v1")
+        self.assertEqual(api["model"], "qwen3.7-flash")
+
     def test_new_values_win(self) -> None:
         """新来源已有段与键时保留新值"""
         document = tomllib.loads(
@@ -546,6 +606,107 @@ proxy_mode = "auto"
                 (old_dir / "persona.md").read_text(encoding="utf-8"), "旧正文"
             )
             self.assertEqual((target / "main.md").read_text(encoding="utf-8"), "新正文")
+
+
+class TestDataLayout(unittest.TestCase):
+    """插件数据区与旧文件搬家"""
+
+    def test_moves_old_files_byte_for_byte(self) -> None:
+        """旧记录、缓存与帮助图搬进数据区，旧件与空旧目录消失"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            records = root / "records"
+            records.mkdir()
+            (records / "g1.md").write_bytes(b"record-g1")
+            (records / "p1.md").write_bytes("私聊记录".encode())
+            (records / ".pending-clear").write_bytes(b"")
+            help_dir = root / "help"
+            help_dir.mkdir()
+            (help_dir / "help.png").write_bytes(b"\x89PNG-bytes")
+            (help_dir / "help.digest").write_text("digest-text", encoding="utf-8")
+            (root / "ai_no_reasoning.json").write_bytes(b'{"no_reasoning_effort": []}')
+            # 新位置先放一份同内容缓存，重复件只删旧
+            cache = root / "data" / "ai" / "cache"
+            cache.mkdir(parents=True)
+            (cache / "ai_no_reasoning.json").write_bytes(b'{"no_reasoning_effort": []}')
+            instance = MigrationInstance(root=root, document={})
+
+            self.assertTrue(matches_data(instance))
+            changed, notes = apply_data(instance)
+
+            self.assertTrue(changed)
+            self.assertEqual(
+                (root / "data/ai/records/g1.md").read_bytes(), b"record-g1"
+            )
+            self.assertEqual(
+                (root / "data/ai/records/p1.md").read_bytes(), "私聊记录".encode()
+            )
+            self.assertTrue((root / "data/ai/records/.pending-clear").is_file())
+            self.assertEqual(
+                (root / "data/help/help.png").read_bytes(), b"\x89PNG-bytes"
+            )
+            self.assertEqual(
+                (root / "data/help/help.digest").read_text(encoding="utf-8"),
+                "digest-text",
+            )
+            self.assertTrue((root / "data/ai/cache/ai_no_reasoning.json").is_file())
+            self.assertFalse(records.exists())
+            self.assertFalse(help_dir.exists())
+            self.assertFalse((root / "ai_no_reasoning.json").exists())
+            self.assertFalse(matches_data(instance))
+            self.assertTrue(any("旧重复件已删" in line for line in notes))
+
+    def test_repeated_start_moves_nothing(self) -> None:
+        """第一次启动搬完，第二次启动零改动"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "tg.000001"
+            root.mkdir()
+            (root / "records").mkdir()
+            (root / "records" / "g1.md").write_text("记录", encoding="utf-8")
+
+            self.assertEqual(run_all(Path(tmp), report=lambda _: None), 1)
+            self.assertEqual(run_all(Path(tmp), report=lambda _: None), 0)
+            self.assertTrue((root / "data/ai/records/g1.md").is_file())
+
+    def test_conflict_keeps_old_file(self) -> None:
+        """新位置同名的内容不同即不覆盖，旧件留着并报一句"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "records").mkdir()
+            (root / "records" / "g1.md").write_bytes("旧记录".encode())
+            target = root / "data" / "ai" / "records" / "g1.md"
+            target.parent.mkdir(parents=True)
+            target.write_bytes("新记录".encode())
+            instance = MigrationInstance(root=root, document={})
+
+            changed, notes = apply_data(instance)
+
+            self.assertFalse(changed)
+            self.assertEqual(
+                (root / "records" / "g1.md").read_bytes(), "旧记录".encode()
+            )
+            self.assertEqual(target.read_bytes(), "新记录".encode())
+            self.assertTrue(any("旧件保留" in line for line in notes))
+            self.assertTrue((root / "records").is_dir())
+            self.assertFalse(matches_data(instance))
+
+    def test_same_content_target_counts_as_movable(self) -> None:
+        """新位置已有同内容件算可搬，搬完删旧重复件"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "ai_no_reasoning.json").write_bytes(b"{}")
+            target = root / "data" / "ai" / "cache" / "ai_no_reasoning.json"
+            target.parent.mkdir(parents=True)
+            target.write_bytes(b"{}")
+            instance = MigrationInstance(root=root, document={})
+
+            self.assertTrue(matches_data(instance))
+            changed, _ = apply_data(instance)
+
+            self.assertTrue(changed)
+            self.assertFalse((root / "ai_no_reasoning.json").exists())
+            self.assertEqual(target.read_bytes(), b"{}")
+            self.assertFalse(matches_data(instance))
 
 
 class TestScriptNames(unittest.TestCase):

@@ -1,6 +1,6 @@
 """单实例守卫
 
-- 命名互斥体按身份码锁定同账号的一个实例
+- 命名互斥体按身份码锁定同一身份的一个实例
 """
 
 import ctypes
@@ -9,10 +9,14 @@ from ctypes import wintypes
 from .profile_env import get_profile
 
 # kernel32 互斥体 API
+_ERROR_FILE_NOT_FOUND = 2  # Windows 对象不存在错误码
 _ERROR_ALREADY_EXISTS = 183  # Windows 对象已存在错误码
+_MUTEX_SYNCHRONIZE = 0x00100000  # 只求探测存在，不需要改锁状态
 _CloseHandle = ctypes.windll.kernel32.CloseHandle
 _CreateMutexW = ctypes.windll.kernel32.CreateMutexW
 _CreateMutexW.restype = wintypes.HANDLE  # 缺省 int 会在 64 位截断句柄
+_OpenMutexW = ctypes.windll.kernel32.OpenMutexW
+_OpenMutexW.restype = wintypes.HANDLE  # 缺省 int 会在 64 位截断句柄
 
 _MUTEX_PREFIX = "Local\\FinshinImpact-"
 
@@ -23,13 +27,17 @@ _instance_handle: int | None = None  # 持有至进程退出，由操作系统�
 _bootstrap_handle: int | None = None  # 同上，由 release_bootstrap_lock 主动释放
 
 
+def _mutex_name(code: str) -> str:
+    """按身份码拼实例锁名"""
+    return _MUTEX_PREFIX + code
+
+
 def _instance_mutex_name() -> str:
     """实例锁名
 
-    - 锁名由前缀与当前身份码拼成
     - 身份码为空时锁名只剩前缀，误拦当成同实例
     """
-    return _MUTEX_PREFIX + get_profile()
+    return _mutex_name(get_profile())
 
 
 def _create(name: str) -> tuple[int | None, bool]:
@@ -58,6 +66,20 @@ def acquire_instance_lock() -> bool:
         return False
 
     _instance_handle = handle
+    return True
+
+
+def is_instance_running(code: str) -> bool:
+    """探测同身份实例是否在跑
+
+    - 只开句柄看锁在不在，探到立即关，不抢锁，也不改变进程生命周期
+    - 锁不存在说明没实例在跑
+    - 除锁不存在以外的打开失败按在跑处理
+    """
+    handle = _OpenMutexW(_MUTEX_SYNCHRONIZE, False, _mutex_name(code))
+    if not handle:
+        return ctypes.GetLastError() != _ERROR_FILE_NOT_FOUND
+    _CloseHandle(handle)
     return True
 
 

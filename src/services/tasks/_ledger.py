@@ -6,13 +6,20 @@
 
 from collections.abc import Callable
 from pathlib import Path
+from typing import cast
 
-from data import Repositories, build_repositories, get_connection
+from aiosqlite import Connection
+
+from data import (
+    Repositories,
+    build_repositories,
+    get_connection,
+    purge_dead_tasks,
+)
+from finshin_sdk.contracts import TaskItem
 from finshin_sdk.domain import TaskStatus
 from finshin_sdk.domain.ids import PrincipalKey
-from finshin_sdk.dto import TaskPatchDTO, TaskRequestDTO
-
-from ._queue import TaskItem
+from finshin_sdk.dto import TaskDTO, TaskPatchDTO, TaskRequestDTO
 
 
 class TaskLedger:
@@ -27,6 +34,7 @@ class TaskLedger:
         self._db_path = db_path
         self._on_fault = on_fault
         self._repos: Repositories | None = None
+        self._conn: Connection | None = None
 
         # 在途计数归零即代表整串落定，开过答的主体整串只推到在跑一次
         self._inflight: dict[PrincipalKey, int] = {}
@@ -94,11 +102,25 @@ class TaskLedger:
         self._inflight.clear()
         self._began.clear()
 
+    async def pending_items(self) -> tuple[TaskDTO, ...]:
+        """列出全部未完成任务"""
+        repos = await self._book()
+        return await repos.task.list_all_unfinished()
+
+    async def fail_dead(self) -> int:
+        """把中断在半途的任务判为失败
+
+        - 返回判死条数
+        """
+        await self._book()
+        return await purge_dead_tasks(cast(Connection, self._conn))
+
     async def _book(self) -> Repositories:
         """取出仓储集合"""
         # 首次用时按当前事件循环装配，之后每次走同一条连接
         if self._repos is None:
-            self._repos = build_repositories(await get_connection(self._db_path))
+            self._conn = await get_connection(self._db_path)
+            self._repos = build_repositories(self._conn)
         return self._repos
 
     async def _patch(self, item: TaskItem, patch: TaskPatchDTO) -> None:

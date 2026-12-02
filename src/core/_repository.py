@@ -1,17 +1,15 @@
 """仓库契约
 
-- 定义主体、会话、任务、媒体、命令授权的存取接口
+- 定义主体、任务、媒体、命令授权的存取接口
 """
 
 from abc import ABC, abstractmethod
 
-from finshin_sdk.domain.ids import PrincipalKey, SessionKey, TaskKey, UserId
+from finshin_sdk.domain.ids import PrincipalKey, TaskKey, UserId
 from finshin_sdk.dto import (
     MediaEntryDTO,
     MessageRefDTO,
     PrincipalDTO,
-    SessionDTO,
-    SessionPatchDTO,
     TaskDTO,
     TaskPatchDTO,
     TaskRequestDTO,
@@ -24,41 +22,6 @@ class PrincipalRepository(ABC):
     @abstractmethod
     async def upsert(self, principal: PrincipalDTO, display_name: str) -> PrincipalDTO:
         """写入或更新主体"""
-
-
-class SessionRepository(ABC):
-    """会话仓储"""
-
-    @abstractmethod
-    async def load(
-        self, session_key: SessionKey, limit: int | None = None
-    ) -> SessionDTO:
-        """加载会话快照"""
-
-    @abstractmethod
-    async def apply_patch(
-        self, session_key: SessionKey, patch: SessionPatchDTO
-    ) -> SessionDTO:
-        """应用会话增量"""
-
-    @abstractmethod
-    async def delete(self, session_key: SessionKey) -> int:
-        """按会话键清除一串会话与消息
-
-        - 键不在库内返回 0
-        - 返回清除条数
-        """
-
-    @abstractmethod
-    async def delete_all(self) -> None:
-        """清除全部会话与消息"""
-
-    @abstractmethod
-    async def delete_idle(self, before: float) -> int:
-        """清除最后问答时间早于界限的会话
-
-        - 返回清除条数
-        """
 
 
 class TaskRepository(ABC):

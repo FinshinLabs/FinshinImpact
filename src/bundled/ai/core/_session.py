@@ -1,21 +1,48 @@
-"""会话仓储实装
+"""AI 会话库
 
-- 按会话键读写 session 与 session_message 两表
-- 删会话行即连同其消息一起删
+- 自建 session 与 session_message 两表与唯一索引
+- 按事件循环与库路径缓存连接
+- 关闭前把 WAL 合并回主文件
 """
 
+import asyncio
+from pathlib import Path
 from typing import cast
 
 import aiosqlite
 
-from core import SessionRepository
 from finshin_sdk.domain import ChatRole
 from finshin_sdk.domain.ids import ContainerCode, PlatformCode, SessionKey, UserId
 from finshin_sdk.dto import MessageDTO, SessionDTO, SessionPatchDTO
 
+_TABLES: tuple[str, ...] = (
+    """
+    CREATE TABLE IF NOT EXISTS session(
+        key     TEXT PRIMARY KEY
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS session_message(
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_key TEXT NOT NULL REFERENCES session(key) ON DELETE CASCADE,
+        seq         INTEGER NOT NULL,
+        role        TEXT NOT NULL,
+        sender_id   TEXT NOT NULL DEFAULT '',
+        sender_name TEXT NOT NULL DEFAULT '',
+        content     TEXT NOT NULL,
+        created_at  REAL NOT NULL
+    )
+    """,
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_message_seq ON session_message(session_key, seq)",
+)
 
-class SqliteSessionRepository(SessionRepository):
-    """会话仓储的 SQLite 实装"""
+
+class SessionTable:
+    """会话表的 SQLite 实装
+
+    - 按会话键读写两表
+    - 删会话行即连同其消息一起删
+    """
 
     def __init__(self, conn: aiosqlite.Connection) -> None:
         self._conn = conn
@@ -81,7 +108,7 @@ class SqliteSessionRepository(SessionRepository):
         return removed
 
     async def delete_all(self) -> None:
-        """清除全部会话"""
+        """清除全部会话及其消息"""
         await self._conn.execute("DELETE FROM session")
         await self._conn.commit()
 
@@ -99,6 +126,11 @@ class SqliteSessionRepository(SessionRepository):
             removed = cursor.rowcount
         await self._conn.commit()
         return removed
+
+    async def close(self) -> None:
+        """合并 WAL 并关闭连接"""
+        await self._conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        await self._conn.close()
 
     async def _messages(
         self, session_key: SessionKey, limit: int | None
@@ -147,6 +179,44 @@ class SqliteSessionRepository(SessionRepository):
             # 聚合查询恒有一行
             row = cast("aiosqlite.Row", await cursor.fetchone())
         return int(row[0])
+
+
+# 键含库路径，同循环换库文件另开一条，测试用临时库不串
+_session_tables: dict[tuple[asyncio.AbstractEventLoop, Path], SessionTable] = {}
+
+
+async def get_session_table(db_path: Path) -> SessionTable:
+    """取出当前事件循环的会话表
+
+    - 同一循环同一库复用一条连接
+    - 首次打开即建表并设连接级参数
+    """
+    key = (asyncio.get_running_loop(), db_path)
+    cached = _session_tables.get(key)
+    if cached is not None:
+        return cached
+
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = await aiosqlite.connect(db_path)
+    conn.row_factory = aiosqlite.Row
+    await conn.execute("PRAGMA journal_mode=WAL")
+    await conn.execute("PRAGMA foreign_keys=ON")
+    for ddl in _TABLES:
+        await conn.execute(ddl)
+    await conn.commit()
+    table = SessionTable(conn)
+    _session_tables[key] = table
+    return table
+
+
+async def close_session_db() -> None:
+    """合并并关闭全部会话库连接
+
+    - 把 -wal 文件截成 0 字节
+    """
+    for key, table in list(_session_tables.items()):
+        _session_tables.pop(key, None)
+        await table.close()
 
 
 def _split_session_key(session_key: SessionKey) -> tuple[PlatformCode, ContainerCode]:

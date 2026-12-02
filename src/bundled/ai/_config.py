@@ -4,6 +4,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import TypeVar
 
+from finshin_sdk import OWNER_PLACEHOLDER, inject_owner
 from finshin_sdk.contracts import (
     ConnectionPlan,
     FieldCondition,
@@ -20,8 +21,6 @@ from finshin_sdk.contracts import (
 )
 from finshin_sdk.domain.config import ConfigRef
 from finshin_sdk.domain.ids import SourceCode
-from system.profile_env import inject_owner
-from utils.paths import RECORDS_DIR
 
 T = TypeVar("T")
 
@@ -150,7 +149,7 @@ _CHAT_SECTION = SectionSpec(
             value_type=str,
             default="",
             label="人设正文",
-            desc="正文里的 {OWNER_ID} 是主人 id 占位符，运行时自动填入，请勿改动\n"
+            desc=f"正文里的 {OWNER_PLACEHOLDER} 是主人 id 占位符，运行时自动填入，请勿改动\n"
             "正文变化会清空对话历史",
             template="persona.md",
         ),
@@ -234,7 +233,6 @@ CONFIG_SOURCE = SourceDeclaration(
 class AIConfig:
     """一只插件实例的配置出口"""
 
-    record_dir: Path = RECORDS_DIR
     temperature = 0.7
     request_path = "/chat/completions"
 
@@ -294,10 +292,11 @@ class AIConfig:
 
     @property
     def persona(self) -> str:
-        """人设原文"""
-        return self._view.read_text(PERSONA_ITEM) or self._view.template_text(
-            PERSONA_ITEM
-        )
+        """人设正文，优先上次生效，缺失或读不懂才回内置模板"""
+        applied = self._view.read_applied(PERSONA_ITEM)
+        if applied is not None:
+            return applied
+        return self._view.template_text(PERSONA_ITEM)
 
     def prompt_changed(self) -> bool:
         """当前发模型正文是否已不同于上次清理时记下的那份"""
@@ -313,6 +312,21 @@ class AIConfig:
     def owner_id(self) -> str:
         """当前实例主人 id"""
         return self._view.owner_id
+
+    @property
+    def record_dir(self) -> Path:
+        """本插件的落盘记录目录"""
+        return self._view.data_dir / "records"
+
+    @property
+    def cache_file(self) -> Path:
+        """本插件的拒收缓存文件"""
+        return self._view.data_dir / "cache" / "ai_no_reasoning.json"
+
+    @property
+    def session_db(self) -> Path:
+        """本插件的会话库文件"""
+        return self._view.data_dir / "db" / "sessions.db"
 
     @property
     def prompt(self) -> str:

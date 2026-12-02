@@ -28,7 +28,7 @@ from system.profile_env import set_profile
 set_profile("tg.000000")
 
 from bot import _main as main_mod
-from bot._adapter_host import _assemble as assemble_mod
+from bot._adapter_host import _assembly as assembly_mod
 from bot._adapter_host import _parts as parts_mod
 from bot._managers import _settings as settings_mod
 from bot.error_guard import error_guard
@@ -42,8 +42,11 @@ from finshin_sdk import (
     PROJECT_MANIFEST_FILE,
     HostPaths,
     PlatformAssembly,
+    describe_error,
     host_paths,
+    network_client,
     plugin_catalog,
+    task_queue,
 )
 from finshin_sdk.contracts import (
     AdapterParts,
@@ -630,11 +633,11 @@ class TestAdapterHost(unittest.TestCase):
             return ([(row, None)], (), (), ())
 
         with (
-            patch.object(assemble_mod, "parts_for", lambda platform: parts),
-            patch.object(assemble_mod, "register_plugins", register),
-            patch.object(assemble_mod, "LoggingMiddleware", _FakeMiddleware),
+            patch.object(assembly_mod, "parts_for", lambda platform: parts),
+            patch.object(assembly_mod, "register_plugins", register),
+            patch.object(assembly_mod, "LoggingMiddleware", _FakeMiddleware),
         ):
-            assembly, subscriptions = assemble_mod.assemble_platform(
+            assembly, subscriptions = assembly_mod.assemble_platform(
                 PlatformCode("tg"), "t", None
             )
 
@@ -647,6 +650,9 @@ class TestAdapterHost(unittest.TestCase):
         self.assertEqual(subscriptions, ())
         self.assertIsInstance(host_paths(), HostPaths)
         self.assertIsInstance(plugin_catalog(), (list, tuple))
+        self.assertTrue(callable(network_client().post_json))
+        self.assertTrue(callable(task_queue().enqueue))
+        self.assertIsInstance(describe_error(RuntimeError("x")), str)
 
 
 class TestInstalledSource(unittest.TestCase):

@@ -6,6 +6,7 @@
 - assemble：同一身份码被两份认领时拒后交的那份并点名，同一来源段内重键只留先出现的
   那一项，跨来源同名段各留各的
 - config_sources：各来源自己交标题与段，装载不成的插件那一只不进配置
+- 无 ai 时插件登记与读配置跑通
 - 文件型字段不进默认配置、说明与探测取值
 """
 
@@ -21,13 +22,23 @@ from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
+from catalog_bind import bind_test_catalog
 from config_plan import adapter_sections, fake_adapter_parts
+from plugin_sink import FakeSink
 
-from bot._managers._config_sources import config_sources
+from bot._managers import _config_sources as config_sources_module
 from bundled.ai._config import CONFIG_SOURCE, AIConfig
-from finshin_sdk.contracts import FieldSpec, ProbeContext, SectionSpec
+from finshin_sdk import bind_plugin_catalog
+from finshin_sdk.contracts import (
+    FieldSpec,
+    PluginDeclaration,
+    PluginManifestDTO,
+    ProbeContext,
+    SectionSpec,
+)
 from finshin_sdk.domain.config import ConfigPath, ConfigRef
 from finshin_sdk.domain.ids import SourceCode
+from system.plugin_roster import BUNDLED_PLUGINS_PKG
 from utils.config import (
     FieldSchema,
     SourceEntry,
@@ -36,11 +47,15 @@ from utils.config import (
     _assemble,
     current_plan,
     ensure_config,
+    ensure_source_files,
+    load_config,
     source_values,
 )
+from utils.config import _sources as _sources_module
 from utils.config._io import ConfigIO
 from utils.config._schema import build_schema
-from utils.config_state import SourceConfigView, _ConfigManager
+from utils.config_state import SourceConfigView, _ConfigManager, config_manager
+from utils.plugin import _register
 
 _PROXY_VALUE = "http://127.0.0.1:7890"
 
@@ -83,6 +98,16 @@ def _table_heads(path: Path) -> list[str]:
         for line in path.read_text(encoding="utf-8").splitlines()
         if line.startswith("[") and not line.startswith("[[")
     ]
+
+
+def _manifest(name: str, title: str) -> PluginManifestDTO:
+    """造一份只交名字与标题的加载记录"""
+    return PluginManifestDTO(
+        name=name,
+        module=f"{BUNDLED_PLUGINS_PKG}.{name}",
+        deps=(),
+        declaration=PluginDeclaration(title=title, summary=""),
+    )
 
 
 class TestDottedSectionRoundtrip(unittest.TestCase):
@@ -387,7 +412,7 @@ class TestSourceAssembly(unittest.TestCase):
         """缺文件时装配写出的段与说明都来自交出模板"""
         path = _temp_file()
         with patch("utils.config._CONFIG_FILE", path), fake_adapter_parts():
-            ensure_config(config_sources())
+            ensure_config(config_sources_module.config_sources())
 
         data = ConfigIO(path).load()
         self.assertEqual(
@@ -410,7 +435,7 @@ class TestSourceAssembly(unittest.TestCase):
     def test_file_field_stays_out_of_probe_values(self) -> None:
         """探测取值不夹带人设文件正文"""
         with fake_adapter_parts():
-            schema = build_schema(_assemble(config_sources()))
+            schema = build_schema(_assemble(config_sources_module.config_sources()))
         tabs = tuple(tab for tab in schema if tab.source == "plugin.ai")
         values = source_values(
             tabs,
@@ -435,7 +460,7 @@ class TestSourceAssembly(unittest.TestCase):
     def test_left_column_takes_source_identity_and_title(self) -> None:
         """面板左列按来源出行，标题取交出者给的那一份"""
         with fake_adapter_parts("Telegram"):
-            schema = build_schema(_assemble(config_sources()))
+            schema = build_schema(_assemble(config_sources_module.config_sources()))
 
         self.assertEqual(
             [(tab.source, tab.source_title) for tab in schema],
@@ -450,7 +475,7 @@ class TestSourceAssembly(unittest.TestCase):
     def test_record_settings_render_under_ai(self) -> None:
         """记录与运维挂在 AI 设置下，间隔名称与说明按新文案显示"""
         with fake_adapter_parts():
-            schema = build_schema(_assemble(config_sources()))
+            schema = build_schema(_assemble(config_sources_module.config_sources()))
 
         record = next(
             tab for tab in schema if tab.source == "plugin.ai" and tab.section == "data"
@@ -468,7 +493,7 @@ class TestSourceAssembly(unittest.TestCase):
     def test_persona_renders_under_chat(self) -> None:
         """人设行挂在「对话」段，不落记录与运维"""
         with fake_adapter_parts():
-            schema = build_schema(_assemble(config_sources()))
+            schema = build_schema(_assemble(config_sources_module.config_sources()))
 
         chat = next(
             tab for tab in schema if tab.source == "plugin.ai" and tab.section == "chat"
@@ -482,7 +507,7 @@ class TestSourceAssembly(unittest.TestCase):
     def test_ai_reads_record_settings_from_own_source(self) -> None:
         """AI 按自己声明的数据段取保留天数与检测间隔"""
         with fake_adapter_parts():
-            plan = _assemble(config_sources())
+            plan = _assemble(config_sources_module.config_sources())
         manager = _ConfigManager()
         manager._schema = build_schema(plan)
         manager.load({"plugin.ai.data": {"record_keep": 2.0, "check_interval": 3.0}})
@@ -586,10 +611,63 @@ class TestSourceAssembly(unittest.TestCase):
             ),
             self.assertLogs("Bot.Config", level="ERROR") as logs,
         ):
-            ensure_config(config_sources())
+            ensure_config(config_sources_module.config_sources())
 
         self.assertEqual(list(ConfigIO(path).load()), ["adapter.tg.proxy"])
         self.assertTrue(any("ai" in line for line in logs.output))
+
+
+class TestNoAiStartup(unittest.TestCase):
+    """回归点
+
+    - 只有 help/grant、没有 ai 时，插件登记与读配置跑通
+    """
+
+    def setUp(self) -> None:
+        self.manifests = [
+            _manifest("help", "帮助"),
+            _manifest("grant", "权限授权"),
+        ]
+        bind_plugin_catalog(lambda: self.manifests)
+        self.addCleanup(bind_test_catalog)
+        _register._LOADED.clear()
+        self.addCleanup(_register._LOADED.clear)
+        self.addCleanup(setattr, config_manager, "_schema", config_manager._schema)
+        self.addCleanup(setattr, config_manager, "_config", config_manager._config)
+        self.addCleanup(
+            setattr, config_manager, "_schema_plan", config_manager._schema_plan
+        )
+
+    def test_register_and_read_config_without_ai(self) -> None:
+        """登记后在场的插件不含 ai，来源清单与默认配置都不报 ConfigPathMissingError"""
+        path = _temp_file()
+        with (
+            patch.object(_register, "_resolve_plugins", lambda: self.manifests),
+            patch.object(
+                config_sources_module,
+                "instance_enabled_manifests",
+                lambda: self.manifests,
+            ),
+            patch.object(
+                _sources_module, "_PLAN", _sources_module._PLAN
+            ),  # 同值打桩，退出时复位来源表
+            patch("utils.config._CONFIG_FILE", path),
+            fake_adapter_parts(),
+        ):
+            sink = FakeSink()
+            report, *_ = _register.register_plugins(sink, lambda routes: routes)
+            sources = config_sources_module.config_sources()
+            ensure_config(sources)
+            config_manager.load(load_config())
+            ensure_source_files(sources)
+            schema = build_schema(_assemble(sources))
+
+        self.assertEqual(
+            [(manifest.name, error) for manifest, error in report],
+            [("help", None), ("grant", None)],
+        )
+        self.assertEqual(len(sink.routers), 2)
+        self.assertNotIn("plugin.ai", {tab.source for tab in schema})
 
 
 class TestUnknownTopLevel(unittest.TestCase):
@@ -623,7 +701,7 @@ class TestExistingFileUntouched(unittest.TestCase):
         before = path.read_bytes()
 
         with patch("utils.config._CONFIG_FILE", path), fake_adapter_parts():
-            ensure_config(config_sources())
+            ensure_config(config_sources_module.config_sources())
 
         self.assertEqual(path.read_bytes(), before)
         data = ConfigIO(path).load()

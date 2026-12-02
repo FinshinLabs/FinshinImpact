@@ -7,20 +7,16 @@
 import random
 import re
 
-from data import build_repositories, get_connection, purge_dead_tasks
+from finshin_sdk import LogLevel, log, task_queue
 from finshin_sdk.contracts import MomentEvent
 from finshin_sdk.domain import ChatRole
 from finshin_sdk.domain.ids import ContainerCode
 from finshin_sdk.dto import PrincipalDTO, TaskDTO
-from utils.logger import get_logger
-from utils.paths import DB_FILE
 
 from .._config import AIConfig
 from .._markdown import strip_model_marks
 from .._utils import build_message
 from ..core import AIClient
-
-_logger = get_logger("Plg.AI.Receipt")
 
 _CANDIDATE_COUNT = 5  # 一次现写要几句候选
 
@@ -56,8 +52,7 @@ async def report_lost_tasks(config: AIConfig, event: MomentEvent) -> None:
     - 补的那句不进历史，欠答的消息本身也没入库
     - 说不出去的记一笔错误，欠下的账整批判死
     """
-    conn = await get_connection(DB_FILE)
-    rows = await build_repositories(conn).task.list_all_unfinished()
+    rows = await task_queue().pending_items()
     if not rows:
         return
 
@@ -68,14 +63,27 @@ async def report_lost_tasks(config: AIConfig, event: MomentEvent) -> None:
         try:
             text = random.choice(lines) if lines else await _compose_line(config, used)
             if not text:
-                _logger.error(f"{principal.dotted} 交代现写为空，本条不补说")
+                log(
+                    "Plg.AI.Receipt",
+                    LogLevel.ERROR,
+                    f"{principal.dotted} 交代现写为空，本条不补说",
+                )
                 continue
             await event.capability.say(principal, text)
         except Exception as e:
-            _logger.send_error(f"停机交代失败: {principal.dotted}", e)
+            log(
+                "Plg.AI.Receipt",
+                LogLevel.ERROR,
+                f"停机交代失败: {principal.dotted}",
+                e,
+            )
 
-    dead = await purge_dead_tasks(conn)
-    _logger.info(f"停机交代 {len(rows)} 串、{len(targets)} 个会话，判死 {dead} 条")
+    dead = await task_queue().fail_dead()
+    log(
+        "Plg.AI.Receipt",
+        LogLevel.INFO,
+        f"停机交代 {len(rows)} 串、{len(targets)} 个会话，判死 {dead} 条",
+    )
 
 
 def _one_per_container(rows: tuple[TaskDTO, ...]) -> list[PrincipalDTO]:

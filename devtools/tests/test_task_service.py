@@ -24,6 +24,7 @@ from finshin_sdk.contracts import (
     HandlerContext,
     InteractionPort,
     QueuedAction,
+    TaskItem,
 )
 from finshin_sdk.domain import ChatScope
 from finshin_sdk.domain.ids import (
@@ -40,7 +41,6 @@ from finshin_sdk.dto import (
     OutboundPayloadDTO,
     PrincipalDTO,
 )
-from services.tasks._queue import TaskItem
 from services.tasks._service import _TaskService
 
 _GROUP_CONTAINER = ContainerCode("g100123")

@@ -94,13 +94,13 @@ class _ProfileFormDialog(BaseDialog):
         self._credential_hint.setWordWrap(True)
         box.addWidget(self._credential_hint)
 
-        box.addWidget(QLabel(PickerMessage.FORM_REMARK_LABEL))
-        self._remark = QLineEdit()
-        box.addWidget(self._remark)
-
         box.addWidget(QLabel(PickerMessage.FORM_OWNER_LABEL))
         self._owner = QLineEdit()
         box.addWidget(self._owner)
+
+        box.addWidget(QLabel(PickerMessage.FORM_REMARK_LABEL))
+        self._remark = QLineEdit()
+        box.addWidget(self._remark)
 
         form.addWidget(self._credential_box)
 

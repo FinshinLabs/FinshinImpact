@@ -23,6 +23,8 @@ from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
+from plugin_sink import FakeSink
+
 from exceptions import (
     PluginEntryError,
     PluginImportError,
@@ -87,7 +89,7 @@ ROUTES = (MessageRoute(_never, _drop),)
 # 伸手本体内部的入口，闸要在导入之前就拦下
 _SCOPE_OFFENDER = """
 from finshin_sdk.contracts import BasePlugin
-from utils.speaker import media_mark
+from utils.network import BaseClient
 
 
 class OffenderPlugin(BasePlugin):
@@ -216,16 +218,6 @@ def _write_plugin(
         (plugin_dir / file_name).write_text(body, encoding="utf-8")
 
 
-class _FakeSink:
-    """只记下挂上来的路由的挂载口"""
-
-    def __init__(self) -> None:
-        self.routers: list[object] = []
-
-    def include_router(self, router: object) -> None:
-        self.routers.append(router)
-
-
 class ExternalRootCase(unittest.TestCase):
     """两根目录的公共脚手架：随包一根、外部一根，全在临时目录"""
 
@@ -287,7 +279,7 @@ class ExternalRootCase(unittest.TestCase):
         self._enable_installed()
 
         manifests = _manifest._enabled_manifests(self.state)
-        sink = _FakeSink()
+        sink = FakeSink()
         with patch.object(_register, "_resolve_plugins", lambda: manifests):
             result = _register.register_plugins(sink, lambda spec: spec)
 
@@ -432,7 +424,7 @@ class TestExternalRootImports(ExternalRootCase):
         )
         self._enable_installed()
         manifests = _manifest._enabled_manifests(self.state)
-        sink = _FakeSink()
+        sink = FakeSink()
 
         with patch.object(_register, "_resolve_plugins", lambda: manifests):
             report, *_ = _register.register_plugins(sink, lambda spec: spec)
@@ -531,16 +523,16 @@ async def _hit(raw: object, ctx: object) -> bool:
 
 
 async def _pong(raw: object, ctx: object) -> None:
-    from utils.speaker import media_mark
+    from utils.network import BaseClient
 
-    print(media_mark)
+    print(BaseClient)
 
 
 class SneakyPlugin(BasePlugin):
     def contract(self):
-        from utils.speaker import media_mark
+        from utils.network import BaseClient
 
-        return (MessageRoute(_hit, _pong), media_mark)
+        return (MessageRoute(_hit, _pong), BaseClient)
 """
 
 
@@ -559,7 +551,7 @@ class TestExternalScope(ExternalRootCase):
 
         self.assertIsInstance(report[0][1], PluginImportError)
         self.assertIsNone(report[1][1])
-        self.assertIn("utils.speaker", reason)
+        self.assertIn("utils.network", reason)
         self.assertIn("__init__.py:3", reason)
 
     def test_body_import_inside_method_is_caught(self) -> None:

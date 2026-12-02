@@ -25,6 +25,7 @@ set_profile("tg.000000")
 from bundled.ai.core import _client
 from bundled.ai.core._client import AIClient, StreamUsage
 from bundled.ai.services import _worker
+from finshin_sdk import LogLevel
 from finshin_sdk.domain.ids import SessionKey
 from finshin_sdk.exceptions import HTTPStatusError
 
@@ -67,9 +68,8 @@ async def _stream_text(lines: list[str], usage: StreamUsage) -> str:
     """按给定的 SSE 行跑一遍流式请求，交出拼全的正文"""
     cfg = _config()
     parts: list[str] = []
-    with (
-        patch.object(_client.BaseClient, "stream_post", _lines(lines)),
-    ):
+    network = SimpleNamespace(stream_post=_lines(lines))
+    with patch.object(_client, "network_client", lambda: network):
         async for delta in AIClient.stream_chat(cfg, _TURN, usage):
             parts.append(delta.get("content", ""))
     return "".join(parts)
@@ -81,13 +81,22 @@ async def _collect_with_reading(
     """按给定的端点读数收全一轮应答，连同记下的日志一起交出"""
     logged: list[str] = []
 
+    def _sink(
+        source: str,
+        level: LogLevel,
+        msg: str,
+        exc: BaseException | None,
+    ) -> None:
+        if level is LogLevel.DEBUG:
+            logged.append(msg)
+
     async def _fake_stream(config: object, _msg: object, sink: StreamUsage):
         sink.prompt_tokens = reading
         yield {"content": "回话"}
 
     with (
         patch.object(_worker.AIClient, "stream_chat", _fake_stream),
-        patch.object(_worker, "_logger", SimpleNamespace(debug=logged.append)),
+        patch("finshin_sdk._log._sink", _sink),
     ):
         final_msg, has_error = await _worker._collect_reply(
             _TURN, SessionKey("tg.000000"), 3, _config()
@@ -134,6 +143,9 @@ class TestReasoningRetry(unittest.IsolatedAsyncioTestCase):
         self._cache = Path(self._tmp.name) / "ai_no_reasoning.json"
         self._cache_patch = patch.object(_client, "_CACHE_FILE", self._cache)
         self._cache_patch.start()
+        sink = patch("finshin_sdk._log._sink", lambda source, level, msg, exc: None)
+        sink.start()
+        self.addCleanup(sink.stop)
         _client._rejected_pairs = None
 
     def tearDown(self) -> None:
@@ -151,9 +163,8 @@ class TestReasoningRetry(unittest.IsolatedAsyncioTestCase):
                 raise errors[len(calls) - 1]
             return {}
 
-        with (
-            patch.object(_client.BaseClient, "post_json", _fake),
-        ):
+        network = SimpleNamespace(post_json=_fake)
+        with patch.object(_client, "network_client", lambda: network):
             await AIClient.probe(
                 _TURN,
                 1,
@@ -192,21 +203,39 @@ class TestStreamErrorLog(unittest.IsolatedAsyncioTestCase):
 
     async def test_failure_logs_status_and_body(self) -> None:
         """状态码与正文一起写进日志，异常原样上抛"""
-        logged: list[str] = []
+        logged: list[tuple[str, LogLevel, str]] = []
+
+        def _sink(
+            source: str,
+            level: LogLevel,
+            msg: str,
+            exc: BaseException | None,
+        ) -> None:
+            logged.append((source, level, msg))
 
         async def _fail(*_args: Any, **_kwargs: Any):
             raise HTTPStatusError(401, '{"error": "bad key"}')
             yield {}
 
+        network = SimpleNamespace(stream_post=_fail)
         with (
-            patch.object(_client.BaseClient, "stream_post", _fail),
-            patch.object(_client, "_logger", SimpleNamespace(error=logged.append)),
+            patch.object(_client, "network_client", lambda: network),
+            patch("finshin_sdk._log._sink", _sink),
         ):
             with self.assertRaises(HTTPStatusError):
                 async for _ in AIClient.stream_chat(_config(), _TURN):
                     pass
 
-        self.assertEqual(logged, ['流式请求失败：HTTP 401 {"error": "bad key"}'])
+        self.assertEqual(
+            logged,
+            [
+                (
+                    "Plg.AI.Client",
+                    LogLevel.ERROR,
+                    '流式请求失败：HTTP 401 {"error": "bad key"}',
+                )
+            ],
+        )
 
 
 if __name__ == "__main__":

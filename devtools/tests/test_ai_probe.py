@@ -21,6 +21,8 @@ set_profile("tg.000000")
 
 from bundled.ai import _probe
 from bundled.ai._config import SOURCE, PluginKeys, PluginSections
+from exceptions import describe_error as host_describe
+from finshin_sdk import LogLevel
 from finshin_sdk.contracts import ProbeOutcome, ProbeResult
 from finshin_sdk.domain.config import ConfigPath
 from finshin_sdk.exceptions import (
@@ -106,7 +108,19 @@ def _outcome(result: ProbeResult) -> ProbeOutcome:
     return ProbeOutcome(results=(("ai", result),))
 
 
-class ProbeDirectFieldCase(unittest.TestCase):
+class _BoundSdkCase(unittest.TestCase):
+    """绑上日志与报错文案，单跑不靠别处初始化"""
+
+    def setUp(self) -> None:
+        sink = patch("finshin_sdk._log._sink", lambda source, level, msg, exc: None)
+        sink.start()
+        self.addCleanup(sink.stop)
+        describe = patch("finshin_sdk._describe._describe", host_describe)
+        describe.start()
+        self.addCleanup(describe.stop)
+
+
+class ProbeDirectFieldCase(_BoundSdkCase):
     """直接看得出的字段错，不补模型列表"""
 
     def test_accepted(self) -> None:
@@ -162,18 +176,29 @@ class ProbeDirectFieldCase(unittest.TestCase):
 
     def test_unknown_exception_log_hides_body(self) -> None:
         """表外异常只给一句，日志只留类名"""
-        with patch.object(_probe._logger, "debug") as debug:
+        logged: list[tuple[str, str]] = []
+
+        def _sink(
+            source: str,
+            _level: LogLevel,
+            msg: str,
+            _exc: BaseException | None,
+        ) -> None:
+            logged.append((source, msg))
+
+        with patch("finshin_sdk._log._sink", _sink):
             result, _ = _run(_raising(RuntimeError("SECRET-BODY")))
 
         self.assertFalse(result.accepted)
         self.assertEqual(result.detail, "请求失败")
         self.assertEqual(result.field_errors, {})
-        self.assertEqual(debug.call_count, 1)
-        self.assertIn("RuntimeError", str(debug.call_args))
-        self.assertNotIn("SECRET-BODY", str(debug.call_args))
+        self.assertEqual(len(logged), 1)
+        self.assertEqual(logged[0][0], "Plg.AI.Probe")
+        self.assertIn("RuntimeError", logged[0][1])
+        self.assertNotIn("SECRET-BODY", logged[0][1])
 
 
-class ProbeExclusionCase(unittest.TestCase):
+class ProbeExclusionCase(_BoundSdkCase):
     """说不清的失败补一次模型列表再归类"""
 
     def test_models_ok_marks_model(self) -> None:
@@ -258,15 +283,25 @@ class ProbeExclusionCase(unittest.TestCase):
 
     def test_models_unknown_exception_log_hides_body(self) -> None:
         """模型列表抛表外异常：日志只留类名"""
-        with patch.object(_probe._logger, "debug") as debug:
+        logged: list[str] = []
+
+        def _sink(
+            source: str,
+            _level: LogLevel,
+            msg: str,
+            _exc: BaseException | None,
+        ) -> None:
+            logged.append(msg)
+
+        with patch("finshin_sdk._log._sink", _sink):
             _run(
                 _raising(HTTPStatusError(500, '{"error":"server"}')),
                 _raising(RuntimeError("SECRET-BODY")),
             )
 
-        self.assertEqual(debug.call_count, 1)
-        self.assertIn("RuntimeError", str(debug.call_args))
-        self.assertNotIn("SECRET-BODY", str(debug.call_args))
+        self.assertEqual(len(logged), 1)
+        self.assertIn("RuntimeError", logged[0])
+        self.assertNotIn("SECRET-BODY", logged[0])
 
     def test_error_body_goes_through_exclusion(self) -> None:
         """2xx 正文带 error：算失败，再补模型列表"""
@@ -278,7 +313,7 @@ class ProbeExclusionCase(unittest.TestCase):
         self.assertEqual(calls, 1)
 
 
-class ProbeFinishCase(unittest.TestCase):
+class ProbeFinishCase(_BoundSdkCase):
     """收尾裁决只交标红的配置项"""
 
     def test_field_error_kept_without_detail(self) -> None:

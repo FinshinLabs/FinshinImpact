@@ -5,6 +5,7 @@
 - 文件入口行按字段建标题与预览、编辑、本地文件三钮
 - 页签按声明顺序给每个文件字段各挂一行入口
 - 主文件后缀按模板文件名派生
+- 实例表单里主人 id 行排在备注名上方
 """
 
 import os
@@ -53,6 +54,7 @@ from ui._dialogs._settings._inputs import (
     _TextInput,
 )
 from ui._dialogs._settings._list_widget import ConfigListRow
+from ui._guide._form import _ProfileFormDialog
 from utils.config import FieldSchema, SectionTable, TabSchema
 from utils.config._schema import _template_suffix
 from utils.config_state import SourceConfigView
@@ -711,3 +713,10 @@ class ConfigInputsTest(unittest.TestCase):
         button.click()
         self.assertEqual(builder.value_of(tab.path_of(field)), "auto")
         self.assertTrue(button.isHidden())
+
+    def test_profile_form_puts_owner_above_remark(self) -> None:
+        """新建与编辑实例窗的主人 id 行在备注名上方"""
+        dialog = _ProfileFormDialog("表单")
+        self.addCleanup(dialog.deleteLater)
+        layout = dialog._credential_box.layout()
+        self.assertLess(layout.indexOf(dialog._owner), layout.indexOf(dialog._remark))

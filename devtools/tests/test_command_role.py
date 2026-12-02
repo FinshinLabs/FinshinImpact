@@ -137,7 +137,7 @@ class TestBuiltinManifests(unittest.TestCase):
         for manifest in _manifest._enabled_manifests(Path("unused")):
             module = importlib.import_module(manifest.module)
             plugin = _register._entry_class(manifest, module)()
-            plugin.bind_config(SimpleNamespace())
+            plugin.bind_config(SimpleNamespace(data_dir=Path("data")))
             _register._check_roles(manifest, plugin.contract().routes)
 
 

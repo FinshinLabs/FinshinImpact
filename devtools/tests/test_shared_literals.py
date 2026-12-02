@@ -12,7 +12,7 @@ import sys
 import unittest
 from pathlib import Path
 
-from finshin_sdk import PROJECT_MANIFEST_FILE, SDK_DISTRIBUTION
+from finshin_sdk import OWNER_PLACEHOLDER, PROJECT_MANIFEST_FILE, SDK_DISTRIBUTION
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "src"))
@@ -41,7 +41,6 @@ from system import (
     profile_env,
     tool_settings,
 )
-from system.profile_env import _OWNER_PLACEHOLDER
 
 _WORKFLOW = ROOT / ".github" / "workflows" / "static.yml"
 
@@ -122,7 +121,7 @@ class TestSameValuePairs(unittest.TestCase):
         text = (ROOT / "src" / "bundled" / "ai" / "persona.md").read_text(
             encoding="utf-8"
         )
-        self.assertIn(_OWNER_PLACEHOLDER, text)
+        self.assertIn(OWNER_PLACEHOLDER, text)
 
 
 class TestEndpoints(unittest.TestCase):

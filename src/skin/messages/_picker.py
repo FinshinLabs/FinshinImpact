@@ -16,6 +16,9 @@ class PickerMessage:
     DELETE_CONFIRM = "确定删除实例 {label}？\n该实例的配置与数据一并删除，无法撤销"
     DELETE_FAIL = "删除失败，文件可能正被占用\n请先关闭该实例的运行窗口后重试"
 
+    # 用：ui._guide._picker 实例在跑时编辑、删除与插件设置的拦截提示
+    RUNNING = "该实例正在运行\n请先关闭该实例的运行窗口后再操作"
+
     # 用：bootstrap._slot 引导锁被占弹窗
     BUSY = "已有一个选择窗口在打开，请在该窗口操作"
 

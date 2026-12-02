@@ -110,12 +110,16 @@ layers =
     finshin_sdk._access
     finshin_sdk._paths
     finshin_sdk._catalog
+    finshin_sdk._network
+    finshin_sdk._task_queue
     finshin_sdk.contracts
     finshin_sdk._log
     finshin_sdk._link
     finshin_sdk._digest
     finshin_sdk._atomic_write
     finshin_sdk._speaker
+    finshin_sdk._describe
+    finshin_sdk._owner
     finshin_sdk.dto
     finshin_sdk.domain
 

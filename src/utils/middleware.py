@@ -7,12 +7,7 @@ import re
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from finshin_sdk.contracts import HandlerContext
-from finshin_sdk.domain import ChatScope, ContentKind
-from finshin_sdk.dto import InboundEventDTO
-
-from .logger import get_logger
-from .speaker import (
+from finshin_sdk import (
     KIND_LABELS,
     bot_quote_block,
     clean_name,
@@ -20,6 +15,11 @@ from .speaker import (
     quote_block,
     speaker_mark,
 )
+from finshin_sdk.contracts import HandlerContext
+from finshin_sdk.domain import ChatScope, ContentKind
+from finshin_sdk.dto import InboundEventDTO
+
+from .logger import get_logger
 
 # 会话作用域与内容种类的中文标签，词表外按未知计
 _SCOPE_LABELS = {

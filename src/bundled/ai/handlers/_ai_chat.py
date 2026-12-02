@@ -6,16 +6,14 @@
 
 from functools import partial
 
+from finshin_sdk import LogLevel, log
 from finshin_sdk.contracts import HandlerContext, MessageRoute
 from finshin_sdk.domain import ChatScope, CommandRole
-from utils.logger import get_logger
 
 from ..._shared.access import role_of
 from .._chat import ChatMessage
 from .._config import AIConfig
 from ..services import handle_ai_chat
-
-_logger = get_logger("Plg.AI.Chat")
 
 
 async def _denied_private(ctx: HandlerContext) -> bool:
@@ -70,7 +68,7 @@ async def _triggers_chat(config: AIConfig, ctx: HandlerContext) -> bool:
 
 async def _deny_private(platform_raw: object, ctx: HandlerContext) -> None:
     """私聊门槛回执"""
-    _logger.info(f"{ctx.event.principal.dotted} 无权私聊，已拦下")
+    log("Plg.AI.Chat", LogLevel.INFO, f"{ctx.event.principal.dotted} 无权私聊，已拦下")
     await ctx.send(ChatMessage.CHAT_PRIVATE_DENIED)
 
 

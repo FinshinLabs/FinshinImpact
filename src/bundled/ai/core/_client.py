@@ -8,32 +8,38 @@
 import json
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
+from finshin_sdk import LogLevel, log, network_client, write_text_atomic
 from finshin_sdk.exceptions import HTTPStatusError
-from system.atomic_write import write_text_atomic
-from utils.logger import get_logger
-from utils.network import BaseClient
-from utils.paths import PROFILE_DIR
 
 from .._config import AIConfig
-
-_logger = get_logger("Plg.AI.Client")
 
 # 接口不认推理强度开关时的状态码
 _REASONING_REJECT = (400, 422)
 _REASONING_FIELD = "reasoning_effort"
 
-# 拒收组合记在实例目录，重启后仍照旧不带这个字段
-_CACHE_FILE = PROFILE_DIR / "ai_no_reasoning.json"
+# 拒收组合记在本插件数据区，重启后仍照旧不带这个字段
+# 未绑定时既不读也不写
+_CACHE_FILE: Path | None = None
 _CACHE_KEY = "no_reasoning_effort"
 
 # 首次用到时从缓存文件读出
 _rejected_pairs: set[tuple[str, str]] | None = None
 
 
+def bind_cache(path: Path) -> None:
+    """绑定本插件的拒收缓存路径，重绑时忘掉已读内容"""
+    global _CACHE_FILE, _rejected_pairs
+    _CACHE_FILE = path
+    _rejected_pairs = None
+
+
 def _load_rejected() -> set[tuple[str, str]]:
-    """从实例缓存读出拒收组合，读不出按空表算"""
+    """从本插件缓存读出拒收组合，读不出按空表算"""
+    if _CACHE_FILE is None:
+        return set()
     try:
         raw = json.loads(_CACHE_FILE.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -57,23 +63,24 @@ def _rejected() -> set[tuple[str, str]]:
 
 
 def _remember_rejected(base_url: str, model: str) -> None:
-    """去字段重发通过后写进实例缓存，下次不再带"""
+    """去字段重发通过后写进本插件缓存，下次不再带"""
     key = (base_url, model)
     known = _rejected()
     if key in known:
         return
     known.add(key)
-    entries = [
-        {"base_url": base_url, "model": model} for base_url, model in sorted(known)
-    ]
-    try:
-        write_text_atomic(
-            _CACHE_FILE,
-            json.dumps({_CACHE_KEY: entries}, ensure_ascii=False, indent=2),
-        )
-    except OSError as e:
-        _logger.info(f"没把拒收组合写进实例缓存：{e}")
-    _logger.info("该接口不认 reasoning_effort，后续请求不再发送")
+    if _CACHE_FILE is not None:
+        entries = [
+            {"base_url": base_url, "model": model} for base_url, model in sorted(known)
+        ]
+        try:
+            write_text_atomic(
+                _CACHE_FILE,
+                json.dumps({_CACHE_KEY: entries}, ensure_ascii=False, indent=2),
+            )
+        except OSError as e:
+            log("Plg.AI.Client", LogLevel.INFO, f"没把拒收组合写进实例缓存: {e}")
+    log("Plg.AI.Client", LogLevel.INFO, "该接口不认 reasoning_effort，后续请求不再发送")
 
 
 @dataclass
@@ -83,8 +90,8 @@ class StreamUsage:
     prompt_tokens: int | None = None
 
 
-class AIClient(BaseClient):
-    """鉴权与禁代理客户端"""
+class AIClient:
+    """带鉴权头的 AI 请求客户端"""
 
     temperature = 0.7
     request_path = "/chat/completions"
@@ -136,7 +143,11 @@ class AIClient(BaseClient):
     @staticmethod
     def _log_stream_error(err: HTTPStatusError) -> None:
         """流式失败把状态码与正文写进日志"""
-        _logger.error(f"流式请求失败：HTTP {err.status_code} {err.msg}")
+        log(
+            "Plg.AI.Client",
+            LogLevel.ERROR,
+            f"流式请求失败：HTTP {err.status_code} {err.msg}",
+        )
 
     @classmethod
     async def stream_chat(
@@ -186,7 +197,7 @@ class AIClient(BaseClient):
         api_key: str,
     ) -> AsyncGenerator[dict[str, Any], None]:
         """发一次流式请求并逐帧交 delta"""
-        async for line in super().stream_post(
+        async for line in network_client().stream_post(
             base_url=base_url,
             request_path=cls.request_path,
             headers=cls._headers(api_key),
@@ -211,7 +222,7 @@ class AIClient(BaseClient):
 
         - 只用来确认地址和密钥是否已通，正文不解析
         """
-        return await super().get_content(
+        return await network_client().get_content(
             "json",
             base_url=base_url,
             request_path="/models",
@@ -239,7 +250,11 @@ class AIClient(BaseClient):
                 msg, max_tokens, base_url=base_url, api_key=api_key, model=model
             )
         except HTTPStatusError as e:
-            _logger.debug(f"接口返回 {e.status_code} 地址 {base_url} 模型 {model}")
+            log(
+                "Plg.AI.Client",
+                LogLevel.DEBUG,
+                f"接口返回 {e.status_code} 地址 {base_url} 模型 {model}",
+            )
             raise
 
     @classmethod
@@ -260,7 +275,7 @@ class AIClient(BaseClient):
             msg, stream=False, max_tokens=max_tokens, model=model, base_url=base_url
         )
         try:
-            return await super().post_json(
+            return await network_client().post_json(
                 base_url=base_url,
                 request_path=cls.request_path,
                 headers=cls._headers(api_key),
@@ -268,7 +283,7 @@ class AIClient(BaseClient):
             )
         except HTTPStatusError as e:
             retry_payload = cls._without_reasoning(e, payload)
-            result = await super().post_json(
+            result = await network_client().post_json(
                 base_url=base_url,
                 request_path=cls.request_path,
                 headers=cls._headers(api_key),

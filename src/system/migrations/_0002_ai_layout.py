@@ -3,7 +3,8 @@
 - plugin.AI 改叫 plugin.ai，model/chore 改叫 api/chat
 - `adapter.tg` 的 `proxy_mode`／`proxy` 改叫 `mode`／`url`
 - 旧键按现名搬运，已有新值优先
-- 旧主人并进 profile.json 后从配置删除
+- dev8 硬编码的接口地址与模型名缺失时补回，旧温度键删除
+- 旧主人并进 profile.json 后从配置与说明删除
 - 旧 persona 三件搬进按配置项身份命名的目录
 - 主文件固定 main.md，存档与戳固定 cache／sha
 """
@@ -30,6 +31,13 @@ _KEYS = {
     "context_k": "context",
     "context_custom_k": "context_custom",
     "waiting": "check_interval",
+}
+_DROP_KEYS = frozenset({"temperature"})
+
+# dev8 把这两项写在代码里，配置表里没有。升级后缺失就用旧值补上
+_LEGACY_AI_DEFAULTS = {
+    "url": "https://maas.qianwenaiapi.com/compatible-mode/v1",
+    "model": "qwen3.7-flash",
 }
 _PROXY_SOURCE = "adapter.tg"
 _PROXY_SECTION = "proxy"
@@ -88,6 +96,8 @@ def _move_source(document: dict[str, Any], notes: list[str]) -> bool:
             if section == "id" or not isinstance(section, str):
                 continue
             _merge(target, _target_section(section), value, notes)
+        if _dev8_ai_block(block):
+            _backfill_ai_defaults(target, notes)
         blocks.remove(block)
         notes.append(f"来源 {_OLD_SOURCE} -> {_NEW_SOURCE}")
         moved = True
@@ -155,6 +165,26 @@ def _rename_key_map(
     return moved
 
 
+def _dev8_ai_block(block: dict[str, Any]) -> bool:
+    """旧 AI 段只有密钥与温度，接口地址和模型名靠代码默认"""
+    model = block.get("model")
+    if not isinstance(model, dict) or not isinstance(model.get("api_key"), str):
+        return False
+    return bool(model["api_key"].strip()) and not ({"base_url", "model"} & set(model))
+
+
+def _backfill_ai_defaults(target: dict[str, Any], notes: list[str]) -> None:
+    """把 dev8 写在代码里的两项补进新段"""
+    api = target.get("api")
+    if not isinstance(api, dict):
+        return
+    for key, value in _LEGACY_AI_DEFAULTS.items():
+        if key in api:
+            continue
+        api[key] = value
+        notes.append(f"  {_NEW_SOURCE}.api.{key} 取 dev8 默认值")
+
+
 def _find_block(blocks: list[Any], source: str) -> dict[str, Any] | None:
     for block in blocks:
         if isinstance(block, dict) and block.get("id") == source:
@@ -184,12 +214,17 @@ def _merge(target: dict[str, Any], section: str, value: Any, notes: list[str]) -
         if key == "notes" and isinstance(item, dict):
             _merge_notes(current.setdefault("notes", {}), section, item, notes)
             continue
+        if key in _DROP_KEYS:
+            notes.append(f"  {_NEW_SOURCE}.{section}.{key} 旧项已删")
+            continue
         name = _KEYS.get(key, key)
         if name not in current:
             current[name] = item
             notes.append(f"  {_NEW_SOURCE}.{section}.{name} 取旧值")
         else:
             notes.append(f"  {_NEW_SOURCE}.{section}.{name} 已有值，旧值不采用")
+    if not current.get("notes"):
+        current.pop("notes", None)
 
 
 def _merge_notes(
@@ -203,6 +238,9 @@ def _merge_notes(
         notes.append(f"  {_NEW_SOURCE}.{section}.notes 不是表，旧值不采用")
         return
     for key, text in source.items():
+        if key in _DROP_KEYS:
+            notes.append(f"  {_NEW_SOURCE}.{section}.notes.{key} 旧项已删")
+            continue
         name = _KEYS.get(key, key)
         if name not in target:
             target[name] = text
@@ -235,8 +273,14 @@ def _move_owner(instance: MigrationInstance, notes: list[str]) -> bool:
         notes.append(f"{INSTANCE_PROFILE_NAME}.{OWNER_KEY} 已有值，旧值不采用")
     for block, section, _ in locations:
         values = block.get(section)
-        if isinstance(values, dict):
-            values.pop("owner", None)
+        if not isinstance(values, dict):
+            continue
+        values.pop("owner", None)
+        note_values = values.get("notes")
+        if isinstance(note_values, dict):
+            note_values.pop("owner", None)
+            if not note_values:
+                values.pop("notes", None)
     return True
 
 
