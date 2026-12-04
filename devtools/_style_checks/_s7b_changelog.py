@@ -8,9 +8,11 @@
 from __future__ import annotations
 
 import re
+from functools import partial
 from typing import TYPE_CHECKING
 
 from ._common import CHANGELOG_NAME, Finding
+from ._shared import finding
 
 if TYPE_CHECKING:
     from ._common import FileData
@@ -29,6 +31,8 @@ _DATE_SUFFIX_RE = re.compile(r"^ - \d{4}-\d{2}-\d{2}$")
 
 # 列表子项行，含缩进子层
 _BULLET_RE = re.compile(r"^\s*- \S")
+
+_f = partial(finding, "日志与文案")
 
 
 def check_changelog(files: list[FileData]) -> list[Finding]:
@@ -91,8 +95,3 @@ def _heading_findings(
             )
         ]
     return []
-
-
-def _f(file: FileData, line: int, message: str) -> Finding:
-    """构造本分节硬性违规条目"""
-    return Finding("日志与文案", file.rel, line, message, True)

@@ -100,20 +100,18 @@ class PluginMessage:
         "同一只库有两处钉了不同版本，按先读到的保留：{name}（留 {kept}，让 {skipped}）"
     )
 
-    # 用：ui._guide._maintain 同步进度窗标题
+    # 用：ui._guide._maintain 环境维护菜单与进度窗标题共用
     PROGRESS_SYNC = "同步重建环境"
 
     # 用：ui._guide._maintain 环境维护下拉三项，ui._guide._form 新建窗那颗钮同串
     MENU_PLATFORM = "管理平台组件"
-    MENU_SYNC = "同步重建环境"
-    MENU_CACHE = "清理下载缓存"
 
     # 用：ui._guide._maintain 清缓存大警告
     CACHE_WARNING = (
         "确定要清空 uv 下载缓存吗？\n清空后下次装库或同步需重新联网下载，耗时较长"
     )
 
-    # 用：ui._guide._maintain 清缓存进度窗标题
+    # 用：ui._guide._maintain 环境维护菜单与进度窗标题共用
     PROGRESS_CACHE = "清理下载缓存"
 
     # 用：ui._guide._progress 进度窗底栏按钮两态

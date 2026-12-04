@@ -58,7 +58,6 @@ from finshin_sdk.contracts import (
 )
 from finshin_sdk.domain.config import ConfigRef
 from finshin_sdk.domain.ids import PlatformCode
-from system.plugin_roster import BUNDLED_PLUGINS_PKG
 from utils.plugin import _register
 
 
@@ -84,7 +83,7 @@ def _register_modules(modules: dict[str, object], names: list[str]):
     """
 
     def fake_import(full: str) -> object:
-        found = modules[full.rsplit(".", 1)[-1]]
+        found = modules[full.split(".", 1)[0]]
         if isinstance(found, Exception):
             raise found
         return found
@@ -94,7 +93,9 @@ def _register_modules(modules: dict[str, object], names: list[str]):
     manifests = [
         SimpleNamespace(
             name=name,
-            module=f"{BUNDLED_PLUGINS_PKG}.{name}",
+            module=name,
+            entry=name,
+            bundled=False,
             declaration=SimpleNamespace(help=()),
         )
         for name in names
@@ -155,7 +156,7 @@ def _plugin(name: str = "Fake", **fields: object) -> SimpleNamespace:
         },
     )
     entry.__module__ = name
-    return SimpleNamespace(__name__=name, FakePlugin=entry)
+    return SimpleNamespace(__name__=name, Plugin=entry)
 
 
 def _bare_module(name: str = "Bare", **extra: object) -> SimpleNamespace:
@@ -242,9 +243,7 @@ class TestCollectBackgrounds(unittest.TestCase):
     def test_module_missing_kinds(self) -> None:
         """插件本身缺席与内部缺依赖记成两种异常"""
         modules = {
-            "gone": ModuleNotFoundError(
-                f"No module named '{BUNDLED_PLUGINS_PKG}.gone'"
-            ),
+            "gone": ModuleNotFoundError("No module named 'gone'"),
             "deps": ModuleNotFoundError("No module named 'numpy'"),
             "good": _plugin(),
         }
@@ -471,87 +470,6 @@ class TestServiceDispatchesStart(unittest.IsolatedAsyncioTestCase):
         await service._polling_task()
 
         self.assertEqual(adapter.closed, 1)
-
-    def test_two_entry_classes_are_refused(self) -> None:
-        """模块里两只入口类即记失败，装载侧不猜用哪只
-
-        - 这条红了说明取第一只就算数，插件会静默少一半能力
-        """
-        first = _plugin(name="two")
-        second = type("SecondPlugin", (BasePlugin,), {})
-        second.__module__ = "two"
-        modules = {
-            "bad": SimpleNamespace(
-                __name__="two", FakePlugin=first.FakePlugin, SecondPlugin=second
-            ),
-            "good": _plugin(),
-        }
-
-        (report, _, _, _), routers = _register_modules(modules, ["bad", "good"])
-
-        self.assertIsInstance(report[0][1], PluginEntryError)
-        self.assertIn("入口类有 2 只", report[0][1].detail)
-        self.assertIsNone(report[1][1])
-
-
-class TestAIPluginDeclares(unittest.TestCase):
-    """回归点 6"""
-
-    def test_cleanup_loop_is_declared(self) -> None:
-        """AI 插件把清理循环、问答动作与配置订阅交进契约"""
-        from bundled.ai import AIPlugin
-        from bundled.ai._config import MODEL_ITEM, PluginKeys, PluginSections
-        from bundled.ai.core import purge_on_persona_changed
-        from bundled.ai.services import cleanup_loop, wake_cleanup
-
-        plugin = AIPlugin()
-        plugin.bind_config(SimpleNamespace(data_dir=Path("data")))
-        contract = plugin.contract()
-        config = plugin._config
-        self.assertEqual(len(contract.loops), 1)
-        self.assertIs(contract.loops[0].func, cleanup_loop)
-        self.assertEqual(contract.loops[0].args, (config,))
-        self.assertEqual(len(contract.actions), 1)
-        self.assertEqual(
-            [(item.moment, item.covers) for item in contract.subscriptions],
-            [
-                (Moment.ENGINE_STARTING, ()),
-                (
-                    Moment.CONFIG_APPLIED,
-                    (ConfigRef(PluginSections.CHAT, PluginKeys.PERSONA),),
-                ),
-                (
-                    Moment.CONFIG_APPLIED,
-                    (
-                        MODEL_ITEM,
-                        ConfigRef(PluginSections.DATA, PluginKeys.RECORD_KEEP),
-                        ConfigRef(PluginSections.DATA, PluginKeys.CHECK_INTERVAL),
-                    ),
-                ),
-            ],
-        )
-        self.assertIs(contract.subscriptions[1].run.func, purge_on_persona_changed)
-        self.assertEqual(contract.subscriptions[1].run.args, (config,))
-        self.assertIs(contract.subscriptions[2].run.func, wake_cleanup)
-        self.assertEqual(contract.subscriptions[2].run.args, (config,))
-        self.assertEqual(contract.actions[0].kind, "ai.chat")
-        self.assertEqual(contract.actions[0].run.args, (config,))
-
-
-class TestHelpPluginDeclares(unittest.TestCase):
-    """回归点：帮助图预热由时机驱动，不在导入期动手"""
-
-    def test_help_subscribes_before_engine_run(self) -> None:
-        """帮助插件交出三条路由，并订阅引擎开跑前"""
-        from bundled.help import HelpPlugin
-
-        plugin = HelpPlugin()
-        contract = plugin.contract()
-        self.assertEqual(len(contract.routes), 3)
-        self.assertEqual(
-            [item.moment for item in contract.subscriptions],
-            [Moment.ENGINE_STARTING],
-        )
 
 
 if __name__ == "__main__":

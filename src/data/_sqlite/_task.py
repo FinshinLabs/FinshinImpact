@@ -26,6 +26,8 @@ from finshin_sdk.dto import (
     TaskRequestDTO,
 )
 
+from ._base import SqliteRepositoryBase
+
 # 任务行的读取列，与仓储返回值一一对应
 _TASK_COLUMNS = "principal, kind, status, source_ref, payload"
 
@@ -38,11 +40,8 @@ _ALLOWED_TRANSITIONS: dict[TaskStatus, frozenset[TaskStatus]] = {
 }
 
 
-class SqliteTaskRepository(TaskRepository):
+class SqliteTaskRepository(SqliteRepositoryBase, TaskRepository):
     """任务仓储的 SQLite 实装"""
-
-    def __init__(self, conn: aiosqlite.Connection) -> None:
-        self._conn = conn
 
     async def insert(self, request: TaskRequestDTO) -> TaskDTO:
         """落库新任务

@@ -1,6 +1,6 @@
 """外部代码引用范围测试
 
-- 覆盖随包树不查、干净的外部件放行、引了本体即报出引了谁与出处
+- 覆盖干净的外部件放行、引了本体即报出引了谁与出处
 - 覆盖标准库与相对导入不查
 - 覆盖 tests 目录里的用例不参与装载即不查
 - 覆盖界面库对两边都禁、平台框架只对插件禁
@@ -27,7 +27,6 @@ from adapter_presence import adapter_present
 from exceptions import AdapterImportError, PluginImportError
 from finshin_sdk.domain.ids import PlatformCode
 from services.adapter_manifest import load_adapter_manifests
-from system.plugin_roster import BUNDLED_PLUGINS_PKG
 from utils.external_scope import check_external_imports
 
 _ADAPTER_LOADED = adapter_present()
@@ -66,14 +65,6 @@ class _TempPackage(unittest.TestCase):
 class TestExternalImports(_TempPackage):
     """引用范围判据"""
 
-    def test_bundled_root_is_not_checked(self) -> None:
-        """随包树直接放过，目录不在盘上也不报错
-
-        - 这条红了说明放行按恒启用表挑人，新加的随包件会被误拦
-        """
-        module = f"{BUNDLED_PLUGINS_PKG}.inner"
-        check_external_imports("inner", module, PluginImportError, BUNDLED_PLUGINS_PKG)
-
     def test_clean_package_passes(self) -> None:
         """只引接口包与标准库的外部件放行"""
         name = self._make(
@@ -83,7 +74,7 @@ class TestExternalImports(_TempPackage):
                 "entry.py": "from . import json as _json\n",
             },
         )
-        check_external_imports("clean", name, AdapterImportError, "clean_root")
+        check_external_imports("clean", name, AdapterImportError)
 
     def test_body_import_is_named(self) -> None:
         """引了本体内部即报出引了谁与落在哪份文件哪一行"""
@@ -130,7 +121,7 @@ class TestExternalImports(_TempPackage):
             {"__init__.py": "import json\n\nfrom PySide6 import QtCore\n"},
         )
         with self.assertRaises(PluginImportError) as ctx:
-            check_external_imports("gui", name, PluginImportError, BUNDLED_PLUGINS_PKG)
+            check_external_imports("gui", name, PluginImportError)
         self.assertEqual(ctx.exception.where, "__init__.py:3")
 
     def test_platform_framework_is_forbidden_for_plugin_only(self) -> None:
@@ -145,11 +136,7 @@ class TestExternalImports(_TempPackage):
         check_external_imports("tg", name, AdapterImportError)
         with self.assertRaises(PluginImportError) as ctx:
             check_external_imports(
-                "plug",
-                name,
-                PluginImportError,
-                BUNDLED_PLUGINS_PKG,
-                extra_forbidden=("aiogram",),
+                "plug", name, PluginImportError, extra_forbidden=("aiogram",)
             )
         self.assertEqual(ctx.exception.target, "aiogram")
 

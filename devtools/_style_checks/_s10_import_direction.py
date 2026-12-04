@@ -7,12 +7,16 @@
 from __future__ import annotations
 
 import ast
+from functools import partial
 from typing import TYPE_CHECKING
 
 from ._common import Finding
+from ._shared import finding
 
 if TYPE_CHECKING:
     from ._common import FileData
+
+_f = partial(finding, "导入")
 
 
 def check(files: list[FileData]) -> list[Finding]:
@@ -76,8 +80,3 @@ def _from_violation(file: FileData, node: ast.ImportFrom, top: str) -> list[Find
             )
         ]
     return []
-
-
-def _f(file: FileData, line: int, message: str, hard: bool) -> Finding:
-    """构造本分节违规条目"""
-    return Finding("导入", file.rel, line, message, hard)

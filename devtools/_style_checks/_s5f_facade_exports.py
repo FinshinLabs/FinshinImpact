@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import ast
+from functools import partial
 from typing import TYPE_CHECKING
 
 from ._common import Finding, ImportGraph
@@ -22,11 +23,15 @@ from ._s5f_consumers import (
     is_subrepo_name,
     lazy_targets,
     orphan_export_findings,
+    outside_production_consumers,
     unused_private_import_findings,
 )
+from ._shared import finding
 
 if TYPE_CHECKING:
     from ._common import FileData
+
+_f = partial(finding, "命名与门面导出")
 
 
 def check(files: list[FileData], graph: ImportGraph) -> list[Finding]:
@@ -44,25 +49,8 @@ def check(files: list[FileData], graph: ImportGraph) -> list[Finding]:
 
 
 def _outside_consumers(graph: ImportGraph, target: str) -> set[str]:
-    """包外消费者集合，工具侧直连的不计
-
-    - devtools 消费方不计入 src 符号的转正，但 devtools 自家树互用是真消费者
-    """
-    package = target.rpartition(".")[0]
-    target_devtools = target in graph.devtools_modules
-    consumers = graph.consumers.get(target, {})
-    result: set[str] = set()
-    for module in consumers:
-        if module in {target, package}:
-            continue
-        if module.rpartition(".")[0] == package:
-            continue
-        if module in graph.devtools_modules and not target_devtools:
-            continue
-        if _is_ancestor_package(module, package):
-            continue
-        result.add(module)
-    return result
+    """包外消费者集合"""
+    return set(outside_production_consumers(graph, target, target.rpartition(".")[0]))
 
 
 def _is_ancestor_package(module: str, package: str) -> bool:
@@ -261,8 +249,3 @@ def _check_all_declared(files: list[FileData]) -> list[Finding]:
                     ),
                 )
     return findings
-
-
-def _f(file: FileData, line: int, message: str, hard: bool) -> Finding:
-    """构造本分节违规条目"""
-    return Finding("命名与门面导出", file.rel, line, message, hard)

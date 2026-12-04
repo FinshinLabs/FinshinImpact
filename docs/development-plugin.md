@@ -48,6 +48,8 @@ DECLARATION = PluginDeclaration(
 - 宿主实例化入口类后，把扫描好的 `PluginDeclaration` 赋给插件实例的 `declaration`。插件不 import 根上的 `declaration.py`，命令绑定用 `self.declaration`，帮助图由宿主按同一份声明生成。
 - 恒启用与加载档位由本体随包表决定，表里没有的按常规档，外部插件一律常规档，注册序列与帮助图自动消费声明。
 - 本插件独有顶层库写在同目录 `pyproject.toml` 的 `[project].dependencies` 里并 pin 版本。
+- `assets` 只收「模块名 资源名」两段式可安装资源，如 `("playwright chromium",)`，由启动结算逐条安装。
+- 模板等随代码目录的文件不走 `assets`，用 `FieldSpec.template` 按相对代码目录的路径引用。
 - 外部插件 `[project].name` 必须写成 `finshin-plugin-<目录名>`，`dependencies` 必须写明 `finshin-sdk` 区间，缺声明、没写区间或本机不在区间即不加载，日志写明插件名、要求区间与本机版本。
 - 随包插件取目录名，不查接口包区间，依赖写在项目根 `pyproject.toml`。
 - 命令可见性由 `SectionHelp.commands` 决定，未写贡献的命令按未知命令拦截。

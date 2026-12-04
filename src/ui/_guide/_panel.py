@@ -25,7 +25,6 @@ from services.env_setup.deps_install import install_deps
 from services.env_setup.deps_manifest import (
     catalog_digest,
     load_manifests,
-    plugins_roots,
     shadowed_manifests,
 )
 from services.env_setup.deps_startup import missing_global
@@ -34,11 +33,7 @@ from services.env_setup.toolchain import dev_mode
 from skin.messages import DialogMessage, PluginMessage
 from skin.qss import build_bootstrap_qss
 from skin.theme import GLOBAL, PANEL, ButtonStyle, ObjectName
-from system.plugin_roster import (
-    BUNDLED_PLUGINS,
-    is_plugin_enabled,
-    resolve_claims,
-)
+from system.plugin_roster import is_plugin_enabled, resolve_claims
 from system.plugin_state import (
     StateKeys,
     load_instance_enabled,
@@ -134,12 +129,9 @@ class _PluginPanelDialog(BaseDialog):
         self._list.clear()
         self._manifests = []
         self._titles = {}
-        roots = plugins_roots()
-        if not roots:
-            return
 
         enabled = load_instance_enabled(state_path_of(self._code), StateKeys.ENABLED)
-        self._manifests = load_manifests(roots)
+        self._manifests = load_manifests()
         self._titles = {
             manifest.name: manifest.declaration.title or manifest.name
             for manifest in self._manifests
@@ -150,7 +142,7 @@ class _PluginPanelDialog(BaseDialog):
             name = manifest.name
             lines = clash_lines(conflicts.get(name, ()), self._titles)
             self._add_row(manifest, is_plugin_enabled(name, enabled), lines)
-        for loser, winner in shadowed_manifests(roots):
+        for loser, winner in shadowed_manifests():
             clash = [PluginMessage.CONFLICT_NAME.format(claimant=self._titles[winner])]
             self._add_row(loser, False, clash, winner, PluginMessage.BTN_DUP_NAME)
 
@@ -187,7 +179,7 @@ class _PluginPanelDialog(BaseDialog):
 
         - 名称与说明由插件作者自写，宽度放不下即循环滚，全文挂悬浮提示
         """
-        bundled = manifest.name in BUNDLED_PLUGINS
+        bundled = manifest.bundled
         title = manifest.declaration.title or manifest.name
 
         row = QWidget()
@@ -243,7 +235,7 @@ class _PluginPanelDialog(BaseDialog):
             item = self._list.item(row)
             manifest = item.data(ROLE_MANIFEST)
             name = manifest.name
-            if item.data(_ROLE_NAME_TAKEN) or name in BUNDLED_PLUGINS:
+            if item.data(_ROLE_NAME_TAKEN) or manifest.bundled:
                 continue
             lines = clash_lines(conflicts.get(name, ()), self._titles)
             if lines == item.data(_ROLE_LINES):
@@ -266,10 +258,7 @@ class _PluginPanelDialog(BaseDialog):
         for row in range(self._list.count()):
             item = self._list.item(row)
             manifest = item.data(ROLE_MANIFEST)
-            if (
-                not isinstance(manifest, PluginManifestDTO)
-                or manifest.name in BUNDLED_PLUGINS
-            ):
+            if not isinstance(manifest, PluginManifestDTO) or manifest.bundled:
                 continue
             if self._row_checked(item):
                 names.append(manifest.name)
@@ -282,8 +271,8 @@ class _PluginPanelDialog(BaseDialog):
         - 补装失败不挡保存，下次启动会重试
         """
         enabled = self._checked_names()
-        roots = plugins_roots()
-        catalog = catalog_digest(load_manifests(roots)) if roots else ""
+        manifests = load_manifests()
+        catalog = catalog_digest(manifests) if manifests else ""
         save_state(state_path_of(self._code), enabled, catalog)
         if not dev_mode():
             missing = missing_global()

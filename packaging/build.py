@@ -28,6 +28,7 @@ from pack_spec import (
     PackLayout,
     attach_source_path,
     local_version,
+    project_name,
     release_mirrors,
     remote_sdk_digest,
     sdk_version,
@@ -35,6 +36,9 @@ from pack_spec import (
 )
 
 _PACKAGING_DIR = "packaging"
+
+# 内置插件源码仓根，构建按干净树就地打 wheel
+_BUNDLED_ROOT = ROOT / "finshin" / "bundled"
 
 # 应用图标取自 assets/app.ico，exe 与 GUI 任务栏共用这只
 _ICON = ROOT / "assets" / PackLayout.ICON
@@ -203,8 +207,8 @@ def _refuse_leftovers(stage: Path) -> None:
         raise RuntimeError("发布物里有版本控制条目：" + "、".join(offenders))
 
 
-def _check_sdk_pin() -> None:
-    """核接口包钉死的版本能取到且与 GitHub 指纹一致
+def _place_sdk_wheel(seed: Path) -> Path:
+    """核接口包钉死的版本并放进随包 wheel 目录
 
     - 走镜像取一次附件，核 release 自报的 sha256，不符即中止并点名版本
     """
@@ -217,20 +221,71 @@ def _check_sdk_pin() -> None:
     name = sdk_wheel_name(version)
     urls = mirror_sources(SDK_RELEASE_URL.format(ver=version), release_mirrors())
     print(f"核验接口包 v{version}…")
-    with tempfile.TemporaryDirectory(prefix="finshin-sdk-") as tmp:
-        try:
-            net_channel.download_verified(urls, Path(tmp) / name, digest)
-        except RuntimeError as e:
-            raise SystemExit(f"接口包 v{version} 核验失败：{e}") from e
+    try:
+        net_channel.download_verified(urls, seed / name, digest)
+    except RuntimeError as e:
+        raise SystemExit(f"接口包 v{version} 核验失败：{e}") from e
+    return seed / name
+
+
+def _uv_exe() -> str:
+    """构建机上的 wheel 打包器，与开发工具清单同一只 uv"""
+    beside = Path(sys.executable).with_name("uv.exe")
+    return str(beside) if beside.is_file() else "uv"
+
+
+def _git_clean(repo: Path) -> bool:
+    """子仓工作树没有未提交改动"""
+    out = subprocess.run(
+        ["git", "-C", str(repo), "status", "--porcelain"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    return not out.strip()
+
+
+def _build_bundled_wheels(seed: Path) -> list[Path]:
+    """按干净树把内置件打成 wheel 放进随包 wheel 目录
+
+    - 子仓树不净即中止，产物会混进未定稿代码
+    - 产出的 wheel 文件名对不上声明里的项目名与版本即中止
+    """
+    repos = sorted(p for p in _BUNDLED_ROOT.iterdir() if p.is_dir())
+    if not repos:
+        raise SystemExit(f"找不到内置插件源码仓：{_BUNDLED_ROOT}")
+    built: list[Path] = []
+    for repo in repos:
+        if not _git_clean(repo):
+            raise SystemExit(
+                f"内置插件仓 {repo.relative_to(ROOT)} 树不净，先提交再构建"
+            )
+        name = project_name(repo)
+        version = local_version(repo)
+        subprocess.run(
+            [_uv_exe(), "build", "--wheel", "--out-dir", str(seed), str(repo)],
+            check=True,
+        )
+        wheel = seed / f"{name.replace('-', '_')}-{version}-py3-none-any.whl"
+        if not wheel.is_file():
+            raise SystemExit(f"内置插件 {name} 构建产出缺 {wheel.name}")
+        built.append(wheel)
+
+    # uv 在输出目录放一只忽略 wheel 的 .gitignore，随包发出去没有意义
+    (seed / ".gitignore").unlink(missing_ok=True)
+    return built
 
 
 def _assemble(launcher_dir: Path) -> Path:
     """组装发布目录并压缩为 zip"""
-    _check_sdk_pin()
     version = local_version(ROOT)
     if STAGE.exists():
         shutil.rmtree(STAGE)
     STAGE.mkdir(parents=True)
+    seed = STAGE / PackLayout.SEED_WHEEL_DIR
+    seed.mkdir()
+    _place_sdk_wheel(seed)
+    _build_bundled_wheels(seed)
 
     for name in _COPY_DIRS:
         src = ROOT / name

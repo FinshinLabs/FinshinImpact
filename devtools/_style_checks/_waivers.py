@@ -11,9 +11,8 @@ from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from pathlib import Path
 
-from ._common import Finding
+from ._common import SECTIONS, Finding
 
-_SPLIT_SECTION = "拆分粒度"
 _FILE_SIZE_PREFIX = "单文件"
 
 
@@ -50,7 +49,7 @@ def _file_size_finding(finding: Finding) -> bool:
 
     - 罩住等于给那个文件永久关掉阈值，越该拆越没声
     """
-    return finding.section == _SPLIT_SECTION and finding.message.startswith(
+    return finding.section == SECTIONS[1] and finding.message.startswith(
         _FILE_SIZE_PREFIX
     )
 

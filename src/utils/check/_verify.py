@@ -29,7 +29,7 @@ _EmitCallback = Callable[[dict], None]
 _StopCheckCallback = Callable[[], bool]
 
 
-def _never_stop() -> bool:
+def never_stop() -> bool:
     """默认停止回调"""
     # 永不中断
     return False
@@ -95,7 +95,7 @@ async def _run_channels(
     - 选定后取消其余探测，未采用的标为跳过
     - 收到中止请求时整轮停下，不发终态帧
     """
-    stop = stop_check or _never_stop
+    stop = stop_check or never_stop
     order = list(channels)
     if not order:
         return ProbeOutcome()

@@ -14,14 +14,13 @@ from ._common import Finding
 if TYPE_CHECKING:
     from ._common import FileData
 
-# 地址的家：本体一份、启动器两份、构建原料清单一份、配置默认值与文案示例各一处
+# 地址的家：本体一份、打包规格与构建原料各一份、文案示例一处。旧配置迁移与扫描器用例另计
 # 旧配置迁移补回 dev8 默认地址一处
 # 扫描器自己的判据串与用例夹具里的假地址同属合法写法
 _LINK_HOMES: tuple[str, ...] = (
     "system/links.py",
     "pack_spec.py",
     "pack_fetch.py",
-    "AI/config.py",
     "skin/messages",
     "system/migrations",
     "_style_checks",

@@ -10,9 +10,11 @@ from __future__ import annotations
 
 import ast
 import re
+from functools import partial
 from typing import TYPE_CHECKING
 
 from ._common import Finding
+from ._shared import docstring_node, finding, is_main_guard
 
 if TYPE_CHECKING:
     from ._common import FileData
@@ -37,6 +39,8 @@ _DECORATION_RE = re.compile(rf"[=\-*~─—_]{{{_DECORATION_MIN},}}(?![\w])")
 # 词表项容许的拼接字数，超出即视为说明句而非标题
 _TITLE_SLACK = 4
 _SENTENCE_RE = re.compile(r"[，。：；,.;]")
+
+_f = partial(finding, "文件骨架")
 
 
 def check(files: list[FileData]) -> list[Finding]:
@@ -72,7 +76,7 @@ def _check_first_line(file: FileData) -> list[Finding]:
 
 def _check_module_docstring(file: FileData) -> list[Finding]:
     """模块 docstring 检查"""
-    node = _module_docstring_node(file)
+    node = docstring_node(file.tree)
     if node is None:
         return [_f(file, 1, "缺少模块 docstring", hard=False)]
     findings: list[Finding] = []
@@ -88,20 +92,6 @@ def _check_module_docstring(file: FileData) -> list[Finding]:
                 _f(file, line, f"模块 docstring 详情行未以 `-` 起头：{raw}", hard=False)
             )
     return findings
-
-
-def _module_docstring_node(file: FileData) -> ast.Constant | None:
-    """取模块 docstring 字面量节点"""
-    if not file.tree.body:
-        return None
-    first = file.tree.body[0]
-    if (
-        isinstance(first, ast.Expr)
-        and isinstance(first.value, ast.Constant)
-        and isinstance(first.value.value, str)
-    ):
-        return first.value
-    return None
 
 
 def _check_section_titles(file: FileData) -> list[Finding]:
@@ -134,7 +124,7 @@ def _check_main_entry(file: FileData) -> list[Finding]:
     main_nodes = [
         node
         for node in file.tree.body
-        if isinstance(node, ast.If) and _is_name_main(node.test)
+        if isinstance(node, ast.If) and is_main_guard(node.test)
     ]
     if not main_nodes:
         return []
@@ -151,17 +141,3 @@ def _check_main_entry(file: FileData) -> list[Finding]:
             ),
         ]
     return []
-
-
-def _is_name_main(test: ast.expr) -> bool:
-    """判断 if 测试是否为 __name__ == '__main__'"""
-    return (
-        isinstance(test, ast.Compare)
-        and isinstance(test.left, ast.Name)
-        and test.left.id == "__name__"
-    )
-
-
-def _f(file: FileData, line: int, message: str, hard: bool) -> Finding:
-    """构造本分节违规条目"""
-    return Finding("文件骨架", file.rel, line, message, hard)

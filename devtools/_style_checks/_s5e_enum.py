@@ -8,9 +8,11 @@
 from __future__ import annotations
 
 import ast
+from functools import partial
 from typing import TYPE_CHECKING
 
 from ._common import Finding
+from ._shared import finding
 
 if TYPE_CHECKING:
     from ._common import FileData
@@ -19,6 +21,8 @@ if TYPE_CHECKING:
 _VALUE_BASES: frozenset[str] = frozenset({"StrEnum", "IntEnum"})
 _ALL_BASES: frozenset[str] = _VALUE_BASES | {"Enum", "Flag", "IntFlag"}
 _ORDER_OPS: tuple[type[ast.cmpop], ...] = (ast.Lt, ast.Gt, ast.LtE, ast.GtE)
+
+_f = partial(finding, "枚举")
 
 
 def check(files: list[FileData]) -> list[Finding]:
@@ -174,8 +178,3 @@ def _int_literal(value: ast.expr) -> int | None:
             return None
         return value.value
     return None
-
-
-def _f(file: FileData, line: int, message: str, hard: bool) -> Finding:
-    """构造枚举分节违规条目"""
-    return Finding("枚举", file.rel, line, message, hard)

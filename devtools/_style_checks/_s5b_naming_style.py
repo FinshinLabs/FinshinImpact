@@ -9,17 +9,25 @@
 from __future__ import annotations
 
 import ast
-import re
+from functools import partial
 from typing import TYPE_CHECKING
 
 from ._common import Finding
+from ._shared import (
+    UPPER_CONST_RE,
+    camel_to_upper,
+    comment_above,
+    comments_between,
+    finding,
+)
 
 if TYPE_CHECKING:
     from ._common import FileData
 
 # 命名风格阈值
 _SCATTER_MIN = 3  # 规范"攒够三五件即收"取下限
-_CONSTANT_NAME = re.compile(r"_*[A-Z][A-Z0-9_]*")
+
+_f = partial(finding, "命名与门面导出")
 
 
 def check_style(files: list[FileData]) -> list[Finding]:
@@ -56,20 +64,20 @@ def _is_plain_assign(node: ast.stmt) -> bool:
     if isinstance(node, ast.Assign):
         if len(node.targets) != 1 or not isinstance(node.targets[0], ast.Name):
             return False
-        return bool(_CONSTANT_NAME.fullmatch(node.targets[0].id))
+        return bool(UPPER_CONST_RE.fullmatch(node.targets[0].id))
     return (
         isinstance(node, ast.AnnAssign)
         and isinstance(node.target, ast.Name)
-        and bool(_CONSTANT_NAME.fullmatch(node.target.id))
+        and bool(UPPER_CONST_RE.fullmatch(node.target.id))
     )
 
 
 def _run_commented(file: FileData, run: list[ast.stmt]) -> bool:
     """连续段内或紧邻上方存在整行注释即视为已分组"""
     first, last = run[0], run[-1]
-    if any(first.lineno <= line <= last.lineno for line in file.comments):
-        return True
-    return (first.lineno - 1) in file.comments
+    return comments_between(file, first.lineno - 1, last.lineno + 1) or comment_above(
+        file, first.lineno
+    )
 
 
 def _scatter_finding(file: FileData, run: list[ast.stmt]) -> Finding:
@@ -102,7 +110,7 @@ def _check_class_domain_prefix(file: FileData) -> list[Finding]:
     for node in ast.walk(file.tree):
         if not isinstance(node, ast.ClassDef):
             continue
-        prefix = _camel_to_upper(node.name)
+        prefix = camel_to_upper(node.name)
         for item in node.body:
             names: list[ast.expr] = []
             if isinstance(item, ast.Assign):
@@ -122,11 +130,6 @@ def _check_class_domain_prefix(file: FileData) -> list[Finding]:
                         ),
                     )
     return findings
-
-
-def _camel_to_upper(name: str) -> str:
-    """驼峰转下划线大写"""
-    return re.sub(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", "_", name).upper()
 
 
 def _check_dto_suffix(file: FileData) -> list[Finding]:
@@ -194,8 +197,3 @@ def _member_names(item: ast.stmt) -> list[tuple[str, int]]:
     if isinstance(item, ast.AnnAssign) and isinstance(item.target, ast.Name):
         return [(item.target.id, item.lineno)]
     return []
-
-
-def _f(file: FileData, line: int, message: str, hard: bool) -> Finding:
-    """构造本分节违规条目"""
-    return Finding("命名与门面导出", file.rel, line, message, hard)

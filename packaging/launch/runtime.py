@@ -1,9 +1,12 @@
 """运行环境补齐
 
 - 接口包按钉死的版本取件，指纹对 GitHub 附件自报值
+- 断网时随包那份按自身指纹收
+- 内置三只与接口包同放 `_finshin`，一次装齐
 - 解压嵌入式 Python、放开 site、部署 uv、装依赖
 - 已装且清单未变即免装，失败保缓存供续装命中
 - 接口件同版本照装，本机更高的版本不许被压回去
+- 内置件装完再核一次，缺一只即报名字并停启动
 """
 
 import shutil
@@ -33,6 +36,17 @@ _SETTING_INDEX = "uv-index-urls"
 _SETTING_CACHE = "uv-cache-dir"
 _WHEEL_SUFFIX = ".whl"
 _WHEEL_GLOB = f"*{_WHEEL_SUFFIX}"
+_SDK_FILE_PREFIX = "finshin_sdk-"
+_SDK_WHEEL_GLOB = f"{_SDK_FILE_PREFIX}*{_WHEEL_SUFFIX}"
+
+# 随包内置件，发布包必须装齐三只，缺一只即停启动
+_BUNDLED_DISTS = (
+    "finshin-bundled-help",
+    "finshin-bundled-grant",
+    "finshin-bundled-ai",
+)
+_BUNDLED_PREFIX = "finshin-bundled-"
+_BUNDLED_FILE_PREFIX = "finshin_bundled_"
 
 # 运行环境里已装件的落点与命名形态
 _SITE_PACKAGES = Path(PackLayout.SITE_PACKAGES)
@@ -47,11 +61,20 @@ def _fail_install(text: str) -> NoReturn:
 
 
 def _seed_wheels(root: Path) -> list[Path]:
-    """待装接口件的 wheel，按文件名升序
+    """待装 wheel，含接口包与内置件，按文件名升序
 
-    - 启动器按钉死的版本取件后落在包根 `_sdk`
+    - 启动器取件与构建组装都落在包根 `_finshin`
     """
-    return sorted((root / PackLayout.SDK_WHEEL_DIR).glob(_WHEEL_GLOB))
+    return sorted((root / PackLayout.SEED_WHEEL_DIR).glob(_WHEEL_GLOB))
+
+
+def _bundled_wheels(root: Path) -> list[Path]:
+    """`_finshin` 里的内置件 wheel，按文件名升序"""
+    return [
+        wheel
+        for wheel in _seed_wheels(root)
+        if wheel.name.startswith(_BUNDLED_FILE_PREFIX)
+    ]
 
 
 def _name_and_version(stem: str) -> tuple[str, str]:
@@ -93,12 +116,17 @@ def _sdk_dist(version: str) -> str:
     return _name_and_version(wheel[: -len(_WHEEL_SUFFIX)])[0]
 
 
-def _sdk_line(version: str, digest: str) -> str:
-    """接口包在免装指纹里的那一行
+def _dist_line(distribution: str, version: str, digest: str) -> str:
+    """发行件在免装指纹里的那一行
 
     - 版本与指纹一并记下，供下次启动比对
     """
-    return f"{_sdk_dist(version)}=={version}#{digest}"
+    return f"{distribution}=={version}#{digest}"
+
+
+def _sdk_line(version: str, digest: str) -> str:
+    """接口包在免装指纹里的那一行"""
+    return _dist_line(_sdk_dist(version), version, digest)
 
 
 def _installed_sdk_digest(lines: list[str], version: str) -> str:
@@ -111,25 +139,82 @@ def _installed_sdk_digest(lines: list[str], version: str) -> str:
     return ""
 
 
+def _stamped_bundled(lines: list[str]) -> list[tuple[str, str, str]]:
+    """已装标记里记下的内置件行，按名升序
+
+    - 只认三只内置件名，标记里缺的那只不补
+    """
+    found: list[tuple[str, str, str]] = []
+    for line in lines:
+        dist, sep, rest = line.partition("==")
+        version, marker, digest = rest.partition("#")
+        if sep and marker and dist in _BUNDLED_DISTS:
+            found.append((dist, version, digest))
+    return sorted(found)
+
+
+def _bundled_plan(root: Path, lines: list[str]) -> list[tuple[str, str, str]]:
+    """本次该装的内置件名、版本与指纹
+
+    - `_finshin` 里有内置 wheel 时以它们为准，指纹现算
+    - 装成后目录已删，沿用上次装成的标记行
+    """
+    wheels = _bundled_wheels(root)
+    if not wheels:
+        return _stamped_bundled(lines)
+    from system.digest import file_digest
+
+    plan: list[tuple[str, str, str]] = []
+    for wheel in wheels:
+        name, version = _name_and_version(wheel.stem)
+        plan.append((name, version, file_digest(wheel)))
+    return plan
+
+
+def _missing_bundled(
+    installed: dict[str, str], plan: list[tuple[str, str, str]]
+) -> list[str]:
+    """三只内置件里没装上或版本不符的名字"""
+    wanted = {name: version for name, version, _ in plan}
+    return [
+        dist
+        for dist in _BUNDLED_DISTS
+        if wanted.get(dist) is None or installed.get(dist, "") != wanted[dist]
+    ]
+
+
+def _satisfied(wheel: Path, installed: dict[str, str]) -> bool:
+    """这只 wheel 要不要留在装单外
+
+    - 接口包：本机已装更高就不压回去
+    - 内置件：版本一致才留下，本机更高也照装
+    """
+    name, wanted = _name_and_version(wheel.stem)
+    if name.startswith(_BUNDLED_PREFIX):
+        return installed.get(name, "") == wanted
+    return _already_enough(wheel, installed)
+
+
 def _install_plan(root: Path) -> list[str]:
     """交给 uv 的装单
 
-    - 接口件按路径喂 uv，本机已装高于那版才不进装单
+    - 接口包与内置件按路径喂 uv
+    - 接口包本机已装更高、内置件本机同版本才不进装单
     """
     installed = _installed_versions(root / PackLayout.RUNTIME_DIR)
     pending = _seed_wheels(root)
-    wanted = [wheel for wheel in pending if not _already_enough(wheel, installed)]
+    wanted = [wheel for wheel in pending if not _satisfied(wheel, installed)]
 
     return [*dependencies(root), *(str(wheel) for wheel in wanted)]
 
 
 def _drop_seeds(root: Path) -> None:
-    """装成功后删掉接口件那一份
+    """装成功后删掉随包 wheel 目录
 
     - 整目录删，装过之后没人再读它
     - 失败路径不走到这里，留下的件供下次续装命中
     """
-    shutil.rmtree(root / PackLayout.SDK_WHEEL_DIR, ignore_errors=True)
+    shutil.rmtree(root / PackLayout.SEED_WHEEL_DIR, ignore_errors=True)
 
 
 def _installed_lines(runtime: Path) -> list[str]:
@@ -202,9 +287,10 @@ def _uv_with_index_retry(
 
 
 def _fetch_sdk(root: Path, version: str, digest: str) -> str:
-    """把钉死的接口包取到包根 `_sdk`，交出核过的指纹
+    """把钉死的接口包取到 `_finshin`，交出核过的指纹
 
-    - 盘上有同指纹的件就复用
+    - 盘上有件且对得上远端指纹就复用，断网时按随包那份自身指纹收
+    - 对不上时只清接口件，内置件不动
     - 逐源下载并核指纹，不符换下一源
     - 指纹取不到或全源坏时提示恢复网络后续装
     """
@@ -212,16 +298,21 @@ def _fetch_sdk(root: Path, version: str, digest: str) -> str:
     from system.links import mirror_sources
 
     name = sdk_wheel_name(version)
-    target = root / PackLayout.SDK_WHEEL_DIR / name
-    if digest and target.is_file() and file_digest(target) == digest:
-        print(f"接口包 {name} 已在，跳过下载")
-        return digest
+    seed = root / PackLayout.SEED_WHEEL_DIR
+    target = seed / name
+    if target.is_file():
+        local = file_digest(target)
+        if local and (not digest or local == digest):
+            print(f"接口包 {name} 已在，跳过下载")
+            return local
     if not digest:
         _fail_install("取不到接口包附件的指纹\n恢复网络后重新双击即可续装")
 
     # 旧件留着会和新件一起喂给 uv，同包两版装不进同一个环境
-    shutil.rmtree(root / PackLayout.SDK_WHEEL_DIR, ignore_errors=True)
-    target.parent.mkdir(parents=True, exist_ok=True)
+    # 内置件不属接口包，只清接口件
+    for old in seed.glob(_SDK_WHEEL_GLOB):
+        old.unlink()
+    seed.mkdir(parents=True, exist_ok=True)
     print(f"下载接口包 {name}")
     urls = mirror_sources(SDK_RELEASE_URL.format(ver=version), release_mirrors(root))
     try:
@@ -238,9 +329,10 @@ def ensure_runtime(root: Path) -> None:
     """补齐运行环境
 
     - 依次：取接口包、解压嵌入式 Python、放开 site、部署 uv、装依赖
+    - 免装要同时核核心依赖、接口包与三只内置件，少一样即重装
     - 只追加安装，删掉的库由引导层同步环境收口
     - 装包缓存不在此清，留到引导层同步落定后收口
-    - 接口包装成功即从包根删掉，装失败留着下次续装命中
+    - 随包 wheel 装成功即整目录删掉，装失败留着下次续装命中
     - 安装详情留在控制台，等待由启动主流程统一收口
     """
     runtime = root / PackLayout.RUNTIME_DIR
@@ -253,6 +345,8 @@ def ensure_runtime(root: Path) -> None:
     installed = _installed_sdk_digest(lines, version)
     remote = remote_sdk_digest(version)
     sdk_ok = bool(installed) and (not remote or remote == installed)
+    bundled = _bundled_plan(root, lines)
+    bundled_ok = not _missing_bundled(_installed_versions(runtime), bundled)
 
     # 待装件在场即说明有一趟待装，指纹相同也要跑
     if (
@@ -260,6 +354,7 @@ def ensure_runtime(root: Path) -> None:
         and (runtime / PackLayout.PYTHON_EXE).exists()
         and lines[: len(core)] == core
         and sdk_ok
+        and bundled_ok
     ):
         return
     console.open_console()
@@ -277,6 +372,13 @@ def ensure_runtime(root: Path) -> None:
         print("[4/4] 准备安装器 uv 并装依赖（下方为 uv 实时输出）…")
         uv = _place_uv(root, runtime)
         _uv_with_index_retry(root, uv, runtime / PackLayout.PYTHON_EXE, deps, cache)
+        missing = _missing_bundled(_installed_versions(runtime), bundled)
+        if missing:
+            _fail_install(
+                "内置插件没装齐："
+                + "、".join(missing)
+                + "\n发布包可能损坏，请到 Releases 页重新下载"
+            )
         print("环境安装完成")
     except subprocess.CalledProcessError:
         # 失败不删缓存，续装直接命中省下载
@@ -290,6 +392,10 @@ def ensure_runtime(root: Path) -> None:
             "内嵌运行环境包损坏（发布包不完整）\n请到 Releases 页重新下载最新发布包"
         )
 
-    stamp = [*core, _sdk_line(version, digest)]
+    stamp = [
+        *core,
+        _sdk_line(version, digest),
+        *(_dist_line(*item) for item in bundled),
+    ]
     (runtime / PackLayout.INSTALL_STAMP).write_text("\n".join(stamp))
     _drop_seeds(root)

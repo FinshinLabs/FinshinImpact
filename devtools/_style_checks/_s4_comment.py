@@ -11,18 +11,26 @@ from __future__ import annotations
 
 import ast
 import re
+from functools import partial
 from typing import TYPE_CHECKING
 
 from ._common import Finding, has_cjk
+from ._shared import (
+    CN_BREAK_RE,
+    SEMICOLON_RE,
+    docstring_holders,
+    docstring_node,
+    finding,
+)
 
 if TYPE_CHECKING:
     from ._common import FileData
 
 # 注释文本规则
 _BLOCK_END_RE = re.compile(r"[:(\[{,]\s*$")
-_SEMICOLON_RE = re.compile(r"[;；]")
-_CN_BREAK_RE = re.compile(r"[，、；;]$")
 _QUOTED_RE = re.compile(r'"[^"]*"|\'[^\']*\'')
+
+_f = partial(finding, "注释")
 
 
 def check(files: list[FileData]) -> list[Finding]:
@@ -72,23 +80,10 @@ def _check_leading(file: FileData) -> list[Finding]:
 def _docstring_ranges(file: FileData) -> set[int]:
     """所有 docstring 的结束行号集合"""
     ends: set[int] = set()
-    holders: list[ast.AST] = [file.tree]
-    holders += [
-        n
-        for n in ast.walk(file.tree)
-        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
-    ]
-    for holder in holders:
-        body = getattr(holder, "body", None)
-        if not body:
-            continue
-        first = body[0]
-        if (
-            isinstance(first, ast.Expr)
-            and isinstance(first.value, ast.Constant)
-            and isinstance(first.value.value, str)
-        ):
-            ends.add(first.end_lineno or first.lineno)
+    for holder in docstring_holders(file.tree):
+        node = docstring_node(holder)
+        if node is not None:
+            ends.add(node.end_lineno or node.lineno)
     return ends
 
 
@@ -180,15 +175,10 @@ def _check_text(file: FileData) -> list[Finding]:
     findings: list[Finding] = []
     for line, text in sorted(file.comments.items()):
         bare = _QUOTED_RE.sub("", text)
-        if _SEMICOLON_RE.search(bare):
+        if SEMICOLON_RE.search(bare):
             findings.append(_f(file, line, f"注释含分号：`{text}`", hard=True))
-        if has_cjk(text) and _CN_BREAK_RE.search(text):
+        if has_cjk(text) and CN_BREAK_RE.search(text):
             findings.append(
                 _f(file, line, f"注释以逗号顿号结尾疑似折行：`{text}`", hard=False)
             )
     return findings
-
-
-def _f(file: FileData, line: int, message: str, hard: bool) -> Finding:
-    """构造本分节违规条目"""
-    return Finding("注释", file.rel, line, message, hard)

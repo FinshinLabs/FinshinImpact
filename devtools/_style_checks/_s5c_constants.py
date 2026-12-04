@@ -10,19 +10,22 @@ from __future__ import annotations
 
 import ast
 import re
+from functools import partial
 from typing import TYPE_CHECKING
 
 from ._common import Finding, ImportGraph
+from ._shared import UPPER_CONST_RE, finding
 
 if TYPE_CHECKING:
     from ._common import FileData
 
 # 常量命名样式
-_UPPER_CONST_RE = re.compile(r"^_?[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$")
 _SNAKE_VAR_RE = re.compile(r"^_?[a-z][a-z0-9]*(_[a-z0-9]+)*$")
 
 # 类型构造器名，这类赋值的私有性由消费方决定，样式档不判
 _TYPE_CONSTRUCTORS = frozenset({"TypeVar", "NewType", "ParamSpec", "TypeAliasType"})
+
+_f = partial(finding, "命名与门面导出")
 
 
 def owns_style(name: str) -> bool:
@@ -30,7 +33,7 @@ def owns_style(name: str) -> bool:
 
     - 大写常量与小写蛇形两档在此认领
     """
-    return bool(_UPPER_CONST_RE.match(name) or _SNAKE_VAR_RE.match(name))
+    return bool(UPPER_CONST_RE.match(name) or _SNAKE_VAR_RE.match(name))
 
 
 def is_type_constructor(value: ast.expr | None) -> bool:
@@ -68,7 +71,7 @@ def check_constants(
             )
             if is_type_constructor(value):
                 continue
-            if _UPPER_CONST_RE.match(name):
+            if UPPER_CONST_RE.match(name):
                 if (
                     name not in imported_names
                     and name not in dynamic
@@ -97,8 +100,3 @@ def check_constants(
                         ),
                     )
     return findings
-
-
-def _f(file: FileData, line: int, message: str, hard: bool) -> Finding:
-    """构造命名分节违规条目"""
-    return Finding("命名与门面导出", file.rel, line, message, hard)

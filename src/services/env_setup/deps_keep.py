@@ -13,7 +13,7 @@ from system.profile_env import INSTANCE_PROFILE_NAME, INSTANCES_DIR
 from system.tool_settings import DEVTOOLS_DECLARATION, declaration
 
 from ..adapter_manifest import adapter_deps_union, installed_adapter_pins
-from .deps_manifest import load_manifests, plugins_roots, top_package_name
+from .deps_manifest import load_manifests, top_package_name
 
 
 def keep_plan(exclude: PlatformCode | None = None) -> tuple[list[str], list[str]]:
@@ -100,7 +100,7 @@ def _enabled_deps_union() -> list[str]:
     if not INSTANCES_DIR.is_dir():
         return items
 
-    manifests = load_manifests(plugins_roots())
+    manifests = load_manifests()
     for path in sorted(INSTANCES_DIR.iterdir()):
         if not path.is_dir():
             continue

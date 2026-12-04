@@ -5,6 +5,7 @@
 - 旧版本的版本号取 wheel 文件名，缺件的只丢那一版
 - 适配器各版带自己声明的接口包区间，读不出即少这一个键
 - 陌生仓与没发版的仓跳过，发过版却缺件的当场报错
+- 内置件跳过，不占接口包段位
 - 目录文本的段名与键位与本体读侧同值
 """
 
@@ -27,11 +28,14 @@ _SDK_REPO = "FinshinLabs/FinshinSDK"
 _TG_REPO = "FinshinLabs/FinshinAdapterTG"
 _OTHER_REPO = "FinshinLabs/hello-world"
 _XX_REPO = "FinshinLabs/FinshinAdapterXX"
+_PLUGIN_REPO = "FinshinLabs/FinshinPluginDemo"
+_BUNDLED_REPO = "FinshinLabs/FinshinBundledHelp"
 _SHA = "1" * 64
 _SDK_REQUIRES = ">=0.1.0,<0.2.0"
 _SDK_PIN = f"finshin-sdk{_SDK_REQUIRES}"
 _SDK_URL = f"https://example.invalid/{_SDK_REPO}/releases/download/v9.9.9/finshin_sdk-9.9.9-py3-none-any.whl"
 _TG_URL = f"https://example.invalid/{_TG_REPO}/releases/download/v9.9.9/finshin_adapter_tg-9.9.9-py3-none-any.whl"
+_PLUGIN_URL = f"https://example.invalid/{_PLUGIN_REPO}/releases/download/v9.9.9/finshin_plugin_demo-9.9.9-py3-none-any.whl"
 
 
 def _decl(
@@ -145,9 +149,24 @@ class TestGenCatalog(unittest.TestCase):
             os.environ["GITHUB_REPOSITORY"] = self._owner
 
     def _build(self, table: dict[str, Any], repos: list[dict[str, Any]]) -> str:
-        """喂假响应生成一份目录文本"""
+        """喂假响应生成一份适配器目录文本"""
         with patch.object(gen_release, "_get", CatalogStub(repos, table)):
             return gen_catalog._build()
+
+    def _build_plugins(self, table: dict[str, Any], repos: list[dict[str, Any]]) -> str:
+        """喂假响应生成一份插件目录文本"""
+        with patch.object(gen_release, "_get", CatalogStub(repos, table)):
+            return gen_catalog._build_plugins()
+
+    def _plugin_table(self, listed: Any = None) -> dict[str, Any]:
+        """插件仓的声明与 release 假响应"""
+        newest = _release("finshin-plugin-demo", _PLUGIN_URL)
+
+        return {
+            f"{_PLUGIN_REPO}/contents": _decl("finshin-plugin-demo", (_SDK_PIN,)),
+            f"{_PLUGIN_REPO}/releases/latest": newest,
+            f"{_PLUGIN_REPO}/releases?": (listed if listed is not None else [newest]),
+        }
 
     def _both(self, tg_list: Any = None) -> dict[str, Any]:
         """接口包与 tg 各一份假响应表，tg 的 release 列表可另给"""
@@ -359,6 +378,77 @@ class TestGenCatalog(unittest.TestCase):
             self._build(table, self._two())
 
         self.assertIn(_TG_REPO, str(caught.exception))
+
+    def test_plugin_section_matches_shape(self) -> None:
+        """插件目录与适配器目录同形，段名与行键各自固定"""
+        table = self._both()
+        table.update(self._plugin_table())
+        repos = [*self._two(), _repo(_PLUGIN_REPO)]
+        text = self._build_plugins(table, repos)
+        adapter_text = self._build(table, repos)
+
+        self.assertIn("[sdk]", text)
+        self.assertIn("[[plugin]]", text)
+        self.assertIn('plugin = "demo"', text)
+        self.assertIn(f'url = "{_PLUGIN_URL}"', text)
+        self.assertIn(f'sdk_requires = "{_SDK_REQUIRES}"', text)
+        self.assertIn("[[plugin.versions]]", text)
+        self.assertNotIn("[[plugin]]", adapter_text)
+
+    def test_plugin_older_rows_carry_their_own_sdk_requires(self) -> None:
+        """插件旧版逐版回读各自 tag 的声明"""
+        listed = [_release("finshin-plugin-demo", _PLUGIN_URL)]
+        listed.append(_older("finshin-plugin-demo", "8.8.8"))
+        table = self._both()
+        table.update(self._plugin_table(listed))
+        table[_decl_at(_PLUGIN_REPO, "v8.8.8")] = _decl(
+            "finshin-plugin-demo", ("finshin-sdk>=0.0.9,<0.1.0",)
+        )
+        text = self._build_plugins(table, [*self._two(), _repo(_PLUGIN_REPO)])
+
+        self.assertEqual(text.count("[[plugin.versions]]"), 2)
+        self.assertIn('sdk_requires = ">=0.0.9,<0.1.0"', text)
+
+    def test_plugin_catalog_without_plugin_still_has_sdk(self) -> None:
+        """一只插件都没发版时仍写出接口包段，不拖垮适配器目录"""
+        text = self._build_plugins(self._both(), self._two())
+
+        self.assertIn("[sdk]", text)
+        self.assertNotIn("[[plugin]]", text)
+
+    def test_bundled_repo_not_listed(self) -> None:
+        """内置件不进在线目录，接口包段仍是那一只"""
+        table = self._both()
+        table[f"{_BUNDLED_REPO}/contents"] = _decl("finshin-bundled-help", (_SDK_PIN,))
+        text = self._build(
+            table, [_repo(_SDK_REPO), _repo(_TG_REPO), _repo(_BUNDLED_REPO)]
+        )
+
+        self.assertEqual(text.count("[sdk]"), 1)
+        self.assertIn(f'url = "{_SDK_URL}"', text)
+        self.assertNotIn("finshin-bundled", text)
+
+    def test_bundled_repo_does_not_take_sdk_slot(self) -> None:
+        """账号下只有内置件时不能顶替接口包段，缺接口包照报错"""
+        table = {
+            f"{_BUNDLED_REPO}/contents": _decl("finshin-bundled-help", (_SDK_PIN,)),
+            f"{_TG_REPO}/contents": _decl("finshin-adapter-tg", (_SDK_PIN,)),
+            f"{_TG_REPO}/releases/latest": _release("finshin-adapter-tg", _TG_URL),
+            f"{_TG_REPO}/releases?": [_release("finshin-adapter-tg", _TG_URL)],
+        }
+        with self.assertRaises(RuntimeError):
+            self._build(table, [_repo(_TG_REPO), _repo(_BUNDLED_REPO)])
+
+    def test_plugin_without_digest_raises(self) -> None:
+        """插件最新那一版没报指纹即报错，不出半截目录"""
+        table = self._both()
+        table.update(self._plugin_table())
+        table[f"{_PLUGIN_REPO}/releases/latest"] = _release(
+            "finshin-plugin-demo", _PLUGIN_URL, digest=""
+        )
+
+        with self.assertRaises(RuntimeError):
+            self._build_plugins(table, [*self._two(), _repo(_PLUGIN_REPO)])
 
     def test_no_sdk_raises(self) -> None:
         """取不到接口包即报错，缺它本体起不来"""

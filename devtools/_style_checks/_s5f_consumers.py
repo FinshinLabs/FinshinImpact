@@ -9,14 +9,18 @@ from __future__ import annotations
 
 import ast
 import re
+from functools import partial
 from typing import TYPE_CHECKING
 
-from ._common import Finding
+from ._common import DEVTOOLS_PREFIX, Finding
+from ._shared import finding
 
 if TYPE_CHECKING:
     from ._common import FileData, ImportGraph
 
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+_f = partial(finding, "命名与门面导出")
 
 
 def unused_private_import_findings(files: list[FileData]) -> list[Finding]:
@@ -51,7 +55,7 @@ def orphan_export_findings(files: list[FileData], graph: ImportGraph) -> list[Fi
             file.parse_error
             or not file.is_init
             or is_subrepo(file)
-            or file.rel.startswith("devtools/")
+            or file.rel.startswith(DEVTOOLS_PREFIX)
         ):
             continue
         consumed = _outside_consumed_names(file, graph)
@@ -152,15 +156,33 @@ def _annotation_strings(tree: ast.Module) -> list[str]:
     return texts
 
 
+def outside_production_consumers(
+    graph: ImportGraph, target: str, package: str
+) -> list[str]:
+    """包外生产消费者模块名，同包与工具侧直连不计
+
+    - devtools 消费方不计入 src 符号的转正，但 devtools 自家树互用是真消费者
+    """
+    target_devtools = target in graph.devtools_modules
+    result: list[str] = []
+    for module in graph.consumers.get(target, {}):
+        if module == target or module == package:
+            continue
+        if module.rpartition(".")[0] == package:
+            continue
+        if package and module.startswith(f"{package}."):
+            continue
+        if module in graph.devtools_modules and not target_devtools:
+            continue
+        result.append(module)
+    return result
+
+
 def _outside_consumed_names(file: FileData, graph: ImportGraph) -> set[str]:
     """包外生产代码经本门面取到的符号名，工具侧不计"""
     names: set[str] = set()
-    for module, symbols in graph.consumers.get(file.module, {}).items():
-        if module == file.module or module.startswith(f"{file.package}."):
-            continue
-        if module in graph.devtools_modules:
-            continue
-        names |= symbols
+    for module in outside_production_consumers(graph, file.module, file.package):
+        names |= graph.consumers[file.module][module]
     return names
 
 
@@ -176,8 +198,3 @@ def _public_exports(file: FileData) -> list[tuple[str, int]]:
     for name, _target, line in lazy_targets(file):
         exports.setdefault(name, line)
     return sorted(exports.items(), key=lambda item: item[1])
-
-
-def _f(file: FileData, line: int, message: str, hard: bool) -> Finding:
-    """构造本分节违规条目"""
-    return Finding("命名与门面导出", file.rel, line, message, hard)

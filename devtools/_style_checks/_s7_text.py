@@ -13,9 +13,11 @@ from __future__ import annotations
 
 import ast
 import re
+from functools import partial
 from typing import TYPE_CHECKING
 
 from ._common import Finding, has_cjk
+from ._shared import docstring_holders, docstring_node, finding
 
 if TYPE_CHECKING:
     from ._common import FileData
@@ -45,6 +47,8 @@ _LOGGER_SUFFIXES: tuple[str, ...] = ("logger", "log")
 # 旧式惰性占位：%(名)s 与 %s/%d/%f/%r 一类，出现即说明消息串没就地拼好
 _LAZY_PLACEHOLDER = re.compile(r"%\(|%[-+ #0]*\d*(?:\.\d+)?[sdifgr]")
 
+_f = partial(finding, "日志与文案")
+
 
 def check(files: list[FileData]) -> list[Finding]:
     """扫描日志与文案违规"""
@@ -56,7 +60,7 @@ def check(files: list[FileData]) -> list[Finding]:
         findings.extend(_check_lazy_log_args(file))
         if file.module.startswith("ui"):
             findings.extend(_check_gui_text(file))
-        if file.module.startswith("bundled") and not _is_message_module(file):
+        if file.module.startswith("finshin_bundled_") and not _is_message_module(file):
             findings.extend(_check_bot_text(file))
         if file.module.startswith("skin.theme"):
             findings.extend(_check_theme_tokens(file))
@@ -71,23 +75,35 @@ def _is_message_module(file: FileData) -> bool:
     )
 
 
+def _log_call(node: ast.Call) -> tuple[str, bool, bool] | None:
+    """日志调用识别，交出调用名、是否属性调用、属主是否日志器"""
+    func = node.func
+    if isinstance(func, ast.Name):
+        return func.id, False, False
+    if isinstance(func, ast.Attribute):
+        owner = func.value
+        owner_name = getattr(owner, "id", "") or getattr(owner, "attr", "")
+        return func.attr, True, owner_name.lower().endswith(_LOGGER_SUFFIXES)
+    return None
+
+
 def _check_log_levels(file: FileData) -> list[Finding]:
     """日志器上的禁用级别调用"""
     findings: list[Finding] = []
     for node in ast.walk(file.tree):
-        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+        if not isinstance(node, ast.Call):
             continue
-        if node.func.attr not in _BANNED_LEVELS:
+        hit = _log_call(node)
+        if hit is None:
             continue
-        owner = node.func.value
-        name = getattr(owner, "id", "") or getattr(owner, "attr", "")
-        if not name.lower().endswith(_LOGGER_SUFFIXES):
+        name, is_attr, logger_owned = hit
+        if not (is_attr and logger_owned and name in _BANNED_LEVELS):
             continue
         findings.append(
             _f(
                 file,
                 node.lineno,
-                f"日志器调用禁用级别 `{node.func.attr}`，面板列宽只容五字符，改用 info 或 debug",
+                f"日志器调用禁用级别 `{name}`，面板列宽只容五字符，改用 info 或 debug",
                 hard=True,
             )
         )
@@ -110,14 +126,14 @@ def _check_lazy_log_args(file: FileData) -> list[Finding]:
     """日志消息串用占位符往后传参"""
     findings: list[Finding] = []
     for node in ast.walk(file.tree):
-        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+        if not isinstance(node, ast.Call):
             continue
-        owner = node.func.value
-        name = getattr(owner, "id", "") or getattr(owner, "attr", "")
+        hit = _log_call(node)
+        if hit is None:
+            continue
+        name, is_attr, logger_owned = hit
         message = _lazy_log_message(
-            node,
-            node.func.attr in _GUI_LOG_CALLS,
-            name.lower().endswith(_LOGGER_SUFFIXES),
+            node, is_attr and name in _GUI_LOG_CALLS, logger_owned
         )
         if message is None:
             continue
@@ -132,11 +148,8 @@ def _log_call_lines(file: FileData) -> set[int]:
     for node in ast.walk(file.tree):
         if not isinstance(node, ast.Call):
             continue
-        func = node.func
-        if isinstance(func, ast.Attribute):
-            if func.attr in _GUI_LOG_CALLS:
-                ranges.append((node.lineno, node.end_lineno or node.lineno))
-        elif isinstance(func, ast.Name) and func.id in _GUI_LOG_CALLS:
+        hit = _log_call(node)
+        if hit is not None and hit[0] in _GUI_LOG_CALLS:
             ranges.append((node.lineno, node.end_lineno or node.lineno))
     covered: set[int] = set()
     for start, end in ranges:
@@ -228,23 +241,11 @@ def _check_theme_tokens(file: FileData) -> list[Finding]:
 def _docstring_lines(file: FileData) -> set[int]:
     """全部 docstring 覆盖的行号"""
     covered: set[int] = set()
-    holders: list[ast.AST] = [file.tree]
-    holders += [
-        n
-        for n in ast.walk(file.tree)
-        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
-    ]
-    for holder in holders:
-        body = getattr(holder, "body", None)
-        if not body:
+    for holder in docstring_holders(file.tree):
+        node = docstring_node(holder)
+        if node is None:
             continue
-        first = body[0]
-        if (
-            isinstance(first, ast.Expr)
-            and isinstance(first.value, ast.Constant)
-            and isinstance(first.value.value, str)
-        ):
-            covered |= set(range(first.lineno, (first.end_lineno or first.lineno) + 1))
+        covered |= set(range(node.lineno, (node.end_lineno or node.lineno) + 1))
     return covered
 
 
@@ -255,8 +256,3 @@ def _in_fstring(file: FileData, node: ast.Constant) -> bool:
             if child is node:
                 return True
     return False
-
-
-def _f(file: FileData, line: int, message: str, hard: bool) -> Finding:
-    """构造本分节违规条目"""
-    return Finding("日志与文案", file.rel, line, message, hard)

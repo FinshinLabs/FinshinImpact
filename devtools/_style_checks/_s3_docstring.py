@@ -12,22 +12,30 @@ from __future__ import annotations
 
 import ast
 import re
+from functools import partial
 from typing import TYPE_CHECKING
 
 from ._common import Finding, has_cjk
+from ._shared import (
+    CN_BREAK_RE,
+    SEMICOLON_RE,
+    docstring_holders,
+    docstring_node,
+    finding,
+)
 
 if TYPE_CHECKING:
     from ._common import FileData
 
 # docstring 文本规则
 _PAREN_RE = re.compile(r"[（(）)]")
-_SEMICOLON_RE = re.compile(r"[;；]")
 
 # 成对的单分号字面量，引用语法本身时不进分号判据
 _SEMICOLON_LITERAL_RE = re.compile(r'(?:`[;；]`|"[;；]")')
 
 _EOL_PERIOD_RE = re.compile(r"[。.]\s*$")
-_CN_BREAK_RE = re.compile(r"[，、；;]$")
+
+_f = partial(finding, "Docstring")
 
 
 def check(files: list[FileData]) -> list[Finding]:
@@ -43,40 +51,12 @@ def check(files: list[FileData]) -> list[Finding]:
 def _check_defs(file: FileData) -> list[Finding]:
     """逐个函数/类的 docstring 文本规则检查"""
     findings: list[Finding] = []
-    for node in _doc_nodes(file):
-        doc_node = _docstring_node(node)
+    for node in docstring_holders(file.tree):
+        doc_node = docstring_node(node)
         if doc_node is None:
             continue
         findings.extend(_check_docstring_body(file, doc_node))
     return findings
-
-
-def _doc_nodes(
-    file: FileData,
-) -> list[ast.AST]:
-    """收集模块与全部函数类的文档节点"""
-    nodes: list[ast.AST] = [file.tree]
-    nodes += [
-        item
-        for item in ast.walk(file.tree)
-        if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
-    ]
-    return nodes
-
-
-def _docstring_node(node: ast.AST) -> ast.Constant | None:
-    """取定义节点的 docstring 字面量"""
-    body_attr = getattr(node, "body", None)
-    if not body_attr:
-        return None
-    first = body_attr[0]
-    if (
-        isinstance(first, ast.Expr)
-        and isinstance(first.value, ast.Constant)
-        and isinstance(first.value.value, str)
-    ):
-        return first.value
-    return None
 
 
 def _check_docstring_body(file: FileData, doc: ast.Constant) -> list[Finding]:
@@ -115,7 +95,7 @@ def _check_title(file: FileData, line: int, title: str) -> list[Finding]:
         findings.append(_f(file, line, f"docstring 标题行含分号：`{title}`", hard=True))
     if _EOL_PERIOD_RE.search(title):
         findings.append(_f(file, line, f"docstring 标题行尾句号：`{title}`", hard=True))
-    if has_cjk(title) and _CN_BREAK_RE.search(title):
+    if has_cjk(title) and CN_BREAK_RE.search(title):
         findings.append(
             _f(
                 file,
@@ -154,7 +134,7 @@ def _check_detail(file: FileData, title_line: int, detail: list[str]) -> list[Fi
             findings.append(
                 _f(file, cur, f"docstring 详情行尾句号：{stripped}", hard=True)
             )
-        if has_cjk(stripped) and _CN_BREAK_RE.search(stripped):
+        if has_cjk(stripped) and CN_BREAK_RE.search(stripped):
             findings.append(
                 _f(
                     file,
@@ -170,9 +150,4 @@ def _check_detail(file: FileData, title_line: int, detail: list[str]) -> list[Fi
 
 def _live_semicolon(text: str) -> re.Match[str] | None:
     """去掉单分号字面量后取剩余分号，剥完不再有则交空"""
-    return _SEMICOLON_RE.search(_SEMICOLON_LITERAL_RE.sub("", text))
-
-
-def _f(file: FileData, line: int, message: str, hard: bool) -> Finding:
-    """构造本分节违规条目"""
-    return Finding("Docstring", file.rel, line, message, hard)
+    return SEMICOLON_RE.search(_SEMICOLON_LITERAL_RE.sub("", text))

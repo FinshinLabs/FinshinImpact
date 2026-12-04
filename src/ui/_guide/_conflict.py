@@ -87,7 +87,7 @@ def clash_lines(taken: tuple[CommandTaken, ...], titles: dict[str, str]) -> list
 
 
 def claims_of(manifests: list[PluginManifestDTO]) -> list[PluginClaim]:
-    """交出各插件声明的命令名"""
+    """交出各插件声明的命令名与是否随包"""
     return [
         PluginClaim(
             name=manifest.name,
@@ -96,6 +96,7 @@ def claims_of(manifests: list[PluginManifestDTO]) -> list[PluginClaim]:
                 for section in manifest.declaration.help
                 for command in section.commands
             ),
+            bundled=manifest.bundled,
         )
         for manifest in manifests
     ]

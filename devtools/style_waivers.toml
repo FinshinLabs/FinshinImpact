@@ -67,7 +67,7 @@ reason = "同迁移族脚本，runner 反射调用迁移动作"
 
 [[waiver]]
 section = "命名与门面导出"
-path = "src/bundled/*/declaration.py"
+path = "finshin/*/*/src/declaration.py"
 match = "DECLARATION"
 reason = "插件读取器按文件名加载后取 DECLARATION，声明件同形，导入图查不到这个消费方"
 

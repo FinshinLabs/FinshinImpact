@@ -1,8 +1,9 @@
-"""适配器目录的远端取数
+"""在线目录的远端取数
 
 - 账号名取检出环境，仓清单与 release 清单按账号下各仓取
-- 按默认分支声明里的分发名认接口包与适配器，仓名不参与判定
-- 平台码、分发名与版本取自声明，直链与指纹取 release 附件自报的值
+- 按默认分支声明里的分发名认接口包、适配器与插件，仓名不参与判定
+- 内置件显式跳过，不进在线目录
+- 平台码或插件短名、分发名与版本取自声明，直链与指纹取 release 附件自报的值
 - 每只发行件交一行，行内是最新一版，随段带可装的旧版本清单
 """
 
@@ -15,7 +16,7 @@ import net_channel
 import pack_spec
 from pack_spec import PROJECT_MANIFEST_FILE
 
-from finshin_sdk import PROJECT_NAME_PATTERN, SDK_DISTRIBUTION
+from finshin_sdk import BUNDLED_KIND, PROJECT_NAME_PATTERN, SDK_DISTRIBUTION
 
 _TIMEOUT = 20.0  # 单次请求超时 20 秒
 _PER_PAGE = 100  # 列仓与列 release 的单页条数
@@ -23,10 +24,9 @@ _RELEASE_MAX_PAGES = 10  # 翻页保护，与本体版本比对那侧同值，�
 _ACCEPT = "application/vnd.github+json"  # 取件要的响应格式
 _WHEEL_PARTS = 5  # wheel 文件名的段数，版本是第二段
 
-_ADAPTER_PREFIX = "finshin-adapter-"
-
 # 目录行与版本条目的键位，与本体读目录那侧同值，两处改名必须同步
 KEY_PLATFORM = "platform"
+KEY_PLUGIN = "plugin"
 KEY_DISTRIBUTION = "distribution"
 KEY_VERSION = "version"
 KEY_URL = "url"
@@ -34,14 +34,12 @@ KEY_SHA256 = "sha256"
 KEY_VERSIONS = "versions"
 KEY_SDK_REQUIRES = "sdk_requires"
 
-# 一条版本条目的键序，sdk_requires 可选，只对适配器写
+# 一条版本条目的键序，sdk_requires 可选，只对适配器与插件写
 VERSION_KEYS = (KEY_VERSION, KEY_URL, KEY_SHA256, KEY_SDK_REQUIRES)
 
-# 声明里的项目段与键名，与各仓那份 pyproject 同值
-_DECL_PROJECT = "project"
+_DECL_PROJECT = "project"  # 声明里的段名，与各仓 pyproject 同值
 _DECL_NAME = "name"
 _DECL_DEPENDENCIES = "dependencies"
-
 _WHEEL_SUFFIX = ".whl"
 _DIGEST_SEP = ":"
 _MARKER_SEP = ";"
@@ -136,10 +134,18 @@ def _project_value(data: dict[str, Any] | None, key: str) -> str:
     return value if isinstance(value, str) else ""
 
 
-def _platform_of(data: dict[str, Any] | None) -> str:
-    """取声明项目名里的平台码"""
+def _family_of(distribution: str) -> str:
+    """分发名属于哪一族，陌生仓交空串"""
+    if distribution == SDK_DISTRIBUTION:
+        return "sdk"
+    match = PROJECT_NAME_PATTERN.fullmatch(distribution)
+    return match.group("kind") if match else ""
+
+
+def _short_of(data: dict[str, Any] | None, kind: str) -> str:
+    """取声明项目名里某一族的短名"""
     match = PROJECT_NAME_PATTERN.fullmatch(_project_value(data, _DECL_NAME))
-    if match is None or match.group("kind") != "adapter":
+    if match is None or match.group("kind") != kind:
         return ""
     return match.group("short")
 
@@ -223,7 +229,7 @@ def _older_row(
 ) -> dict[str, Any] | None:
     """一版旧件的可装条目，文件名读不出版本号即不交出
 
-    - 适配器回读这一版的声明取接口包版本要求，读不出就少这一个键
+    - 适配器与插件回读这一版的声明取接口包版本要求，读不出就少这一个键
     """
     asset, url, sha256 = _wheel_of(release, distribution)
     version = _version_in_name(asset)
@@ -244,14 +250,16 @@ def release_row(name: str, ref: str) -> tuple[dict[str, Any] | None, str]:
     """读一只仓的发行件与可装版本清单，交出行或跳过原因
 
     - 默认分支声明里的分发名不属这一族即跳过
+    - 内置件不进在线目录，也不占接口包段位
     - 属这一族却没发版即跳过，那是发布者自己的事
-    - 最新那一版缺声明、wheel 直链、指纹或平台码的，当场报错
+    - 最新那一版缺声明、wheel 直链、指纹或平台码／插件短名的，当场报错
     """
     distribution = _project_value(_declaration(name, ref), _DECL_NAME)
-    if distribution != SDK_DISTRIBUTION and not distribution.startswith(
-        _ADAPTER_PREFIX
-    ):
+    kind = _family_of(distribution)
+    if not kind:
         return None, f"{name}：分发名 {distribution or '未写'} 不属本体这一族"
+    if kind == BUNDLED_KIND:
+        return None, f"{name}：内置件 {distribution} 不进在线目录"
 
     release = _release(name)
     if release is None:
@@ -275,11 +283,17 @@ def release_row(name: str, ref: str) -> tuple[dict[str, Any] | None, str]:
         KEY_URL: url,
         KEY_SHA256: sha256,
     }
-    if distribution != SDK_DISTRIBUTION:
-        code = _platform_of(data)
+    if kind == "adapter":
+        code = _short_of(data, "adapter")
         if not code:
             raise RuntimeError(f"{name}：{tag} 的声明里没写平台码")
         row[KEY_PLATFORM] = code
+    elif kind == "plugin":
+        code = _short_of(data, "plugin")
+        if not code:
+            raise RuntimeError(f"{name}：{tag} 的声明里没写插件短名")
+        row[KEY_PLUGIN] = code
+    if kind in ("adapter", "plugin"):
         requires = _sdk_requires(data)
         if requires:
             row[KEY_SDK_REQUIRES] = requires

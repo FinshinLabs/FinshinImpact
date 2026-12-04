@@ -11,9 +11,11 @@ from __future__ import annotations
 
 import ast
 import re
+from functools import partial
 from typing import TYPE_CHECKING
 
 from ._common import Finding
+from ._shared import finding
 
 if TYPE_CHECKING:
     from ._common import FileData
@@ -22,6 +24,8 @@ _EXEMPT_PARAMS: frozenset[str] = frozenset({"self", "cls"})
 
 # 未紧跟方括号的抑制标记，缺的就是那份错误码
 _BARE_IGNORE_RE = re.compile(r"type:\s*ignore(?!\s*\[)")
+
+_f = partial(finding, "类型注解")
 
 
 def check(files: list[FileData]) -> list[Finding]:
@@ -117,8 +121,3 @@ def _is_simple_lambda_stub(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool
     if isinstance(stmt, ast.Return) and isinstance(stmt.value, ast.Lambda):
         return True
     return False
-
-
-def _f(file: FileData, line: int, message: str, hard: bool) -> Finding:
-    """构造本分节违规条目"""
-    return Finding("类型注解", file.rel, line, message, hard)

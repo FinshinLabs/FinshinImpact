@@ -51,7 +51,7 @@ class PackLayout:
     RUNTIME_DIR = "runtime"
     SITE_PACKAGES = "Lib/site-packages"
     PAYLOAD_DIR = "payload"
-    SDK_WHEEL_DIR = "_sdk"
+    SEED_WHEEL_DIR = "_finshin"
     MAIN_SCRIPT = "main.py"
     LAUNCHER_SCRIPT = "launcher.py"
     PACK_SPEC_SCRIPT = "pack_spec.py"
@@ -143,14 +143,27 @@ def attach_runtime_site(root: Path) -> None:
 
 
 def _pyproject_data(root: Path) -> dict:
-    """读取指定包根内 pyproject 的解析结果"""
-    with open(root / PROJECT_MANIFEST_FILE, "rb") as f:
-        return tomllib.load(f)
+    """读取指定包根内 pyproject 的解析结果
+
+    - 构建期与运行期共用 system.toml_read，启动器接上源码路径前不导入它
+    - 读不出即当缺件，不拿空表冒充
+    """
+    from system.toml_read import read_toml
+
+    data = read_toml(root / PROJECT_MANIFEST_FILE)
+    if data is None:
+        raise FileNotFoundError(root / PROJECT_MANIFEST_FILE)
+    return data
 
 
 def local_version(root: Path) -> str:
     """指定包根内 pyproject 的版本号"""
     return str(_pyproject_data(root)["project"]["version"])
+
+
+def project_name(root: Path) -> str:
+    """指定包根内 pyproject 的项目名"""
+    return str(_pyproject_data(root)["project"]["name"])
 
 
 def remote_version() -> str | None:

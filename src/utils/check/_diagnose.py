@@ -23,15 +23,13 @@ from ..network import (
 )
 from ..paths import PLATFORM
 from ._advice import failure_note
-from ._verify import run_probe_round
+from ._verify import (
+    never_stop,
+    run_probe_round,
+)
 
 # 诊断跑在后台线程的私有 loop，计时句走此器落 debug
 _logger = get_logger("Mgr.Diagnose")
-
-
-def _never_stop() -> bool:
-    """默认停止回调"""
-    return False
 
 
 def _never_emit(_frame_data: dict) -> None:
@@ -82,7 +80,7 @@ async def _diagnose_flow(
     - 收到中止请求时取消在测任务，不输出结论
     """
     frame = emit or _never_emit
-    stop = stop_check or _never_stop
+    stop = stop_check or never_stop
 
     # 首帧把通道行点亮为检测中即启动界面倒计时，引擎导入费须在这之前付完
     engine_preload()

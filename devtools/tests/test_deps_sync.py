@@ -223,7 +223,7 @@ class TestInstanceEnabledUnion(unittest.TestCase):
         self.instance.mkdir()
         self.help_row = PluginManifestDTO(
             name="help",
-            module="bundled.help",
+            module="finshin_bundled_help",
             deps=("foo==1.0",),
             declaration=PluginDeclaration(title="帮助", summary="帮助"),
         )
@@ -239,10 +239,7 @@ class TestInstanceEnabledUnion(unittest.TestCase):
 
     def _union(self, manifests: list[PluginManifestDTO]) -> list[str]:
         """按给定的清单读数跑一遍启用并集"""
-        with (
-            patch.object(deps_keep, "plugins_roots", lambda: [self.instance]),
-            patch.object(deps_keep, "load_manifests", lambda roots: manifests),
-        ):
+        with patch.object(deps_keep, "load_manifests", lambda: manifests):
             return deps_keep._enabled_deps_union()
 
     def test_missing_state_keeps_bundled_deps(self) -> None:

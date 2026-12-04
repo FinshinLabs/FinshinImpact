@@ -65,9 +65,9 @@ def open_maintain_menu(anchor: QPushButton, parent: QWidget) -> None:
 
     component_action = QAction(PluginMessage.MENU_PLATFORM, menu)
     component_action.triggered.connect(lambda: open_platform_dialog(parent))
-    sync_action = QAction(PluginMessage.MENU_SYNC, menu)
+    sync_action = QAction(PluginMessage.PROGRESS_SYNC, menu)
     sync_action.triggered.connect(lambda: _sync_flow(parent))
-    cache_action = QAction(PluginMessage.MENU_CACHE, menu)
+    cache_action = QAction(PluginMessage.PROGRESS_CACHE, menu)
     cache_action.triggered.connect(lambda: _cache_flow(parent))
 
     menu.addAction(component_action)

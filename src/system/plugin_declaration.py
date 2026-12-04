@@ -1,4 +1,4 @@
-"""插件代码声明与项目声明读取"""
+"""插件代码声明读取"""
 
 import ast
 import builtins
@@ -6,31 +6,19 @@ import traceback
 from pathlib import Path
 from typing import NoReturn
 
-from finshin_sdk import (
-    PLUGIN_KIND,
-    PROJECT_MANIFEST_FILE,
-    PROJECT_NAME_PATTERN,
-    SDK_DISTRIBUTION,
-    SDK_VERSION,
-)
 from finshin_sdk.contracts import (
     CommandHelp,
     FlagHelp,
     PluginDeclaration,
-    PluginManifestDTO,
     SectionHelp,
 )
 from finshin_sdk.domain import (
     PLUGIN_DECLARATION_FILE,
     CommandRole,
+    PluginPriority,
     is_flag_name,
 )
 from finshin_sdk.exceptions import BotError
-
-from .distributions import requires_of
-from .toml_read import read_toml
-from .tool_settings import declared_dependencies
-from .versions import requires_met
 
 
 class PluginDeclarationError(BotError):
@@ -41,63 +29,17 @@ class PluginSdkError(PluginDeclarationError):
     """插件声明的接口包区间缺失或不满足"""
 
 
-def read_plugin_manifest(
-    plugin_dir: Path, dir_name: str, pkg: str, *, bundled: bool
-) -> PluginManifestDTO:
-    """读取插件加载记录
-
-    - 缺文件、形状错误或接口包区间不满足即拒收
-    """
-    declaration = _read_code_declaration(plugin_dir)
-    name, deps = _project_identity(plugin_dir, dir_name, bundled=bundled)
-    if not bundled:
-        required = requires_of(deps, SDK_DISTRIBUTION)
-        if not required:
-            raise PluginSdkError(f"插件 {name} 未声明 {SDK_DISTRIBUTION} 区间，不加载")
-        if requires_met(SDK_VERSION, required) is not True:
-            raise PluginSdkError(
-                f"插件 {name} 要求 {SDK_DISTRIBUTION} {required}，"
-                f"本机 {SDK_VERSION}，不加载"
-            )
-    return PluginManifestDTO(
-        name=name,
-        module=f"{pkg}.{dir_name}",
-        deps=deps,
-        declaration=declaration,
-    )
-
-
-def _project_identity(
-    plugin_dir: Path, dir_name: str, *, bundled: bool
-) -> tuple[str, tuple[str, ...]]:
-    """取插件名与依赖表"""
-    if bundled:
-        return dir_name, ()
-
-    project_path = plugin_dir / PROJECT_MANIFEST_FILE
-    data = read_toml(project_path)
-    project = data.get("project") if data else None
-    if not isinstance(project, dict):
-        raise PluginDeclarationError(f"{project_path}:1: 缺 [project] 段")
-    name = project.get("name")
-    match = PROJECT_NAME_PATTERN.fullmatch(name) if isinstance(name, str) else None
-    if (
-        match is None
-        or match.group("kind") != PLUGIN_KIND
-        or match.group("short") != dir_name
-    ):
-        raise PluginDeclarationError(
-            f"{project_path}:1: name 必须匹配 finshin-plugin-{dir_name}"
-        )
-    deps = declared_dependencies(project_path)
-    if deps is None:
-        raise PluginDeclarationError(f"{project_path}:1: dependencies 形状不合法")
-    return dir_name, deps
-
-
 def _read_code_declaration(plugin_dir: Path) -> PluginDeclaration:
     """读取并执行同目录的代码声明"""
-    path = plugin_dir / PLUGIN_DECLARATION_FILE
+    return read_declaration_file(plugin_dir / PLUGIN_DECLARATION_FILE)
+
+
+def read_declaration_file(path: Path) -> PluginDeclaration:
+    """读取并执行一份代码声明
+
+    - 只许导入接口包，顶层只许赋值与 def
+    - 形状或内容不合法即报声明错误
+    """
     try:
         source = path.read_text(encoding="utf-8")
     except OSError as error:
@@ -251,6 +193,8 @@ def _check_declaration(declaration: PluginDeclaration, path: Path) -> None:
         isinstance(asset, str) for asset in declaration.assets
     ):
         _fail(path, None, "assets 必须是文本元组")
+    if not isinstance(declaration.priority, PluginPriority):
+        _fail(path, None, "priority 必须是 PluginPriority")
     if not isinstance(declaration.help, tuple):
         _fail(path, None, "help 必须是段元组")
     for section in declaration.help:

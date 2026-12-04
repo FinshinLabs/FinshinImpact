@@ -12,15 +12,19 @@
 from __future__ import annotations
 
 import ast
+from functools import partial
 from typing import TYPE_CHECKING
 
 from ._common import Finding, ImportGraph
 from ._s5b_naming_style import check_style
 from ._s5c_constants import check_constants, is_type_constructor, owns_style
 from ._s5f_facade_exports import check as check_facade_exports
+from ._shared import finding, is_main_guard
 
 if TYPE_CHECKING:
     from ._common import FileData
+
+_f = partial(finding, "命名与门面导出")
 
 
 def check(files: list[FileData], graph: ImportGraph) -> list[Finding]:
@@ -219,23 +223,9 @@ def _main_entry_names(file: FileData) -> set[str]:
     """`if __name__ == "__main__"` 块内直接调用的函数名"""
     names: set[str] = set()
     for node in file.tree.body:
-        if not (isinstance(node, ast.If) and _is_name_main(node.test)):
+        if not (isinstance(node, ast.If) and is_main_guard(node.test)):
             continue
         for call in ast.walk(node):
             if isinstance(call, ast.Call) and isinstance(call.func, ast.Name):
                 names.add(call.func.id)
     return names
-
-
-def _is_name_main(test: ast.expr) -> bool:
-    """判断 if 测试是否为 `__name__ == "__main__"`"""
-    return (
-        isinstance(test, ast.Compare)
-        and isinstance(test.left, ast.Name)
-        and test.left.id == "__name__"
-    )
-
-
-def _f(file: FileData, line: int, message: str, hard: bool) -> Finding:
-    """构造本分节违规条目"""
-    return Finding("命名与门面导出", file.rel, line, message, hard)

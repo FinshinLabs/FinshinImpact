@@ -5,17 +5,14 @@
 
 import time
 
-import aiosqlite
-
 from core import GrantRepository
 from finshin_sdk.domain.ids import PrincipalKey, UserId
 
+from ._base import SqliteRepositoryBase
 
-class SqliteGrantRepository(GrantRepository):
+
+class SqliteGrantRepository(SqliteRepositoryBase, GrantRepository):
     """命令授权仓储的 SQLite 实装"""
-
-    def __init__(self, conn: aiosqlite.Connection) -> None:
-        self._conn = conn
 
     async def grant(
         self,

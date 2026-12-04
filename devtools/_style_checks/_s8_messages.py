@@ -11,11 +11,12 @@
 from __future__ import annotations
 
 import ast
-import re
 from collections import defaultdict
+from functools import partial
 from typing import TYPE_CHECKING
 
 from ._common import Finding, has_cjk
+from ._shared import camel_to_upper, comments_between, finding
 
 if TYPE_CHECKING:
     from ._common import FileData
@@ -27,6 +28,8 @@ _CLASS_SUFFIX = "Message"
 
 # 哨兵用的目录名，故意不与 _MESSAGES_PACKAGE 同源，否则两者一起失效就查不出
 _DOMAIN_DIR = "messages"
+
+_f = partial(finding, "文案类")
 
 
 def check(files: list[FileData]) -> list[Finding]:
@@ -117,7 +120,7 @@ def _check_members(file: FileData, classes: list[ast.ClassDef]) -> list[Finding]
     findings: list[Finding] = []
     for cls in classes:
         domain = cls.name[: -len(_CLASS_SUFFIX)]
-        prefix = _camel_to_upper(domain)
+        prefix = camel_to_upper(domain)
         members = _member_items(cls)
         for idx, (item, name_node) in enumerate(members):
             if name_node.id.upper().startswith(f"{prefix}_") and name_node.id != prefix:
@@ -174,7 +177,7 @@ def _group_commented(
             file, cls, members, idx - 1
         ):
             return True
-    return any(prev_end < line < item.lineno for line in file.comments)
+    return comments_between(file, prev_end, item.lineno)
 
 
 def _class_str_values(file: FileData, cls: ast.ClassDef) -> list[tuple[str, int]]:
@@ -193,14 +196,4 @@ def _class_str_values(file: FileData, cls: ast.ClassDef) -> list[tuple[str, int]
 
 def _snake(name: str) -> str:
     """驼峰转下划线"""
-    return _camel_to_upper(name).lower()
-
-
-def _camel_to_upper(name: str) -> str:
-    """驼峰转下划线大写"""
-    return re.sub(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", "_", name).upper()
-
-
-def _f(file: FileData, line: int, message: str, hard: bool) -> Finding:
-    """构造本分节违规条目"""
-    return Finding("文案类", file.rel, line, message, hard)
+    return camel_to_upper(name).lower()

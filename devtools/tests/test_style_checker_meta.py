@@ -167,8 +167,8 @@ _SAMPLES: dict[str, tuple[tuple[str, str], ...]] = {
     ),
     "回调形参": (
         (
-            "src/bundled/_probe_cb.py",
-            _skeleton("src/bundled/_probe_cb.py")
+            "src/ui/_probe_cb.py",
+            _skeleton("src/ui/_probe_cb.py")
             + "from aiogram.types import Message\n\n\n"
             + f"async def _go(message: Message) -> None:\n{_FUNC_DOC}",
         ),
@@ -210,7 +210,7 @@ _SAMPLES: dict[str, tuple[tuple[str, str], ...]] = {
 _PKG_INITS: tuple[str, ...] = (
     "src/ui/__init__.py",
     "src/core/__init__.py",
-    "src/bundled/__init__.py",
+    "src/ui/__init__.py",
     "src/skin/__init__.py",
     "src/skin/messages/__init__.py",
 )
@@ -430,25 +430,25 @@ class TestCallbackParams(unittest.TestCase):
     def test_event_param_must_be_first_and_named_raw(self) -> None:
         """事件形参不在首位或改名都判硬性"""
         source = (
-            _skeleton("src/bundled/_probe_cb.py")
+            _skeleton("src/ui/_probe_cb.py")
             + "from aiogram.types import Message\n\n\n"
             + "async def _go(ctx: object, message: Message) -> None:\n"
             + '    """定位\n\n    - 说明\n    """\n'
         )
-        hits = _scan([("src/bundled/_probe_cb.py", source)]).get("回调形参", [])
+        hits = _scan([("src/ui/_probe_cb.py", source)]).get("回调形参", [])
         self.assertEqual(len(hits), 2, hits)
 
     def test_middleware_signature(self) -> None:
         """中间件 __call__ 形参序列不对即判硬性"""
         source = (
-            _skeleton("src/bundled/_probe_cb.py")
+            _skeleton("src/ui/_probe_cb.py")
             + "from aiogram import BaseMiddleware\n\n\n"
             + "class _EchoMiddleware(BaseMiddleware):\n"
             + _CLASS_DOC
             + "    async def __call__(self, event: object, handler: object) -> None:\n"
             + '        """定位\n\n        - 说明\n        """\n'
         )
-        hits = _scan([("src/bundled/_probe_cb.py", source)]).get("回调形参", [])
+        hits = _scan([("src/ui/_probe_cb.py", source)]).get("回调形参", [])
         self.assertTrue(any("handler, event, data" in text for text in hits), hits)
 
     def test_callback_param_shapes_flagged(self) -> None:
@@ -466,24 +466,24 @@ class TestCallbackParams(unittest.TestCase):
         for signature, want in cases:
             with self.subTest(signature=signature):
                 source = (
-                    _skeleton("src/bundled/_probe_cb.py")
+                    _skeleton("src/ui/_probe_cb.py")
                     + "from aiogram.types import Message\n"
                     + "from services import HandlerContext\n\n\n"
                     + signature
                     + '    """定位\n\n    - 说明\n    """\n'
                 )
-                hits = _scan([("src/bundled/_probe_cb.py", source)]).get("回调形参", [])
+                hits = _scan([("src/ui/_probe_cb.py", source)]).get("回调形参", [])
                 self.assertTrue(any(want in text for text in hits), hits)
 
     def test_platform_raw_ctx_rename(self) -> None:
         """首位收 object 也算回调，上下文改名照样查得到"""
         source = (
-            _skeleton("src/bundled/_probe_cb.py")
+            _skeleton("src/ui/_probe_cb.py")
             + "from services import HandlerContext\n\n\n"
             + "async def _go(platform_raw: object, host: HandlerContext) -> None:\n"
             + '    """定位\n\n    - 说明\n    """\n'
         )
-        hits = _scan([("src/bundled/_probe_cb.py", source)]).get("回调形参", [])
+        hits = _scan([("src/ui/_probe_cb.py", source)]).get("回调形参", [])
         self.assertTrue(any("改名 `ctx`" in text for text in hits), hits)
 
     def test_swappable_optional_pair(self) -> None:
@@ -501,13 +501,13 @@ class TestCallbackParams(unittest.TestCase):
     def test_business_coroutine_not_flagged(self) -> None:
         """业务协程收上下文对象当数据不算注入位，不报"""
         source = (
-            _skeleton("src/bundled/_probe_cb.py")
+            _skeleton("src/ui/_probe_cb.py")
             + "from services import HandlerContext\n\n\n"
             + "async def _push(task: HandlerContext) -> None:\n"
             + '    """定位\n\n    - 说明\n    """\n'
         )
         self.assertEqual(
-            _scan([("src/bundled/_probe_cb.py", source)]).get("回调形参", []), []
+            _scan([("src/ui/_probe_cb.py", source)]).get("回调形参", []), []
         )
 
 
@@ -564,12 +564,18 @@ class TestBotTextModules(unittest.TestCase):
         bucket = _scan(
             [
                 (
-                    "src/bundled/_probe_bot.py",
-                    _skeleton("src/bundled/_probe_bot.py")
+                    "finshin/bundled/help/pyproject.toml",
+                    "[tool.setuptools]\n"
+                    'package-dir = { "finshin_bundled_help" = "src" }\n',
+                ),
+                (
+                    "finshin/bundled/help/src/_probe_bot.py",
+                    _skeleton("finshin/bundled/help/src/_probe_bot.py")
                     + f"def _go() -> None:\n{_FUNC_DOC}"
                     + "    _send('请重启程序后再试一次。')\n",
-                )
-            ]
+                ),
+            ],
+            targets=("finshin/bundled/help",),
         )
         self.assertTrue(
             any("插件内裸写对话话术" in text for text in bucket.get("日志与文案", []))
@@ -578,12 +584,22 @@ class TestBotTextModules(unittest.TestCase):
     def test_message_module_exempt(self) -> None:
         """定义 XxxMessage 类的文件不按裸写查"""
         source = (
-            _skeleton("src/bundled/_probe_msg.py")
+            _skeleton("finshin/bundled/help/src/_probe_msg.py")
             + "class ProbeMessage:\n"
             + _CLASS_DOC
             + '    # 使用位置\n    RETRY = "请重启程序后再试一次。"\n'
         )
-        bucket = _scan([("src/bundled/_probe_msg.py", source)])
+        bucket = _scan(
+            [
+                (
+                    "finshin/bundled/help/pyproject.toml",
+                    "[tool.setuptools]\n"
+                    'package-dir = { "finshin_bundled_help" = "src" }\n',
+                ),
+                ("finshin/bundled/help/src/_probe_msg.py", source),
+            ],
+            targets=("finshin/bundled/help",),
+        )
         self.assertFalse(
             any("插件内裸写对话话术" in text for text in bucket.get("日志与文案", []))
         )
@@ -1141,7 +1157,7 @@ class TestWaiverFile(unittest.TestCase):
         """路径可写通配符，一族同形文件共用一条豁免"""
         waiver = Waiver(
             section="命名与门面导出",
-            path="src/bundled/*/declaration.py",
+            path="src/ui/*/declaration.py",
             reason="声明件同形",
             match="DECLARATION",
         )
@@ -1150,7 +1166,7 @@ class TestWaiverFile(unittest.TestCase):
             waiver.covers(
                 Finding(
                     "命名与门面导出",
-                    "src/bundled/help/declaration.py",
+                    "src/ui/help/declaration.py",
                     9,
                     message,
                     False,
@@ -1161,7 +1177,7 @@ class TestWaiverFile(unittest.TestCase):
             waiver.covers(
                 Finding(
                     "命名与门面导出",
-                    "src/bundled/help/_other.py",
+                    "src/ui/help/_other.py",
                     9,
                     message,
                     False,
@@ -1173,16 +1189,16 @@ class TestWaiverFile(unittest.TestCase):
         """通配路径命中本轮装载的文件才判失效"""
         waiver = Waiver(
             section="命名与门面导出",
-            path="src/bundled/*/declaration.py",
+            path="src/ui/*/declaration.py",
             reason="声明件同形",
         )
         sections = list(SECTIONS)
         self.assertEqual(
-            _judged_dead((waiver,), sections, {"src/bundled/help/declaration.py"}),
+            _judged_dead((waiver,), sections, {"src/ui/help/declaration.py"}),
             (waiver,),
         )
         self.assertEqual(
-            _judged_dead((waiver,), sections, {"src/bundled/help/_other.py"}), ()
+            _judged_dead((waiver,), sections, {"src/ui/help/_other.py"}), ()
         )
 
     def test_entries_carry_reason(self) -> None:

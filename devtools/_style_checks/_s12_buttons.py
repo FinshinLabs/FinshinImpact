@@ -6,19 +6,22 @@
 from __future__ import annotations
 
 import re
+from functools import partial
 from typing import TYPE_CHECKING
 
-from ._common import Finding
+from ._common import SECTIONS, Finding
+from ._shared import finding
 
 if TYPE_CHECKING:
     from ._common import FileData
 
 # 按钮样式越界扫描入口与选择器
-_SECTION = "按钮样式"
 _QSS_DIR = "src/skin/qss/"
 _BUTTON_FILE = "src/skin/qss/_buttons.py"
 
 _SELECTOR_RE = re.compile(r"\bQPushButton\b")
+
+_f = partial(finding, SECTIONS[-1])
 
 
 def check(files: list[FileData]) -> list[Finding]:
@@ -40,8 +43,3 @@ def _is_window_qss(rel: str) -> bool:
     if not rel.startswith(_QSS_DIR):
         return False
     return rel != _BUTTON_FILE
-
-
-def _f(file: FileData, line: int, message: str) -> Finding:
-    """构造本分节违规条目"""
-    return Finding(_SECTION, file.rel, line, message, True)

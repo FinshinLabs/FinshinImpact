@@ -8,9 +8,11 @@
 from __future__ import annotations
 
 import re
+from functools import partial
 from typing import TYPE_CHECKING
 
 from ._common import CHANGELOG_NAME, Finding
+from ._shared import finding
 
 if TYPE_CHECKING:
     from ._common import FileData
@@ -29,6 +31,8 @@ _LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 
 # 不查文件存在的目标前缀，外部地址与纯锚点归人工
 _NON_FILE_PREFIXES: tuple[str, ...] = ("http://", "https://", "mailto:", "#")
+
+_f = partial(finding, "文档写法")
 
 
 def check(files: list[FileData]) -> list[Finding]:
@@ -83,8 +87,3 @@ def _link_findings(file: FileData, body: list[tuple[int, str]]) -> list[Finding]
             if not path.exists():
                 findings.append(_f(file, no, f"相对链接目标不存在：`{url}`"))
     return findings
-
-
-def _f(file: FileData, line: int, message: str) -> Finding:
-    """构造本分节硬性违规条目"""
-    return Finding("文档写法", file.rel, line, message, True)

@@ -1,10 +1,10 @@
-"""插件加载记录与档位的单元测试
+"""插件加载记录读取的单元测试
 
-- 代码声明只交标题、说明、资源与帮助
-- 恒启用与加载档位来自随包表
-- 引导期与运行期在排序和读取字段上一致
-- 同名插件以随包那一行为准
-- 外部插件名字与依赖取自家项目声明
+- 源码仓只读项目声明与包内声明，不执行插件主体
+- 两组入口点的键与值逐字对上才收
+- 外部短名撞内置、接口包区间不合、档位越界都整只拒收
+- 源码仓先读，已装同名进被顶掉表
+- 面板与启动判定读统一清单服务
 """
 
 import sys
@@ -26,242 +26,246 @@ from finshin_sdk.contracts import (
     SectionHelp,
 )
 from services.env_setup import deps_manifest
-from system.plugin_roster import (
-    BUNDLED_PLUGINS_PKG,
-    INSTALLED_PLUGINS_DIR,
-    INSTALLED_PLUGINS_PKG,
+from system import plugin_manifest
+
+_ENTRY_POINTS = (
+    '[project.entry-points."finshin.plugins"]\n'
+    'plugin = "plugin:Plugin"\n\n'
+    '[project.entry-points."finshin.plugin_declarations"]\n'
+    'declaration = "declaration:DECLARATION"\n'
 )
-from utils.plugin import _manifest
 
 
-def _write(root: Path, name: str, title: str | None = None) -> None:
-    """在目录下造一份代码声明"""
-    plugin_dir = root / name
-    plugin_dir.mkdir(parents=True)
-    display = title if title is not None else name
-    (plugin_dir / "declaration.py").write_text(
+def _write_repo(
+    root: Path,
+    kind: str,
+    short: str,
+    *,
+    title: str = "演示",
+    priority: str = "",
+    deps: tuple[str, ...] = ("finshin-sdk>=0.4.0,<0.5.0",),
+    project_name: str | None = None,
+    entry_value: str = "plugin:Plugin",
+    plugin_body: str = "",
+) -> Path:
+    """在临时根下造一只源码仓"""
+    repo = root / "finshin" / kind / short
+    code = repo / "src"
+    code.mkdir(parents=True)
+    name = project_name or f"finshin-{kind}-{short}"
+    pins = ", ".join(f'"{pin}"' for pin in deps)
+    priority_line = f", priority=PluginPriority.{priority}" if priority else ""
+    priority_import = (
+        "from finshin_sdk.domain import PluginPriority\n" if priority else ""
+    )
+    entries = _ENTRY_POINTS.replace("plugin:Plugin", entry_value)
+    (repo / "pyproject.toml").write_text(
+        "[project]\n"
+        f'name = "{name}"\n'
+        'version = "9.9.9"\n'
+        f"dependencies = [{pins}]\n\n"
+        f"{entries}",
+        encoding="utf-8",
+    )
+    (code / "declaration.py").write_text(
         "from finshin_sdk.contracts import PluginDeclaration\n"
-        f'DECLARATION = PluginDeclaration(title="{display}", '
-        'summary="外部插件", assets=(), help=())\n',
+        f"{priority_import}"
+        "DECLARATION = PluginDeclaration("
+        f'title="{title}", summary="摘要", assets=()'
+        f"{priority_line})\n",
         encoding="utf-8",
     )
-
-
-def _write_dependency(root: Path, name: str) -> None:
-    """在外部插件目录里补一份只交代依赖的声明"""
-    target = root / name / "pyproject.toml"
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(
-        f'[project]\nname = "finshin-plugin-{name}"\nversion = "0"\n'
-        'dependencies = ["finshin-sdk>=0.2.0,<0.4.0", "markdown==3.10.2"]\n',
-        encoding="utf-8",
+    (code / "plugin.py").write_text(
+        plugin_body or '"""演示插件主体"""\n', encoding="utf-8"
     )
+    return repo
 
 
-class TestEnabledOrder(unittest.TestCase):
-    """运行期读取：随包表定恒启用与档位"""
+class TestSourceRead(unittest.TestCase):
+    """源码仓读取"""
 
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.root = Path(self._tmp.name)
-        for name in ("extra", "help", "ai"):
-            _write(self.root, name)
-        patcher = patch.object(
-            _manifest, "_plugins_roots", lambda: [(self.root, "bundled")]
+        patcher = patch.object(plugin_manifest, "ROOT_DIR", self.root)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        installed = patch.object(plugin_manifest, "installed_plugins", list)
+        installed.start()
+        self.addCleanup(installed.stop)
+
+    def test_manifests_from_both_roots(self) -> None:
+        """随包与外部两路仓都读出，字段取自项目声明与包内声明"""
+        _write_repo(self.root, "bundled", "help", title="帮助")
+        _write_repo(self.root, "plugin", "extra", title="扩展")
+
+        found = {
+            manifest.name: manifest
+            for manifest in plugin_manifest.load_plugin_manifests()
+        }
+
+        self.assertEqual(sorted(found), ["extra", "help"])
+        help_row = found["help"]
+        self.assertTrue(help_row.bundled)
+        self.assertEqual(help_row.module, "finshin_bundled_help")
+        self.assertEqual(help_row.entry, "finshin_bundled_help")
+        self.assertEqual(help_row.distribution, "finshin-bundled-help")
+        self.assertEqual(help_row.version, "9.9.9")
+        self.assertEqual(help_row.deps, ("finshin-sdk>=0.4.0,<0.5.0",))
+        self.assertEqual(help_row.declaration.title, "帮助")
+        self.assertFalse(found["extra"].bundled)
+
+    def test_plugin_body_not_executed(self) -> None:
+        """读取只挂包壳，插件主体的导入期代码不跑"""
+        _write_repo(
+            self.root,
+            "plugin",
+            "boom",
+            plugin_body='raise RuntimeError("导入期不该跑")\n',
         )
+
+        found = plugin_manifest.load_plugin_manifests()
+
+        self.assertEqual([manifest.name for manifest in found], ["boom"])
+
+    def test_entry_value_literal_mismatch_refused(self) -> None:
+        """入口点值不是约定记号即整只不收"""
+        _write_repo(self.root, "plugin", "odd", entry_value="plugin:Other")
+
+        self.assertEqual(plugin_manifest.load_plugin_manifests(), [])
+
+    def test_project_kind_must_match_root(self) -> None:
+        """项目名里的来源类别与所在仓根不符即拒"""
+        _write_repo(
+            self.root,
+            "plugin",
+            "moved",
+            project_name="finshin-bundled-moved",
+        )
+
+        self.assertEqual(plugin_manifest.load_plugin_manifests(), [])
+
+    def test_external_short_name_collision_refused(self) -> None:
+        """外部短名撞内置短名整只拒收"""
+        _write_repo(self.root, "bundled", "help")
+        _write_repo(self.root, "plugin", "help")
+
+        found = plugin_manifest.load_plugin_manifests()
+
+        self.assertEqual([(m.name, m.bundled) for m in found], [("help", True)])
+
+    def test_sdk_range_missing_refused(self) -> None:
+        """依赖表里没有接口包整只拒收"""
+        _write_repo(self.root, "plugin", "nodep", deps=("markdown==3.10.2",))
+
+        self.assertEqual(plugin_manifest.load_plugin_manifests(), [])
+
+    def test_sdk_range_unsatisfied_refused(self) -> None:
+        """接口包区间不含当前版本整只拒收"""
+        _write_repo(self.root, "plugin", "future", deps=("finshin-sdk>=0.5.0",))
+
+        self.assertEqual(plugin_manifest.load_plugin_manifests(), [])
+
+    def test_external_priority_must_be_normal(self) -> None:
+        """外部件写非常规档即拒，随包件照收"""
+        _write_repo(self.root, "plugin", "early", priority="FIRST")
+        _write_repo(self.root, "bundled", "first", priority="FIRST")
+
+        found = plugin_manifest.load_plugin_manifests()
+
+        self.assertEqual([(m.name, m.bundled) for m in found], [("first", True)])
+
+    def test_missing_entry_module_refused(self) -> None:
+        """包内缺入口模块即整只拒"""
+        repo = _write_repo(self.root, "plugin", "half")
+        (repo / "src" / "plugin.py").unlink()
+
+        self.assertEqual(plugin_manifest.load_plugin_manifests(), [])
+
+
+class TestShadowing(unittest.TestCase):
+    """源码仓先读，已装同名进被顶掉表"""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+        patcher = patch.object(plugin_manifest, "ROOT_DIR", self.root)
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def test_only_bundled_enabled_without_state(self) -> None:
-        """未勾选就不启用，随包表里的三只除外"""
-        picked = _manifest._enabled_manifests(self.root / "profile.json")
-
-        self.assertEqual([m.name for m in picked], ["help", "ai"])
-
-    def test_manifest_has_only_declared_dto_fields(self) -> None:
-        """加载记录只保留名字、模块、依赖与代码声明"""
-        picked = _manifest._enabled_manifests(self.root / "profile.json")
-
-        self.assertEqual(
-            [field for field in picked[0].__dataclass_fields__],
-            ["name", "module", "deps", "declaration"],
+    def _installed(self) -> PluginManifestDTO:
+        return PluginManifestDTO(
+            name="dup",
+            module="finshin_plugin_dup",
+            deps=("finshin-sdk>=0.4.0,<0.5.0",),
+            declaration=PluginDeclaration(title="已装", summary="", assets=()),
+            distribution="finshin-plugin-dup",
+            version="1.0.0",
+            entry="finshin_plugin_dup",
+            bundled=False,
         )
 
-    def test_external_between_bundled(self) -> None:
-        """表外插件一律常规档，排在最先档之后最后档之前"""
-        state = self.root / "profile.json"
-        state.write_text('{"plugins": {"enabled": ["extra"]}}', encoding="utf-8")
+    def test_source_wins_and_installed_is_reported(self) -> None:
+        """两路同名取源码仓那一行，已装那份带赢家名交出"""
+        _write_repo(self.root, "plugin", "dup", title="源码")
+        with patch.object(
+            plugin_manifest, "installed_plugins", lambda: [self._installed()]
+        ):
+            found = plugin_manifest.load_plugin_manifests()
+            losers = plugin_manifest.shadowed_plugins()
 
-        picked = _manifest._enabled_manifests(state)
-
-        self.assertEqual([m.name for m in picked], ["help", "extra", "ai"])
-
-
-class TestGuideRead(unittest.TestCase):
-    """引导期读取：字段与排序规则同运行期"""
-
-    def test_table_orders(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            for name in ("extra", "help", "ai"):
-                _write(root, name)
-
-            rows = deps_manifest.load_manifests([(root, BUNDLED_PLUGINS_PKG)])
-
-            self.assertEqual([row.name for row in rows], ["ai", "help", "extra"])
-
-    def test_bundled_grouped_before_external(self) -> None:
-        """随包表里的三只成组在前，表外的名字再靠前也不插进来"""
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            for name in ("aardvark", "help", "grant", "ai"):
-                _write(root, name)
-
-            rows = deps_manifest.load_manifests([(root, BUNDLED_PLUGINS_PKG)])
-
-            self.assertEqual(
-                [row.name for row in rows], ["ai", "grant", "help", "aardvark"]
-            )
-
-    def test_groups_order_by_pinyin_of_title(self) -> None:
-        """档位表只管命令抢占先后，行序另按显示名排"""
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            titled = (
-                ("help", "权限授权"),
-                ("grant", "AI 对话"),
-                ("ping_a", "帮助"),
-                ("ping_b", "撞名甲"),
-            )
-            for name, title in titled:
-                _write(root, name, title)
-
-            rows = deps_manifest.load_manifests([(root, BUNDLED_PLUGINS_PKG)])
-
-            self.assertEqual(
-                [row.declaration.title for row in rows],
-                ["AI 对话", "权限授权", "帮助", "撞名甲"],
-            )
-
-    def test_blank_title_falls_back_to_name(self) -> None:
-        """标题留空时按插件名排显示位"""
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            _write(root, "zeta", "")
-            _write(root, "alpha", "Zebra")
-
-            rows = deps_manifest.load_manifests([(root, BUNDLED_PLUGINS_PKG)])
-
-            self.assertEqual([row.name for row in rows], ["alpha", "zeta"])
+        self.assertEqual([m.declaration.title for m in found], ["源码"])
+        self.assertEqual(
+            [(m.declaration.title, winner) for m, winner in losers],
+            [("已装", "dup")],
+        )
 
 
-class TestGuideRoots(unittest.TestCase):
-    """引导期根表：随包在前，外部目录按项目根拼"""
+class TestDepsFacade(unittest.TestCase):
+    """统一清单服务"""
 
-    def test_installed_dir_enters_roots_when_present(self) -> None:
-        """外部目录存在才进根表"""
-        with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
-            installed = base / INSTALLED_PLUGINS_DIR
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+        patcher = patch.object(plugin_manifest, "ROOT_DIR", self.root)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        installed = patch.object(plugin_manifest, "installed_plugins", list)
+        installed.start()
+        self.addCleanup(installed.stop)
 
-            with patch.object(deps_manifest, "ROOT_DIR", base):
-                names = [pkg for _, pkg in deps_manifest.plugins_roots()]
-                self.assertEqual(names, [BUNDLED_PLUGINS_PKG])
+    def test_bundled_group_first_then_pinyin(self) -> None:
+        """随包成组在前，组内按显示名拼音序"""
+        _write_repo(self.root, "plugin", "aardvark", title="啊")
+        _write_repo(self.root, "bundled", "help", title="权限授权")
+        _write_repo(self.root, "bundled", "grant", title="AI 对话")
 
-                installed.mkdir(parents=True)
-                names = [pkg for _, pkg in deps_manifest.plugins_roots()]
+        rows = deps_manifest.load_manifests()
 
-            self.assertEqual(names, [BUNDLED_PLUGINS_PKG, INSTALLED_PLUGINS_PKG])
+        self.assertEqual([row.name for row in rows], ["grant", "help", "aardvark"])
 
-    def test_bundled_row_wins_same_name(self) -> None:
-        """两根目录同名时只留随包那一行"""
-        with tempfile.TemporaryDirectory() as tmp:
-            bundled = Path(tmp) / BUNDLED_PLUGINS_PKG
-            installed = Path(tmp) / INSTALLED_PLUGINS_DIR
-            _write(bundled, "dup", "随包")
-            _write(installed, "dup", "外部")
-            _write_dependency(installed, "dup")
+    def test_shadowed_delegates(self) -> None:
+        """被顶掉表与统一清单服务同源"""
+        _write_repo(self.root, "plugin", "dup", title="源码")
+        installed = PluginManifestDTO(
+            name="dup",
+            module="finshin_plugin_dup",
+            deps=(),
+            declaration=PluginDeclaration(title="已装", summary="", assets=()),
+            distribution="finshin-plugin-dup",
+            version="1",
+            entry="finshin_plugin_dup",
+            bundled=False,
+        )
+        with patch.object(plugin_manifest, "installed_plugins", lambda: [installed]):
+            losers = deps_manifest.shadowed_manifests()
 
-            rows = deps_manifest.load_manifests(
-                [(bundled, BUNDLED_PLUGINS_PKG), (installed, INSTALLED_PLUGINS_PKG)]
-            )
-
-            self.assertEqual([row.declaration.title for row in rows], ["随包"])
-
-    def test_shadowed_row_carries_winner_name(self) -> None:
-        """被顶掉的那一份连同赢家的名字一起交出来"""
-        with tempfile.TemporaryDirectory() as tmp:
-            bundled = Path(tmp) / BUNDLED_PLUGINS_PKG
-            installed = Path(tmp) / INSTALLED_PLUGINS_DIR
-            _write(bundled, "dup", "随包")
-            _write(installed, "dup", "外部")
-            _write_dependency(installed, "dup")
-
-            losers = deps_manifest.shadowed_manifests(
-                [(bundled, BUNDLED_PLUGINS_PKG), (installed, INSTALLED_PLUGINS_PKG)]
-            )
-
-            self.assertEqual(
-                [(row.declaration.title, winner) for row, winner in losers],
-                [("外部", "dup")],
-            )
-
-            quiet = Path(tmp) / "single"
-            _write(quiet, "only", "独一份")
-            _write_dependency(quiet, "only")
-            self.assertEqual(
-                deps_manifest.shadowed_manifests(
-                    [(bundled, BUNDLED_PLUGINS_PKG), (quiet, INSTALLED_PLUGINS_PKG)]
-                ),
-                [],
-            )
-
-
-class TestExternalDependencies(unittest.TestCase):
-    """外部插件的库从自家声明的依赖表取"""
-
-    def test_libs_come_from_the_own_declaration(self) -> None:
-        """两份读取侧都取项目声明里的依赖表"""
-        with tempfile.TemporaryDirectory() as tmp:
-            installed = Path(tmp) / INSTALLED_PLUGINS_DIR
-            _write(installed, "echo", "回声")
-            _write_dependency(installed, "echo")
-
-            rows = deps_manifest.load_manifests([(installed, INSTALLED_PLUGINS_PKG)])
-            picked = _manifest._load_manifests(installed, INSTALLED_PLUGINS_PKG, False)
-
-            self.assertEqual(
-                [row.deps for row in rows],
-                [("finshin-sdk>=0.2.0,<0.4.0", "markdown==3.10.2")],
-            )
-            self.assertEqual(
-                picked["echo"].deps,
-                ("finshin-sdk>=0.2.0,<0.4.0", "markdown==3.10.2"),
-            )
-
-    def test_missing_own_declaration_is_refused(self) -> None:
-        """只有代码声明、没写自家依赖声明，两份读取侧都整份不放行"""
-        with tempfile.TemporaryDirectory() as tmp:
-            installed = Path(tmp) / INSTALLED_PLUGINS_DIR
-            _write(installed, "echo", "回声")
-
-            self.assertEqual(
-                deps_manifest.load_manifests([(installed, INSTALLED_PLUGINS_PKG)]), []
-            )
-            self.assertEqual(
-                _manifest._load_manifests(installed, INSTALLED_PLUGINS_PKG, False), {}
-            )
-
-    def test_bundled_needs_no_own_declaration(self) -> None:
-        """随包那档的库在根声明里，目录里没有依赖声明照样进表"""
-        with tempfile.TemporaryDirectory() as tmp:
-            bundled = Path(tmp) / BUNDLED_PLUGINS_PKG
-            _write(bundled, "help")
-
-            rows = deps_manifest.load_manifests([(bundled, BUNDLED_PLUGINS_PKG)])
-
-            self.assertEqual([row.deps for row in rows], [()])
+        self.assertEqual(
+            [(row.declaration.title, name) for row, name in losers], [("已装", "dup")]
+        )
 
 
 class TestCatalogDigest(unittest.TestCase):
@@ -279,7 +283,7 @@ class TestCatalogDigest(unittest.TestCase):
             ),
         )
         return PluginManifestDTO(
-            name=name, module=f"bundled.{name}", deps=deps, declaration=declaration
+            name=name, module=f"pkg.{name}", deps=deps, declaration=declaration
         )
 
     def test_ignores_title_help_and_row_order(self) -> None:

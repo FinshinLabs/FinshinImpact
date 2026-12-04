@@ -8,7 +8,6 @@
 
 import importlib
 from dataclasses import replace
-from types import ModuleType
 from typing import Any, cast
 
 from exceptions import (
@@ -33,8 +32,8 @@ from finshin_sdk.contracts import (
     RouterBuilder,
     RouteSink,
 )
-from finshin_sdk.domain import CommandRole, PluginMark, is_own_action
-from system.plugin_roster import BUNDLED_PLUGINS, BUNDLED_PLUGINS_PKG
+from finshin_sdk.domain import PLUGIN_ENTRY_ATTR, CommandRole, PluginMark, is_own_action
+from system.plugin_roster import PLUGIN_CODE_MODULE
 
 from ..config import SourceKind, source_identity
 from ..config_state import config_view
@@ -75,7 +74,7 @@ def register_plugins(
     success_count = 0
 
     for manifest in _resolve_plugins():
-        bundled = manifest.name in BUNDLED_PLUGINS
+        bundled = manifest.bundled
         try:
             plugin = _LOADED.get(manifest.name)
             if plugin is None:
@@ -138,44 +137,27 @@ def bind_plugin_config(
 
 
 def _load_plugin(manifest: PluginManifestDTO) -> BasePlugin:
-    """导入加载记录点名的模块并实例化那一只入口类
+    """导入包内固定模块并取固定入口属性
 
     - 外部件伸手本体内部、界面库或平台框架当场报错
+    - 入口属性缺失或不是 BasePlugin 子类即报错
     """
     check_external_imports(
         manifest.name,
-        manifest.module,
+        manifest.entry,
         PluginImportError,
-        BUNDLED_PLUGINS_PKG,
         # 平台框架只许适配器引
         extra_forbidden=("aiogram",),
     )
-    plugin = _entry_class(manifest, importlib.import_module(manifest.module))()
+    module = importlib.import_module(f"{manifest.entry}.{PLUGIN_CODE_MODULE}")
+    entry = getattr(module, PLUGIN_ENTRY_ATTR, None)
+    if not isinstance(entry, type) or not issubclass(entry, BasePlugin):
+        raise PluginEntryError(
+            f"{manifest.name}：{PLUGIN_CODE_MODULE}.{PLUGIN_ENTRY_ATTR} 不是 BasePlugin 子类"
+        )
+    plugin = entry()
     plugin.declaration = manifest.declaration
     return plugin
-
-
-def _entry_class(manifest: PluginManifestDTO, module: ModuleType) -> type[BasePlugin]:
-    """取插件模块里那一只入口类
-
-    - 只认模块自己定义的 BasePlugin 子类，从别处引进来的名字不算
-    - 一只都没有或不止一只，都当场报错
-    """
-    entries = [
-        value
-        for value in vars(module).values()
-        if isinstance(value, type)
-        and issubclass(value, BasePlugin)
-        and value.__module__ == module.__name__
-    ]
-    if not entries:
-        raise PluginEntryError(f"{manifest.name}：模块里没有 BasePlugin 子类")
-    if len(entries) > 1:
-        names = "、".join(sorted(item.__name__ for item in entries))
-        raise PluginEntryError(
-            f"{manifest.name}：入口类有 {len(entries)} 只（{names}）"
-        )
-    return entries[0]
 
 
 def _log_receipt(

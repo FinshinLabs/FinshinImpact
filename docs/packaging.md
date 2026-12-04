@@ -67,16 +67,21 @@ uv build finshin/adapter/<平台码> --wheel
 
 # 接口包
 uv build finshin/sdk --wheel
+
+# 插件
+uv build finshin/plugin/demo --wheel
 ```
 
 - 适配器产物名形如 `finshin_adapter_tg-<版本>-py3-none-any.whl`，构建只核 `pyproject.toml` 钉死的接口包版本能走镜像从 GitHub release 取到且指纹一致，不把 wheel 打进发布包。
+- 插件产物名形如 `finshin_plugin_demo-<版本>-py3-none-any.whl`，模板随包进 `assets/`，测试目录不进 wheel。
 
 ## 在线目录
 
 ```powershell
-python packaging/gen_catalog.py <输出路径>
+python packaging/gen_catalog.py <适配器输出路径> <插件输出路径>
 ```
 - 账号取自 `GITHUB_REPOSITORY`，发布与刷新时机见 [子仓供件](release-workflow.md#子仓供件)。
+- 适配器目录写 `[[adapter]]` 段，插件目录写 `[[plugin]]` 段，两者共用同一份接口包段。
 
 ## 构建缓存
 

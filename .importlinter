@@ -5,7 +5,6 @@ root_packages =
     finshin_sdk
     data
     services
-    bundled
     utils
     bot
     exceptions
@@ -56,7 +55,6 @@ name = Qt confined to the view layer
 type = forbidden
 source_modules =
     bootstrap
-    bundled
     bot
     utils
     exceptions
@@ -85,7 +83,6 @@ name = body free of the platform engine
 type = forbidden
 source_modules =
     bootstrap
-    bundled
     bot
     core
     data
@@ -131,7 +128,6 @@ name = top-level package dependency layers
 type = layers
 layers =
     bootstrap
-    bundled
     bot
     ui
     services

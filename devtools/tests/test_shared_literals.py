@@ -12,7 +12,12 @@ import sys
 import unittest
 from pathlib import Path
 
-from finshin_sdk import OWNER_PLACEHOLDER, PROJECT_MANIFEST_FILE, SDK_DISTRIBUTION
+from finshin_sdk import (
+    OWNER_PLACEHOLDER,
+    PROJECT_MANIFEST_FILE,
+    PROJECT_NAME_PATTERN,
+    SDK_DISTRIBUTION,
+)
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "src"))
@@ -28,6 +33,7 @@ import gen_catalog
 import gen_release
 import instancelock as launch_instancelock
 import pack_spec
+from launch import runtime as launch_runtime
 
 from services import adapter_catalog as catalog_mod
 from services import release_feed
@@ -37,6 +43,7 @@ from system import (
     distributions,
     instance_lock,
     links,
+    plugin_roster,
     proc,
     profile_env,
     tool_settings,
@@ -111,6 +118,16 @@ class TestSameValuePairs(unittest.TestCase):
             with self.subTest(label=label):
                 self.assertEqual(here, there)
 
+    def test_launcher_bundled_names_match_roster(self) -> None:
+        """启动器随包三只名与本体名册同源，跨侧改名即红"""
+        self.assertEqual(
+            {
+                name.removeprefix("finshin-bundled-")
+                for name in launch_runtime._BUNDLED_DISTS
+            },
+            set(plugin_roster.BUNDLED_PLUGINS),
+        )
+
     def test_sdk_distribution_matches_generator(self) -> None:
         """接口包分发名本体与目录生成侧同串"""
         self.assertIs(SDK_DISTRIBUTION, distributions.SDK_DISTRIBUTION)
@@ -118,7 +135,7 @@ class TestSameValuePairs(unittest.TestCase):
 
     def test_persona_placeholder_is_in_the_template(self) -> None:
         """人设模板里写的那个占位符与注入读的那份同串"""
-        text = (ROOT / "src" / "bundled" / "ai" / "persona.md").read_text(
+        text = (ROOT / "finshin" / "bundled" / "ai" / "src" / "persona.md").read_text(
             encoding="utf-8"
         )
         self.assertIn(OWNER_PLACEHOLDER, text)
@@ -163,13 +180,15 @@ class TestNaming(unittest.TestCase):
     """分发名与包内目录名"""
 
     def test_distribution_names_match_dev_sources(self) -> None:
-        """生成侧认的那两个分发名与开发工具清单里的本地源码同名"""
+        """开发工具清单里的本地源码都落在接口包认的那三族里"""
         sources = _read_uv_sources()
         self.assertIn(gen_release.SDK_DISTRIBUTION, sources)
-        others = {name for name in sources if name != gen_release.SDK_DISTRIBUTION}
-        self.assertTrue(
-            all(name.startswith(gen_release._ADAPTER_PREFIX) for name in others)
-        )
+        kinds = {
+            PROJECT_NAME_PATTERN.fullmatch(name).group("kind")
+            for name in sources
+            if name != gen_release.SDK_DISTRIBUTION
+        }
+        self.assertEqual(kinds, {"adapter", "bundled", "plugin"})
 
     def test_layout_names_match_toolchain_and_build(self) -> None:
         """包内运行目录名、解释器名与图标文件名各自两侧同值"""

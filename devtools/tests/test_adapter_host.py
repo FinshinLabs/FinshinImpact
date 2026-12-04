@@ -622,7 +622,7 @@ class TestAdapterHost(unittest.TestCase):
         seen: dict[str, object] = {}
         row = PluginManifestDTO(
             name="help",
-            module="bundled.help",
+            module="finshin_bundled_help",
             deps=(),
             declaration=PluginDeclaration(title="帮助", summary=""),
         )

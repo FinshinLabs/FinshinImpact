@@ -26,8 +26,6 @@ from finshin_sdk.contracts import (
 from services.env_setup import deps_startup
 from ui._guide import _startup
 
-_SENTINEL = Path("plugins-sentinel")
-
 
 def _manifest(
     name: str, deps: tuple[str, ...] = (), assets: tuple[str, ...] = ()
@@ -59,7 +57,6 @@ _PATCHED = {
         "show_popup",
     ),
     deps_startup: (
-        "plugins_roots",
         "load_manifests",
         "load_instance_enabled",
         "save_state",
@@ -79,7 +76,6 @@ class _StartupBase(unittest.TestCase):
         for module, names in _PATCHED.items():
             for name in names:
                 self.m[name] = self.stack.enter_context(patch.object(module, name))
-        self.m["plugins_roots"].return_value = [_SENTINEL]
         self.m["load_manifests"].return_value = [_AI, _WEB]
         self.m["load_instance_enabled"].return_value = frozenset({"webshot"})
         self.m["dev_mode"].return_value = False
@@ -250,11 +246,12 @@ class TestDisableFailed(_StartupBase):
         self.assertEqual(dropped, [])
         self.m["save_state"].assert_not_called()
 
-    def test_root_missing_returns_empty(self) -> None:
-        """一根插件目录都定位不到时直接空手而归"""
-        self.m["plugins_roots"].return_value = []
+    def test_no_manifests_returns_empty(self) -> None:
+        """一份加载记录都读不到时直接空手而归"""
+        self.m["load_manifests"].return_value = []
 
         self.assertEqual(deps_startup.disable_failed("AAAA", ["x==1.0"]), [])
+        self.m["save_state"].assert_not_called()
 
 
 if __name__ == "__main__":

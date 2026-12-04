@@ -12,9 +12,11 @@
 from __future__ import annotations
 
 import ast
+from functools import partial
 from typing import TYPE_CHECKING
 
 from ._common import Finding
+from ._shared import finding
 
 if TYPE_CHECKING:
     from ._common import FileData
@@ -39,6 +41,8 @@ _RECEIVERS: frozenset[str] = frozenset({"self", "cls"})
 
 # aiogram 注入的原始事件类型名，含 types.Message 属性写法
 _EVENT_TYPES: frozenset[str] = frozenset({"Message"})
+
+_f = partial(finding, "回调形参")
 
 
 def check(files: list[FileData]) -> list[Finding]:
@@ -222,8 +226,3 @@ def _type_text(file: FileData, annotation: ast.expr | None) -> str:
         return ""
     text = ast.get_source_segment(file.source, annotation) or ""
     return text.replace(" ", "").removesuffix("|None")
-
-
-def _f(file: FileData, line: int, message: str, hard: bool) -> Finding:
-    """生成一条回调形参违规"""
-    return Finding("回调形参", file.rel, line, message, hard)

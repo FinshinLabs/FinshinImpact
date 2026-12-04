@@ -11,12 +11,11 @@ from core import PrincipalRepository
 from finshin_sdk.domain.ids import ContainerCode, PlatformCode, UserId
 from finshin_sdk.dto import PrincipalDTO
 
+from ._base import SqliteRepositoryBase
 
-class SqlitePrincipalRepository(PrincipalRepository):
+
+class SqlitePrincipalRepository(SqliteRepositoryBase, PrincipalRepository):
     """主体仓储的 SQLite 实装"""
-
-    def __init__(self, conn: aiosqlite.Connection) -> None:
-        self._conn = conn
 
     async def upsert(self, principal: PrincipalDTO, display_name: str) -> PrincipalDTO:
         """写入或更新主体

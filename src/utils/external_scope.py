@@ -10,8 +10,6 @@ import importlib.util
 from collections.abc import Callable
 from pathlib import Path
 
-from system.plugin_roster import BUNDLED_PLUGINS_PKG
-
 # 作者放在 tests 目录里的用例不参与装载，这一道不查它
 _TEST_DIR = "tests"
 
@@ -21,7 +19,6 @@ _BODY_ROOTS = frozenset(
         "finshin",
         "bootstrap",
         "bot",
-        BUNDLED_PLUGINS_PKG,
         "core",
         "data",
         "exceptions",
@@ -41,19 +38,14 @@ def check_external_imports(
     source: str,
     module: str,
     make_error: Callable[[str, str, str], Exception],
-    bundled_root: str | None = None,
     extra_forbidden: tuple[str, ...] = (),
 ) -> None:
     """外部引用检查
 
     - 引了禁引的包即按交来的错法报错
     - 禁名含本体顶层包名与界面库，调用方另可追加
-    - 顶层包名撞上 bundled_root 即随包树，不查
-    - 没给 bundled_root 即这一族没有随包那一份，一律照查
     - 只定位目录不执行，定位不到即放过，缺件那步自有另一句报
     """
-    if bundled_root is not None and module.partition(".")[0] == bundled_root:
-        return
     forbidden = _BODY_ROOTS | _THIRD_PARTY_ROOTS | frozenset(extra_forbidden)
     offence = _first_forbidden_import(module, forbidden)
     if offence is not None:

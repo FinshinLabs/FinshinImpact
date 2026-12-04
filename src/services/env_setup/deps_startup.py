@@ -14,12 +14,7 @@ from system.plugin_state import (
 )
 
 from .deps_keep import keep_union
-from .deps_manifest import (
-    catalog_digest,
-    load_manifests,
-    plugins_roots,
-    top_package_name,
-)
+from .deps_manifest import catalog_digest, load_manifests, top_package_name
 from .subprocess_ops import is_pin_installed
 
 
@@ -37,13 +32,10 @@ def target_manifests(code: str) -> list[PluginManifestDTO]:
     - 范围是随包插件与本实例启用集
     - 随包插件不看勾选，读取侧恒并入
     """
-    roots = plugins_roots()
-    if not roots:
-        return []
     enabled = load_instance_enabled(state_path_of(code), StateKeys.ENABLED)
     return [
         manifest
-        for manifest in load_manifests(roots)
+        for manifest in load_manifests()
         if is_plugin_enabled(manifest.name, enabled)
     ]
 
@@ -55,14 +47,13 @@ def disable_failed(code: str, failed: list[str]) -> list[str]:
     - 命中不了具体插件（整轮异常）时启用集全禁
     - 落盘只写启用集与目录指纹
     """
-    roots = plugins_roots()
-    if not roots:
+    manifests = load_manifests()
+    if not manifests:
         return []
     enabled = load_instance_enabled(state_path_of(code), StateKeys.ENABLED)
     if not enabled:
         return []
 
-    manifests = load_manifests(roots)
     tops = {top_package_name(item) for item in failed}
     ordered: list[str] = []
     dropped: list[str] = []

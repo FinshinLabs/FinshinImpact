@@ -1,10 +1,9 @@
 """插件抢命令名判定的单元测试
 
-- 在场即随包表恒在场或已勾选，只有在场的插件拿走命令名
+- 只有在场的插件拿走命令名，随包件恒在场，外部件看启用集
 - 插件任一命令名被拿走即整只不放行
-- 同一命令名多只表外插件同时在场整组作废且不记冲突
-- 装载序列与面板勾选集共用 resolve_claims 这一份判定
-- 两份读取取到的命令名与注册表认到的同集合
+- 同一命令名多只外部插件同时在场整组作废且不记冲突
+- 装载序列与面板读到的命令名同源
 """
 
 import sys
@@ -23,32 +22,82 @@ set_profile("tg.000000")
 
 from finshin_sdk.domain import CommandTaken, PluginClaim
 from services.env_setup import deps_manifest
-from system.plugin_roster import BUNDLED_PLUGINS_PKG, resolve_claims
+from system import plugin_manifest
+from system.plugin_roster import resolve_claims
 from utils.plugin import _manifest
 
 _HEAD = """from finshin_sdk.contracts import CommandHelp, PluginDeclaration, SectionHelp
-
+{priority_import}
 DECLARATION = PluginDeclaration(
     title="{name}",
     summary="命令名抢占用例",
     assets=(),
-    help=(SectionHelp(section="样例", commands=({commands})),),
+    help=(SectionHelp(section="样例", commands=({commands})),){priority},
 )
 """
 _COMMAND = 'CommandHelp(cmd="{cmd}", desc="回一声"),'
+_ENTRY_POINTS = (
+    '[project.entry-points."finshin.plugins"]\n'
+    'plugin = "plugin:Plugin"\n\n'
+    '[project.entry-points."finshin.plugin_declarations"]\n'
+    'declaration = "declaration:DECLARATION"\n'
+)
 
 
-def _write(root: Path, name: str, cmds: tuple[str, ...]) -> None:
-    """在目录下造一份声明命令名的代码声明"""
-    target = root / name / "declaration.py"
-    target.parent.mkdir(parents=True)
+def _write(
+    root: Path,
+    kind: str,
+    name: str,
+    cmds: tuple[str, ...],
+    *,
+    priority: str = "",
+) -> None:
+    """在源码仓根下造一只声明命令名的插件"""
+    repo = root / "finshin" / kind / name
+    code = repo / "src"
+    code.mkdir(parents=True)
+    (repo / "pyproject.toml").write_text(
+        "[project]\n"
+        f'name = "finshin-{kind}-{name}"\n'
+        'version = "0"\n'
+        'dependencies = ["finshin-sdk>=0.4.0,<0.5.0"]\n\n'
+        f"{_ENTRY_POINTS}",
+        encoding="utf-8",
+    )
     commands = "".join(_COMMAND.format(cmd=cmd) for cmd in cmds)
-    target.write_text(_HEAD.format(name=name, commands=commands), encoding="utf-8")
+    (code / "declaration.py").write_text(
+        _HEAD.format(
+            name=name,
+            commands=commands,
+            priority_import=(
+                "from finshin_sdk.domain import PluginPriority\n" if priority else ""
+            ),
+            priority=f", priority=PluginPriority.{priority}" if priority else "",
+        ),
+        encoding="utf-8",
+    )
+    (code / "plugin.py").write_text(
+        "from finshin_sdk.contracts import BasePlugin\n\n\n"
+        "class EmptyPlugin(BasePlugin):\n    pass\n\n\nPlugin = EmptyPlugin\n",
+        encoding="utf-8",
+    )
 
 
-def _claim(name: str, *cmds: str) -> PluginClaim:
+def _claim(name: str, *cmds: str, bundled: bool = False) -> PluginClaim:
     """造一条判定入参"""
-    return PluginClaim(name=name, commands=cmds)
+    return PluginClaim(name=name, commands=cmds, bundled=bundled)
+
+
+def _command_map(manifests: list) -> dict[str, tuple[str, ...]]:
+    """按加载记录取命令名集合"""
+    return {
+        manifest.name: tuple(
+            command.cmd
+            for section in manifest.declaration.help
+            for command in section.commands
+        )
+        for manifest in manifests
+    }
 
 
 class TestClaimPolicy(unittest.TestCase):
@@ -80,7 +129,7 @@ class TestClaimPolicy(unittest.TestCase):
         """随包件或先在场那只拿走同名命令，后来者整只不放行并记冲突"""
         cases = (
             (
-                [_claim("help", "history"), _claim("extra", "history")],
+                [_claim("help", "history", bundled=True), _claim("extra", "history")],
                 frozenset({"extra"}),
                 "help",
                 "extra",
@@ -104,7 +153,11 @@ class TestClaimPolicy(unittest.TestCase):
     def test_bundled_internal_clash_not_marked(self) -> None:
         """随包表内两只抢同一个命令名属本体自己的账，两只都放行也不记冲突"""
         allowed, conflicts = resolve_claims(
-            [_claim("help", "clear"), _claim("grant", "clear")], None
+            [
+                _claim("help", "clear", bundled=True),
+                _claim("grant", "clear", bundled=True),
+            ],
+            None,
         )
 
         self.assertEqual(allowed, frozenset({"help", "grant"}))
@@ -113,7 +166,10 @@ class TestClaimPolicy(unittest.TestCase):
     def test_one_taken_command_voids_whole_plugin(self) -> None:
         """多条命令里只有一条被拿走，整只也不放行"""
         allowed, conflicts = resolve_claims(
-            [_claim("help", "history"), _claim("extra", "ping", "history")],
+            [
+                _claim("help", "history", bundled=True),
+                _claim("extra", "ping", "history"),
+            ],
             frozenset({"extra"}),
         )
 
@@ -130,14 +186,15 @@ class TestLoaderRefusal(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.root = Path(self._tmp.name)
-        _write(self.root, "help", ("history",))
-        _write(self.root, "first", ("ping",))
-        _write(self.root, "second", ("ping",))
-        patcher = patch.object(
-            _manifest, "_plugins_roots", lambda: [(self.root, BUNDLED_PLUGINS_PKG)]
-        )
+        _write(self.root, "bundled", "help", ("history",), priority="FIRST")
+        _write(self.root, "plugin", "first", ("ping",))
+        _write(self.root, "plugin", "second", ("ping",))
+        patcher = patch.object(plugin_manifest, "ROOT_DIR", self.root)
         patcher.start()
         self.addCleanup(patcher.stop)
+        installed = patch.object(plugin_manifest, "installed_plugins", list)
+        installed.start()
+        self.addCleanup(installed.stop)
         self.state = self.root / "profile.json"
 
     def _picked(self) -> list[str]:
@@ -160,68 +217,55 @@ class TestLoaderRefusal(unittest.TestCase):
 
     def test_bundled_command_beats_external(self) -> None:
         """表外插件声明了随包件已拿走的命令名，勾上也不装载"""
-        _write(self.root, "shadow", ("history",))
+        _write(self.root, "plugin", "shadow", ("history",))
         self.state.write_text('{"plugins": {"enabled": ["shadow"]}}', encoding="utf-8")
 
         self.assertEqual(self._picked(), ["help"])
 
 
 class TestTwoReadersAgree(unittest.TestCase):
-    """命令名集合：面板与注册表两份读取同集合"""
+    """命令名集合：面板与装载序列同源"""
 
-    def _rows_and_manifests(
-        self, root: Path
-    ) -> tuple[dict[str, tuple[str, ...]], dict[str, tuple[str, ...]]]:
-        """分别取两份读侧认到的命令名"""
-        rows = {
-            row.name: tuple(
-                command.cmd
-                for section in row.declaration.help
-                for command in section.commands
-            )
-            for row in deps_manifest.load_manifests([(root, BUNDLED_PLUGINS_PKG)])
-        }
-        manifests = {
-            name: tuple(
-                command.cmd
-                for section in manifest.declaration.help
-                for command in section.commands
-            )
-            for name, manifest in _manifest._load_manifests(
-                root, BUNDLED_PLUGINS_PKG, False
-            ).items()
-        }
-        return rows, manifests
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+        patcher = patch.object(plugin_manifest, "ROOT_DIR", self.root)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        installed = patch.object(plugin_manifest, "installed_plugins", list)
+        installed.start()
+        self.addCleanup(installed.stop)
+        self.state = self.root / "profile.json"
 
     def test_same_commands_on_good_manifest(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            _write(root, "help", ("history", "clear"))
-            _write(root, "extra", ())
+        _write(self.root, "bundled", "help", ("history", "clear"), priority="FIRST")
+        _write(self.root, "plugin", "extra", ())
+        self.state.write_text('{"plugins": {"enabled": ["extra"]}}', encoding="utf-8")
 
-            rows, manifests = self._rows_and_manifests(root)
+        rows = _command_map(deps_manifest.load_manifests())
+        picked = _command_map(_manifest._enabled_manifests(self.state))
 
-            self.assertEqual(rows, manifests)
-            self.assertEqual(rows["help"], ("history", "clear"))
+        self.assertEqual(rows, picked)
+        self.assertEqual(rows["help"], ("history", "clear"))
 
     def test_both_skip_declaration_with_bad_shape(self) -> None:
-        """命令缺说明时整只拒收，判定不会只在一侧成立"""
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            _write(root, "help", ("history",))
-            target = root / "help" / "declaration.py"
-            target.write_text(
-                target.read_text(encoding="utf-8").replace(
-                    'CommandHelp(cmd="history", desc="回一声")',
-                    'CommandHelp(cmd="history", desc="")',
-                ),
-                encoding="utf-8",
-            )
+        """命令缺说明时整只拒收，两份读取都不会只在一侧成立"""
+        _write(self.root, "bundled", "help", ("history",))
+        target = self.root / "finshin" / "bundled" / "help" / "src" / "declaration.py"
+        target.write_text(
+            target.read_text(encoding="utf-8").replace(
+                'CommandHelp(cmd="history", desc="回一声")',
+                'CommandHelp(cmd="history", desc="")',
+            ),
+            encoding="utf-8",
+        )
 
-            rows, manifests = self._rows_and_manifests(root)
+        rows = _command_map(deps_manifest.load_manifests())
+        picked = _command_map(_manifest._enabled_manifests(self.state))
 
-            self.assertEqual(rows, {})
-            self.assertEqual(manifests, {})
+        self.assertEqual(rows, {})
+        self.assertEqual(picked, {})
 
 
 if __name__ == "__main__":

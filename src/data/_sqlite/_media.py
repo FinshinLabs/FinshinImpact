@@ -5,19 +5,16 @@
 
 import time
 
-import aiosqlite
-
 from core import MediaRepository
 from finshin_sdk.domain import ContentKind
 from finshin_sdk.domain.ids import ContainerCode, PlatformCode, PrincipalKey
 from finshin_sdk.dto import MediaEntryDTO, MessageRefDTO
 
+from ._base import SqliteRepositoryBase
 
-class SqliteMediaRepository(MediaRepository):
+
+class SqliteMediaRepository(SqliteRepositoryBase, MediaRepository):
     """媒体索引仓储的 SQLite 实装"""
-
-    def __init__(self, conn: aiosqlite.Connection) -> None:
-        self._conn = conn
 
     async def register(self, ref: MessageRefDTO, entry: MediaEntryDTO) -> None:
         """登记一条媒体索引

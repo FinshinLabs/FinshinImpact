@@ -68,12 +68,12 @@ class TestRefuseLeftovers(unittest.TestCase):
         holder = tempfile.TemporaryDirectory()
         self.addCleanup(holder.cleanup)
         stage = Path(holder.name)
-        guilty = stage / "src" / "bundled"
+        guilty = stage / "src" / "core"
         guilty.mkdir(parents=True)
         (guilty / ".git").write_text("gitdir: /somewhere\n", encoding="utf-8")
         with self.assertRaises(RuntimeError) as ctx:
             build._refuse_leftovers(stage)
-        self.assertIn("src/bundled/.git", str(ctx.exception).replace("\\", "/"))
+        self.assertIn("src/core/.git", str(ctx.exception).replace("\\", "/"))
 
 
 if __name__ == "__main__":

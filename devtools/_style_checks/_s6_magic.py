@@ -11,11 +11,13 @@ from __future__ import annotations
 
 import ast
 from collections.abc import Sequence
+from functools import partial
 from typing import TYPE_CHECKING
 
 from ._common import Finding
 from ._s6b_protocol_strings import check_strings
 from ._s6c_link_home import check_links
+from ._shared import finding
 
 if TYPE_CHECKING:
     from ._common import FileData
@@ -23,6 +25,8 @@ if TYPE_CHECKING:
 # 数字豁免表
 _SENTINELS: frozenset[int] = frozenset({-1, 0, 1, 2})
 _TIME_UNITS: frozenset[int] = frozenset({60, 600, 1000, 3600, 86400})
+
+_f = partial(finding, "魔法数字与字符串")
 
 
 def check(files: list[FileData]) -> list[Finding]:
@@ -143,8 +147,3 @@ def _exempt_number(value: int | float) -> bool:
     if value in _SENTINELS or value in _TIME_UNITS:
         return True
     return abs(value) >= 1000
-
-
-def _f(file: FileData, line: int, message: str, hard: bool) -> Finding:
-    """构造本分节违规条目"""
-    return Finding("魔法数字与字符串", file.rel, line, message, hard)

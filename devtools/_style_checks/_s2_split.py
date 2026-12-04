@@ -10,9 +10,11 @@ from __future__ import annotations
 
 import ast
 from collections import defaultdict
+from functools import partial
 from typing import TYPE_CHECKING
 
 from ._common import Finding
+from ._shared import docstring_node, finding
 
 if TYPE_CHECKING:
     from ._common import FileData
@@ -23,6 +25,8 @@ _TOP_FUNC_MAX = 6
 _CLASS_METHOD_MAX = 12
 _BODY_REVIEW_LINES = 60
 _BODY_HARD_LINES = 80
+
+_f = partial(finding, "拆分粒度")
 
 
 def check(files: list[FileData]) -> list[Finding]:
@@ -152,23 +156,9 @@ def _all_funcs(tree: ast.Module) -> list[ast.FunctionDef | ast.AsyncFunctionDef]
 def _body_span(node: ast.FunctionDef | ast.AsyncFunctionDef) -> int:
     """函数体有效行数"""
     body = list(node.body)
-    if body and _is_docstring(body[0]):
+    if body and docstring_node(node) is not None:
         body.pop(0)
     if not body:
         return 0
     first, last = body[0], body[-1]
     return (last.end_lineno or last.lineno) - first.lineno + 1
-
-
-def _is_docstring(node: ast.stmt) -> bool:
-    """判断语句是否为 docstring"""
-    return (
-        isinstance(node, ast.Expr)
-        and isinstance(node.value, ast.Constant)
-        and isinstance(node.value.value, str)
-    )
-
-
-def _f(file: FileData, line: int, message: str, hard: bool) -> Finding:
-    """构造本分节违规条目"""
-    return Finding("拆分粒度", file.rel, line, message, hard)

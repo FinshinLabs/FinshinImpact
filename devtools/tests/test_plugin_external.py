@@ -1,9 +1,8 @@
-"""外部插件目录装载的单元测试
+"""源码仓插件装载的单元测试
 
-- 装载认两根：随包树在前，`finshin/plugin` 在后
-- 外部插件的导入路径带外部顶层包名，目录内部的相对引用走得通
-- 同名插件以先读到的根为准，随包压住外部
-- 外部目录不存在时只剩随包一根
+- 源码仓在 finshin/bundled 与 finshin/plugin 下，按项目声明推包名并挂源码
+- 入口模块内部的相对引用走得通
+- 外部件伸手本体内部、界面库或平台框架即拒装，随包件同样要过这道闸
 - 插件交出的一切按契约收到：加载记录、路由、常驻协程、任务处理、时机订阅
 - 权限档对不上、缺入口类、动作名不挂自己名下的插件记失败，不混进成功行
 """
@@ -33,31 +32,29 @@ from exceptions import (
     describe_error,
 )
 from finshin_sdk.contracts import Moment
-from finshin_sdk.domain import PluginClaim
-from services.env_setup import deps_manifest
-from system.plugin_roster import (
-    BUNDLED_PLUGINS_PKG,
-    INSTALLED_PLUGINS_DIR,
-    INSTALLED_PLUGINS_PKG,
-    resolve_claims,
-)
-from utils.external_scope import check_external_imports
+from system import plugin_manifest
 from utils.plugin import _manifest, _register
 
+_ENTRY_POINTS = (
+    '[project.entry-points."finshin.plugins"]\n'
+    'plugin = "plugin:Plugin"\n\n'
+    '[project.entry-points."finshin.plugin_declarations"]\n'
+    'declaration = "declaration:DECLARATION"\n'
+)
+
 _MANIFEST = """from finshin_sdk.contracts import CommandHelp, PluginDeclaration, SectionHelp
-from finshin_sdk.domain import CommandRole
 
 DECLARATION = PluginDeclaration(
     title="{title}",
-    summary="外部目录装载用例",
+    summary="源码仓装载用例",
     assets=(),
     help=(SectionHelp(section="样例", commands=({commands})),),
 )
 """
 _COMMAND = 'CommandHelp(cmd="{cmd}", desc="看一眼"),'
 # 入口引同目录的另一只文件，导入走不通即红
-_ENTRY = """
-from finshin_sdk.contracts import BasePlugin, MessageRoute, PluginContract, SourceDeclaration
+_PLAIN_ENTRY = """
+from finshin_sdk.contracts import BasePlugin, PluginContract, SourceDeclaration
 
 from ._inner import ROUTES
 
@@ -68,6 +65,9 @@ class DemoPlugin(BasePlugin):
             source=SourceDeclaration(title="外部插件", sections=()),
             routes=ROUTES,
         )
+
+
+Plugin = DemoPlugin
 """
 
 _INNER = """
@@ -85,7 +85,6 @@ async def _drop(raw: object, ctx: object) -> None:
 ROUTES = (MessageRoute(_never, _drop),)
 """
 
-
 # 伸手本体内部的入口，闸要在导入之前就拦下
 _SCOPE_OFFENDER = """
 from finshin_sdk.contracts import BasePlugin
@@ -94,8 +93,10 @@ from utils.network import BaseClient
 
 class OffenderPlugin(BasePlugin):
     pass
-"""
 
+
+Plugin = OffenderPlugin
+"""
 
 # 交出全套件的代码声明，role 为命令声明的权限档
 _CONTRACT_MANIFEST = """from finshin_sdk.contracts import CommandHelp, PluginDeclaration, SectionHelp
@@ -112,7 +113,6 @@ DECLARATION = PluginDeclaration(
 """
 _CONTRACT_ENTRY = """
 from finshin_sdk.contracts import (
-    BackgroundLoop,
     BasePlugin,
     EventSubscription,
     MessageRoute,
@@ -152,6 +152,9 @@ class DemoPlugin(BasePlugin):
             actions=(QueuedAction(kind="demo.chat", run=_task),),
             subscriptions=(EventSubscription(Moment.ENGINE_STARTING, (), _on_call),),
         )
+
+
+Plugin = DemoPlugin
 """
 
 # 动作名挂在别家名下的入口，装载侧应拒收
@@ -169,8 +172,10 @@ class ForeignPlugin(BasePlugin):
             source=SourceDeclaration(title="外来动作", sections=()),
             actions=(QueuedAction(kind="other.chat", run=_task),),
         )
-"""
 
+
+Plugin = ForeignPlugin
+"""
 
 # 陪跑一只必成功的插件，另两只失败时才轮不到整体上抛
 _MATE_ENTRY = """
@@ -182,248 +187,157 @@ class MatePlugin(BasePlugin):
         return PluginContract(
             source=SourceDeclaration(title="陪跑插件", sections=()),
         )
+
+
+Plugin = MatePlugin
 """
 
 
-def _write_declaration(plugin_dir: Path, deps: tuple[str, ...] = ()) -> None:
-    """补一份带名字与依赖的自家声明，外部那档缺它即整份不认"""
-    pins = ("finshin-sdk>=0.2.0,<0.4.0", *deps)
-    rendered = ", ".join(f'"{pin}"' for pin in pins)
-    text = (
-        f'[project]\nname = "finshin-plugin-{plugin_dir.name}"\n'
-        f'version = "0"\ndependencies = [{rendered}]\n'
-    )
-    (plugin_dir / "pyproject.toml").write_text(text, encoding="utf-8")
-
-
-def _write_plugin(
+def _write_repo(
     root: Path,
-    name: str,
-    title: str,
-    sources: dict[str, str] | None = None,
-    commands: tuple[str, ...] = (),
-) -> None:
-    """在根目录下摆一只带代码声明的插件目录
+    kind: str,
+    short: str,
+    *,
+    declaration: str,
+    plugin: str = "from finshin_sdk.contracts import BasePlugin\n\n\nclass EmptyPlugin(BasePlugin):\n    pass\n\n\nPlugin = EmptyPlugin\n",
+    extra: dict[str, str] | None = None,
+    deps: tuple[str, ...] = ("finshin-sdk>=0.4.0,<0.5.0",),
+) -> Path:
+    """在临时根下造一只源码仓"""
+    repo = root / "finshin" / kind / short
+    code = repo / "src"
+    code.mkdir(parents=True)
+    pins = ", ".join(f'"{pin}"' for pin in deps)
+    (repo / "pyproject.toml").write_text(
+        "[project]\n"
+        f'name = "finshin-{kind}-{short}"\n'
+        'version = "0"\n'
+        f"dependencies = [{pins}]\n\n"
+        f"{_ENTRY_POINTS}",
+        encoding="utf-8",
+    )
+    (code / "declaration.py").write_text(declaration, encoding="utf-8")
+    (code / "plugin.py").write_text(plugin, encoding="utf-8")
+    for file_name, body in (extra or {}).items():
+        (code / file_name).write_text(body, encoding="utf-8")
+    return repo
 
-    - sources 为空只交声明，用于只看读取的用例
-    - commands 往声明里补命令，读侧据此做抢占判定
-    """
-    plugin_dir = root / name
-    plugin_dir.mkdir(parents=True)
+
+def _declaration(title: str, commands: tuple[str, ...] = ()) -> str:
+    """一份只含标题与命令的代码声明"""
     declared = "".join(_COMMAND.format(cmd=cmd) for cmd in commands)
-    text = _MANIFEST.format(title=title, commands=declared)
-    (plugin_dir / "declaration.py").write_text(text, encoding="utf-8")
-    _write_declaration(plugin_dir)
-    for file_name, body in (sources or {}).items():
-        (plugin_dir / file_name).write_text(body, encoding="utf-8")
+    return _MANIFEST.format(title=title, commands=declared)
 
 
-class ExternalRootCase(unittest.TestCase):
-    """两根目录的公共脚手架：随包一根、外部一根，全在临时目录"""
+class SourceRepoCase(unittest.TestCase):
+    """临时根上摆源码仓，外部件靠启用集放行"""
 
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         base = Path(self._tmp.name)
-        self.bundled = base / BUNDLED_PLUGINS_PKG
-        self.bundled.mkdir()
-        self.installed = base / INSTALLED_PLUGINS_DIR
-        self.installed.mkdir(parents=True)
+        self.root = base
         self.state = base / "profile.json"
+        patcher = patch.object(plugin_manifest, "ROOT_DIR", base)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        installed = patch.object(plugin_manifest, "installed_plugins", list)
+        installed.start()
+        self.addCleanup(installed.stop)
         self.addCleanup(self._forget_modules)
 
-        for name, directory in (
-            ("_bundled_dir", self.bundled),
-            ("_installed_dir", self.installed),
-        ):
-            patcher = patch.object(_manifest, name, lambda path=directory: path)
-            patcher.start()
-            self.addCleanup(patcher.stop)
-
     def _forget_modules(self) -> None:
-        """摘掉这次装载挂进 sys.modules 的外部插件包"""
+        """摘掉这次装载挂进 sys.modules 的插件包"""
         _register._LOADED.clear()
-        pkg = INSTALLED_PLUGINS_PKG
-        for name in [k for k in sys.modules if k.split(".", 1)[0] == pkg]:
-            del sys.modules[name]
+        for name in (
+            "finshin_plugin_demo",
+            "finshin_plugin_mate",
+            "finshin_plugin_dup",
+        ):
+            for key in [k for k in sys.modules if k.split(".", 1)[0] == name]:
+                del sys.modules[key]
 
-    def _enable_installed(self) -> None:
-        """把外部目录里的插件全写进启用集"""
-        names = [path.name for path in sorted(self.installed.iterdir())]
+    def _enable(self, names: tuple[str, ...]) -> None:
+        """把插件写进启用集"""
         self.state.write_text(
-            json.dumps({"plugins": {"enabled": names}}, ensure_ascii=False),
+            json.dumps({"plugins": {"enabled": list(names)}}, ensure_ascii=False),
             encoding="utf-8",
         )
 
-    def _register_installed(
-        self, entries: dict[str, str], manifest: str, deps: tuple[str, ...] = ()
-    ) -> tuple:
-        """按给定入口跑一轮注册，回加载记录、注册结果与挂上来的路由
+    def _picked(self) -> list:
+        """读启用序列"""
+        return _manifest._enabled_manifests(self.state)
 
-        - 同时陪跑一只必成功的插件，单只失败才轮不到整体上抛
-        """
-        demo = self.installed / "demo"
-        demo.mkdir()
-        (demo / "declaration.py").write_text(manifest, encoding="utf-8")
-        _write_declaration(demo, deps)
-        for file_name, body in entries.items():
-            (demo / file_name).write_text(body, encoding="utf-8")
 
-        mate = self.installed / "mate"
-        mate.mkdir()
-        (mate / "declaration.py").write_text(
-            _MANIFEST.format(title="陪跑", commands=""), encoding="utf-8"
+class TestSourceReads(SourceRepoCase):
+    """加载记录读取：两路仓都扫，外部件靠启用集放行"""
+
+    def test_external_manifest_gets_derived_package(self) -> None:
+        """外部仓的插件进表，导入路径按项目名推包名"""
+        _write_repo(
+            self.root,
+            "bundled",
+            "inner",
+            declaration=_declaration("随包"),
         )
-        _write_declaration(mate)
-        (mate / "__init__.py").write_text(_MATE_ENTRY, encoding="utf-8")
-        self._enable_installed()
+        _write_repo(
+            self.root,
+            "plugin",
+            "outer",
+            declaration=_declaration("外部"),
+        )
+        self._enable(("outer",))
 
-        manifests = _manifest._enabled_manifests(self.state)
-        sink = FakeSink()
-        with patch.object(_register, "_resolve_plugins", lambda: manifests):
-            result = _register.register_plugins(sink, lambda spec: spec)
-
-        return manifests, result, sink
-
-
-class TestExternalRootReads(ExternalRootCase):
-    """加载记录读取：两根都扫，同名定档"""
-
-    def test_external_manifest_gets_external_module(self) -> None:
-        """外部目录的插件进表，导入路径带外部顶层包名
-
-        - 这条红了说明外部目录没进根表，或包名没按目录拼
-        """
-        _write_plugin(self.bundled, "inner", "随包")
-        _write_plugin(self.installed, "outer", "外部")
-        self._enable_installed()
-
-        picked = _manifest._enabled_manifests(self.state)
+        picked = self._picked()
 
         self.assertEqual(
             [(m.name, m.module) for m in picked],
-            [("outer", f"{INSTALLED_PLUGINS_PKG}.outer")],
+            [("outer", "finshin_plugin_outer")],
         )
 
-    def test_bundled_root_wins_same_name(self) -> None:
-        """同名插件两只都在盘上时读进随包那只
+    def test_bundled_always_on_external_needs_enabling(self) -> None:
+        """随包三只不进启用集也上表，外部件没勾就不上"""
+        _write_repo(self.root, "bundled", "help", declaration=_declaration("随包"))
+        _write_repo(self.root, "plugin", "outer", declaration=_declaration("外部"))
 
-        - 这条红了说明后扫的根覆盖了先扫的，外部插件会顶掉随包件
-        """
-        _write_plugin(self.bundled, "dup", "随包")
-        _write_plugin(self.installed, "dup", "外部")
-        self._enable_installed()
+        self.assertEqual([m.name for m in self._picked()], ["help"])
 
-        picked = _manifest._enabled_manifests(self.state)
+    def test_same_name_source_wins(self) -> None:
+        """同名两只仓都在盘上时先读随包那一路"""
+        _write_repo(self.root, "bundled", "dup", declaration=_declaration("随包"))
+        _write_repo(self.root, "plugin", "dup", declaration=_declaration("外部"))
+        self._enable(("dup",))
+
+        picked = self._picked()
 
         self.assertEqual(
             [(m.declaration.title, m.module) for m in picked],
-            [("随包", f"{BUNDLED_PLUGINS_PKG}.dup")],
+            [("随包", "finshin_bundled_dup")],
         )
 
-    def test_installed_name_clashing_bundled_table_never_loads(self) -> None:
-        """外部插件改名成随包表里的名字也装不起来，写进启用集也不放行
+    def test_external_clashing_bundled_table_never_loads(self) -> None:
+        """外部仓改名成随包表里的名字整只拒收，写进启用集也不放行"""
+        _write_repo(self.root, "plugin", "help", declaration=_declaration("改名顶替"))
+        self._enable(("help",))
 
-        - 根表顺序换成外部在前，挡它的必须是判据而不是扫描运气
-        """
-        _write_plugin(self.bundled, "help", "随包")
-        _write_plugin(self.installed, "help", "改名顶替")
-        self._enable_installed()
-        patcher = patch.object(
-            _manifest,
-            "_plugins_roots",
-            lambda: [
-                (self.installed, INSTALLED_PLUGINS_DIR),
-                (self.bundled, BUNDLED_PLUGINS_PKG),
-            ],
-        )
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
-        picked = _manifest._enabled_manifests(self.state)
-
-        self.assertEqual(
-            [(m.declaration.title, m.module) for m in picked],
-            [("随包", f"{BUNDLED_PLUGINS_PKG}.help")],
-        )
-
-    def test_name_clash_leaves_command_claim_out_of_play(self) -> None:
-        """名字撞随包件时命令撞不撞结果一样，命令那层压根不参与判定
-
-        - 这条红了说明名字判据挪到了命令判定之后，外部声明的命令能把随包件禁掉
-        - 装载侧只留随包那只，面板侧读到的行也只有随包那一份
-        """
-        _write_plugin(self.bundled, "help", "随包", commands=("status",))
-        _write_plugin(self.installed, "help", "改名顶替", commands=("status",))
-        self._enable_installed()
-        patcher = patch.object(
-            _manifest,
-            "_plugins_roots",
-            lambda: [
-                (self.installed, INSTALLED_PLUGINS_DIR),
-                (self.bundled, BUNDLED_PLUGINS_PKG),
-            ],
-        )
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
-        picked = _manifest._enabled_manifests(self.state)
-
-        self.assertEqual(
-            [(m.declaration.title, m.module) for m in picked],
-            [("随包", f"{BUNDLED_PLUGINS_PKG}.help")],
-        )
-
-        rows = deps_manifest.load_manifests(
-            [
-                (self.bundled, BUNDLED_PLUGINS_PKG),
-                (self.installed, INSTALLED_PLUGINS_PKG),
-            ]
-        )
-        claims = [
-            PluginClaim(
-                name=row.name,
-                commands=tuple(
-                    command.cmd
-                    for section in row.declaration.help
-                    for command in section.commands
-                ),
-            )
-            for row in rows
-        ]
-        allowed, conflicts = resolve_claims(claims, frozenset({"help"}))
-
-        self.assertEqual(allowed, frozenset({"help"}))
-        self.assertEqual(conflicts, {})
-
-    def test_absent_external_dir_leaves_one_root(self) -> None:
-        """外部目录不存在时根表只剩随包
-
-        - 这条红了说明不存在的目录也进了表
-        """
-        self.installed.rmdir()
-
-        roots = [path for path, _ in _manifest._plugins_roots()]
-
-        self.assertEqual(roots, [self.bundled])
+        self.assertEqual(self._picked(), [])
 
 
-class TestExternalRootImports(ExternalRootCase):
-    """真导入：外部插件按文件路径挂成独立包后装得起来"""
+class TestSourceImports(SourceRepoCase):
+    """真导入：源码仓按文件路径挂成独立包后装得起来"""
 
-    def test_external_plugin_imports_with_relative_ref(self) -> None:
-        """插件目录内部的相对引用走得通，注册记成功
-
-        - 这条红了说明外部目录没挂上顶层包，插件里的 from ._inner import 当场断
-        """
-        _write_plugin(
-            self.installed,
+    def test_plugin_imports_with_relative_ref(self) -> None:
+        """插件目录内部的相对引用走得通，注册记成功"""
+        _write_repo(
+            self.root,
+            "plugin",
             "demo",
-            "外部样例",
-            {"__init__.py": _ENTRY, "_inner.py": _INNER},
+            declaration=_declaration("外部样例"),
+            plugin=_PLAIN_ENTRY,
+            extra={"_inner.py": _INNER},
         )
-        self._enable_installed()
-        manifests = _manifest._enabled_manifests(self.state)
+        self._enable(("demo",))
+        manifests = self._picked()
         sink = FakeSink()
 
         with patch.object(_register, "_resolve_plugins", lambda: manifests):
@@ -433,59 +347,77 @@ class TestExternalRootImports(ExternalRootCase):
         self.assertEqual(len(sink.routers), 1)
 
     def test_loaded_instance_carries_manifest_declaration(self) -> None:
-        """装载出的实例挂着宿主扫描到的那份声明，入口类里直接读
-
-        - 这条红了说明声明没注入实例，插件还得回头 import 根上的声明文件
-        """
-        _write_plugin(
-            self.installed,
+        """装载出的实例挂着宿主扫描到的那份声明"""
+        _write_repo(
+            self.root,
+            "plugin",
             "demo",
-            "外部样例",
-            {"__init__.py": _MATE_ENTRY},
+            declaration=_declaration("外部样例"),
+            plugin=_MATE_ENTRY,
         )
-        self._enable_installed()
-        manifest = _manifest._enabled_manifests(self.state)[0]
+        self._enable(("demo",))
+        manifest = self._picked()[0]
 
         plugin = _register._load_plugin(manifest)
 
         self.assertIs(plugin.declaration, manifest.declaration)
 
-    def test_mount_points_at_external_dir(self) -> None:
-        """外部顶层包挂的是那个目录本身
+    def test_mount_points_at_repo_src(self) -> None:
+        """包壳的搜索位置是那只仓的 src 目录"""
+        repo = _write_repo(
+            self.root, "plugin", "demo", declaration=_declaration("样例")
+        )
+        self._enable(("demo",))
+        self._picked()
 
-        - 这条红了说明搜索位置没写对，插件目录寻不到址
-        """
-        _manifest._plugins_roots()
+        mounted = sys.modules["finshin_plugin_demo"].__path__
 
-        mounted = sys.modules[INSTALLED_PLUGINS_PKG].__path__
-
-        self.assertEqual(list(mounted), [str(self.installed)])
+        self.assertEqual(list(mounted), [str(repo / "src")])
 
 
-class TestExternalContract(ExternalRootCase):
-    """契约闸门：外部插件交出的一切从盘上收到装载侧"""
+class TestContract(SourceRepoCase):
+    """契约闸门：源码仓交出的一切从盘上收到装载侧"""
+
+    def _register_pair(self, entry: str, declaration: str) -> tuple:
+        """摆 demo 与陪跑两只并跑一轮注册"""
+        _write_repo(
+            self.root,
+            "plugin",
+            "demo",
+            declaration=declaration,
+            plugin=entry,
+        )
+        _write_repo(
+            self.root,
+            "plugin",
+            "mate",
+            declaration=_declaration("陪跑"),
+            plugin=_MATE_ENTRY,
+        )
+        self._enable(("demo", "mate"))
+        manifests = self._picked()
+        sink = FakeSink()
+        with patch.object(_register, "_resolve_plugins", lambda: manifests):
+            result = _register.register_plugins(sink, lambda spec: spec)
+        return manifests, result, sink
 
     def test_every_declared_piece_arrives(self) -> None:
-        """加载记录、路由、协程、任务处理与时机订阅一并收到
-
-        - 这条红了说明交出的形状改了，照这份写的外部插件装不上
-        """
+        """加载记录、路由、协程、任务处理与时机订阅一并收到"""
         manifests, (report, backgrounds, handlers, subscriptions), sink = (
-            self._register_installed(
-                {"__init__.py": _CONTRACT_ENTRY},
-                _CONTRACT_MANIFEST.format(role="MEMBER"),
-                deps=("httpx==0.28.1",),
+            self._register_pair(
+                _CONTRACT_ENTRY, _CONTRACT_MANIFEST.format(role="MEMBER")
             )
         )
         demo = manifests[0]
 
-        self.assertEqual(demo.module, f"{INSTALLED_PLUGINS_PKG}.demo")
-        self.assertEqual(demo.deps, ("finshin-sdk>=0.2.0,<0.4.0", "httpx==0.28.1"))
+        self.assertEqual(demo.module, "finshin_plugin_demo")
+        self.assertEqual(demo.deps, ("finshin-sdk>=0.4.0,<0.5.0",))
         self.assertEqual(
             demo.declaration.assets, ("playwright chromium-headless-shell",)
         )
         self.assertEqual(
-            [(m.name, error) for m, error in report], [("demo", None), ("mate", None)]
+            [(m.name, error) for m, error in report],
+            [("demo", None), ("mate", None)],
         )
         self.assertEqual(len(sink.routers[0]), 1)
         self.assertEqual(len(backgrounds), 1)
@@ -493,39 +425,28 @@ class TestExternalContract(ExternalRootCase):
         self.assertEqual(
             [item.moment for item in subscriptions], [Moment.ENGINE_STARTING]
         )
-        self.assertEqual(len(subscriptions), 1)
 
     def test_role_mismatch_recorded_as_failure(self) -> None:
-        """代码声明写的权限档与路由上的守卫对不上即记权限错
-
-        - 这条红了说明声明与拦截脱钩也照样放行
-        """
-        _, (report, _, _, _), _ = self._register_installed(
-            {"__init__.py": _CONTRACT_ENTRY}, _CONTRACT_MANIFEST.format(role="OWNER")
+        """代码声明写的权限档与路由上的守卫对不上即记权限错"""
+        _, (report, _, _, _), _ = self._register_pair(
+            _CONTRACT_ENTRY, _CONTRACT_MANIFEST.format(role="OWNER")
         )
 
         self.assertIsInstance(report[0][1], PluginRoleError)
         self.assertIsNone(report[1][1])
 
     def test_spec_missing_recorded_as_failure(self) -> None:
-        """插件没交出入口类即记失败
-
-        - 这条红了说明空壳插件也算装载成功
-        """
-        _, (report, _, _, _), _ = self._register_installed(
-            {"__init__.py": "value = 1\n"}, _CONTRACT_MANIFEST.format(role="MEMBER")
+        """插件没交出入口类即记失败"""
+        _, (report, _, _, _), _ = self._register_pair(
+            "value = 1\n", _CONTRACT_MANIFEST.format(role="MEMBER")
         )
 
         self.assertIsInstance(report[0][1], PluginEntryError)
 
     def test_action_outside_own_name_recorded_as_failure(self) -> None:
-        """动作名前段不等于插件名即记失败
-
-        - 这条红了说明装载侧不校验归属，外部插件能顶掉本家的任务号
-        """
-        _, (report, _, _, _), _ = self._register_installed(
-            {"__init__.py": _FOREIGN_ACTION_ENTRY},
-            _CONTRACT_MANIFEST.format(role="MEMBER"),
+        """动作名前段不等于插件名即记失败"""
+        _, (report, _, _, _), _ = self._register_pair(
+            _FOREIGN_ACTION_ENTRY, _CONTRACT_MANIFEST.format(role="MEMBER")
         )
 
         self.assertIsInstance(report[0][1], PluginLoadError)
@@ -533,63 +454,64 @@ class TestExternalContract(ExternalRootCase):
 
 # 只在方法体里伸手本体的入口，扫描同样要拦下
 _SCOPE_IN_METHOD = """
-from finshin_sdk.contracts import BasePlugin, MessageRoute
-
-
-async def _hit(raw: object, ctx: object) -> bool:
-    return True
-
-
-async def _pong(raw: object, ctx: object) -> None:
-    from utils.network import BaseClient
-
-    print(BaseClient)
+from finshin_sdk.contracts import BasePlugin
 
 
 class SneakyPlugin(BasePlugin):
     def contract(self):
         from utils.network import BaseClient
 
-        return (MessageRoute(_hit, _pong), BaseClient)
+        return BaseClient
+
+
+Plugin = SneakyPlugin
 """
 
 
-class TestExternalScope(ExternalRootCase):
-    """外部插件只准引接口包那道闸"""
+class TestExternalScope(SourceRepoCase):
+    """插件只准引接口包那道闸"""
+
+    def _register_offender(self, kind: str, entry: str) -> tuple:
+        """摆一只伸手本体的插件与陪跑件，跑一轮注册"""
+        _write_repo(
+            self.root,
+            kind,
+            "demo",
+            declaration=_declaration("样例"),
+            plugin=entry,
+        )
+        _write_repo(
+            self.root,
+            "plugin",
+            "mate",
+            declaration=_declaration("陪跑"),
+            plugin=_MATE_ENTRY,
+        )
+        self._enable(("demo", "mate"))
+        manifests = self._picked()
+        with patch.object(_register, "_resolve_plugins", lambda: manifests):
+            return _register.register_plugins(FakeSink(), lambda spec: spec)
 
     def test_external_reaching_body_is_recorded(self) -> None:
-        """外部件引本体内部即记失败，另一只照常装载
-
-        - 这条红了说明闸没接进注册序列，外部件还能伸手进本体
-        """
-        _, (report, _, _, _), _ = self._register_installed(
-            {"__init__.py": _SCOPE_OFFENDER}, _CONTRACT_MANIFEST.format(role="MEMBER")
-        )
+        """外部件引本体内部即记失败，另一只照常装载"""
+        report, *_ = self._register_offender("plugin", _SCOPE_OFFENDER)
         reason = describe_error(report[0][1])
 
         self.assertIsInstance(report[0][1], PluginImportError)
         self.assertIsNone(report[1][1])
         self.assertIn("utils.network", reason)
-        self.assertIn("__init__.py:3", reason)
+        self.assertIn("plugin.py:3", reason)
 
     def test_body_import_inside_method_is_caught(self) -> None:
-        """只在方法体里伸手本体一样拒装
-
-        - 这条红了说明扫描只看模块开头，延迟导入能绕过闸
-        """
-        _, (report, _, _, _), _ = self._register_installed(
-            {"__init__.py": _SCOPE_IN_METHOD}, _CONTRACT_MANIFEST.format(role="MEMBER")
-        )
+        """只在方法体里伸手本体一样拒装"""
+        report, *_ = self._register_offender("plugin", _SCOPE_IN_METHOD)
 
         self.assertIsInstance(report[0][1], PluginImportError)
 
-    def test_bundled_tree_is_not_checked(self) -> None:
-        """随包树的模块名直接跳过这道查，目录不在盘上也不报错
-
-        - 这条红了说明放行按恒启用表挑人，新加的随包件会被误拦
-        """
-        module = f"{BUNDLED_PLUGINS_PKG}.inner"
-        check_external_imports("inner", module, PluginImportError, BUNDLED_PLUGINS_PKG)
+    def test_bundled_source_is_checked_too(self) -> None:
+        """随包仓同样要过这道闸，没有豁免；必装件当场上抛"""
+        with self.assertRaises(PluginImportError):
+            self._register_offender("bundled", _SCOPE_OFFENDER)
 
 
 if __name__ == "__main__":
