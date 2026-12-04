@@ -13,8 +13,8 @@ python -m pytest
 python -m pytest devtools/tests/test_grant_access.py -v
 ```
 
-- 项目根一条命令跑完本体与各平台适配器，接口包另跑 `python -m pytest finshin/sdk/tests`。
-- 收集范围写在 `pytest.ini` 的 `testpaths`，装载根只写根目录，pytest 自己走进各平台用例树，没挂载时少收一棵也不报错。
+- 项目根一条命令跑完本体、接口包与各平台适配器，单独跑接口包用例用 `python -m pytest finshin/sdk/tests`。
+- 收集范围写在 `pytest.ini` 的 `testpaths`，列出 `devtools/tests`、`finshin/sdk` 与 `finshin/adapter` 三处，没挂载时少收一棵也不报错。
 
 ## 文件规矩
 

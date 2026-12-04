@@ -25,6 +25,7 @@ from finshin_sdk.domain import (
     CommandRole,
     is_flag_name,
 )
+from finshin_sdk.exceptions import BotError
 
 from .distributions import requires_of
 from .toml_read import read_toml
@@ -32,12 +33,12 @@ from .tool_settings import declared_dependencies
 from .versions import requires_met
 
 
-class PluginDeclarationError(ValueError):
+class PluginDeclarationError(BotError):
     """插件声明读不出或形状不合法"""
 
 
 class PluginSdkError(PluginDeclarationError):
-    """插件声明的接口包区间不满足"""
+    """插件声明的接口包区间缺失或不满足"""
 
 
 def read_plugin_manifest(
@@ -202,7 +203,7 @@ def _check_tree(tree: ast.Module, path: Path) -> None:
 def _check_expr(
     node: ast.expr, path: Path, allowed: set[str], assigned: set[str]
 ) -> None:
-    """核默认值与装饰器里的表达式"""
+    """核赋值、默认值与装饰器里的表达式"""
     for child in ast.walk(node):
         if isinstance(child, ast.Name) and child.id.startswith("_"):
             _fail(path, child, "不许访问下划线名字")

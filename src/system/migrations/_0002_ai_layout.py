@@ -166,7 +166,7 @@ def _rename_key_map(
 
 
 def _dev8_ai_block(block: dict[str, Any]) -> bool:
-    """旧 AI 段只有密钥与温度，接口地址和模型名靠代码默认"""
+    """旧 AI 段有密钥、缺接口地址与模型名"""
     model = block.get("model")
     if not isinstance(model, dict) or not isinstance(model.get("api_key"), str):
         return False

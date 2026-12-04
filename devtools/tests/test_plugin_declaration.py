@@ -20,6 +20,7 @@ from system.profile_env import set_profile
 set_profile("tg.000000")
 
 from finshin_sdk.domain import CommandRole
+from finshin_sdk.exceptions import BotError
 from services.env_setup import deps_manifest
 from system import plugin_declaration
 from system.plugin_roster import (
@@ -311,6 +312,21 @@ DECLARATION = PluginDeclaration(
 )
 """
         self._reject(source, "开关名或说明不合法")
+
+
+class TestErrorFamily(unittest.TestCase):
+    """插件声明异常归入本机自定义异常族"""
+
+    def test_declaration_errors_are_bot_errors(self) -> None:
+        """两档声明异常都从自定义异常基类继承，不再是 ValueError"""
+        for error_type in (
+            plugin_declaration.PluginDeclarationError,
+            plugin_declaration.PluginSdkError,
+        ):
+            with self.subTest(error_type=error_type.__name__):
+                self.assertTrue(issubclass(error_type, BotError))
+                self.assertFalse(issubclass(error_type, ValueError))
+                self.assertEqual(str(error_type("样例详情")), "样例详情")
 
 
 class TestReadIsolation(PluginDeclarationCase):

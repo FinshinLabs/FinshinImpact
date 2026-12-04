@@ -25,7 +25,7 @@ class GrantMessage:
     # 用：bundled.grant._commands 名单写入失败
     GRANT_RETRY_TARGET = "没记上，请重试，或发 -1 取消"
 
-    # 用：bundled.grant._commands 取消待输入流程
+    # 用：bundled.grant 取消待输入流程
     GRANT_CANCELED = "已取消，授权名单未变"
 
     # 用：bundled.grant._commands 授权成功

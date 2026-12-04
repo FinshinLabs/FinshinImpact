@@ -32,7 +32,7 @@ class TextHandler(logging.Handler):
         self._signal = _LogSignal()
         self._signal.log_received.connect(self._append_text)
 
-        self.setFormatter(formatter)  # 设置默认日志格式
+        self.setFormatter(formatter)  # 应用调用方传入的日志格式器
 
     def emit(self, record: logging.LogRecord) -> None:
         """接收并处理日志记录"""

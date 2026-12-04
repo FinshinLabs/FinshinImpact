@@ -28,9 +28,9 @@ from adapter_presence import adapter_present
 from aiogram import Dispatcher
 from aiogram.types import Chat, Message, Update, User
 
-from bundled._shared.filters import CommandMatch
 from bundled._shared.messages import BotMessage
 from bundled.help import _commands
+from finshin_sdk import CommandMatch
 from finshin_sdk.contracts import (
     HandlerContext,
     MessageRoute,

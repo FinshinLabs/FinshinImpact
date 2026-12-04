@@ -6,14 +6,13 @@
 
 from functools import partial
 
-from finshin_sdk import LogLevel, log
+from finshin_sdk import LogLevel, log, role_of
 from finshin_sdk.contracts import HandlerContext, MessageRoute
 from finshin_sdk.domain import ChatScope, CommandRole
 
-from ..._shared.access import role_of
-from .._chat import ChatMessage
-from .._config import AIConfig
-from ..services import handle_ai_chat
+from ._config import AIConfig
+from ._messages import ChatMessage
+from .services import handle_ai_chat
 
 
 async def _denied_private(ctx: HandlerContext) -> bool:

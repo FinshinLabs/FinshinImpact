@@ -62,7 +62,7 @@ class _GUIBridge(QObject):
     # GUI → GUI：退出入口
     request_exit = SafeSignal(
         object
-    )  # 向导退出按钮/主窗关闭：只弹确认框，未确认不触 Bot
+    )  # 向导退出按钮：只弹确认框，未确认不触 Bot
 
     # Bot 清理完毕，放行 GUI 关闭
     shutdown_completed_event = threading.Event()

@@ -81,9 +81,9 @@ class _TaskService:
         return await self._ledger.pending_items()
 
     async def fail_dead(self) -> int:
-        """把中断在半途的任务判为失败
+        """把未完成与半途的任务判为失败
 
-        - 返回判死条数
+        - 返回本次触及条数
         """
         return await self._ledger.fail_dead()
 

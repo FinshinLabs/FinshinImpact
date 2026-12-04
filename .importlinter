@@ -107,11 +107,13 @@ layers =
     finshin_sdk._error_guard
     finshin_sdk.exceptions
     finshin_sdk._assembly
+    finshin_sdk._commands
     finshin_sdk._access
     finshin_sdk._paths
     finshin_sdk._catalog
     finshin_sdk._network
     finshin_sdk._task_queue
+    finshin_sdk._steps
     finshin_sdk.contracts
     finshin_sdk._log
     finshin_sdk._link

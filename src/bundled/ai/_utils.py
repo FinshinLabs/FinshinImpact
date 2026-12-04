@@ -186,7 +186,7 @@ def build_turns(
     """构建发给模型的消息列表
 
     - 提示词轮按当前正文现取，库里那行提示词不重复发
-    - 发给模型的正文里的网址换成占位标记
+    - 发给模型的 user 侧正文网址换成占位标记，AI 回复原样回喂
     """
     turns = [build_message(ChatRole.SYSTEM, persona)]
     turns.extend(

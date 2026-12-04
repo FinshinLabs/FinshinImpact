@@ -76,9 +76,9 @@ async def check_schema_compatible(conn: aiosqlite.Connection) -> bool:
 
 
 async def purge_dead_tasks(conn: aiosqlite.Connection) -> int:
-    """把中断在半途的任务判为失败
+    """把未完成与半途的任务判为失败
 
-    - 返回判死条数
+    - 返回本次触及条数
     """
     async with conn.execute(
         # 死行不清，每次启动都把欠账重补一遍

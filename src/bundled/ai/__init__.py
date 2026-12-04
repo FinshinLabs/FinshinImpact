@@ -29,7 +29,7 @@ from .core import (
     bind_cache as _bind_cache,
     purge_on_persona_changed as _purge_on_persona_changed,
 )
-from .handlers import get_routes as _get_routes
+from . import _commands as _commands, _triggers as _triggers
 from .services import (
     chat_task_handler as _chat_task_handler,
     cleanup_loop as _cleanup_loop,
@@ -64,7 +64,7 @@ class AIPlugin(BasePlugin):
         config = self._config
         return PluginContract(
             source=_CONFIG_SOURCE,
-            routes=_get_routes(config),
+            routes=(*_commands.get_routes(config), *_triggers.get_routes(config)),
             loops=(partial(_cleanup_loop, config),),
             actions=(_chat_task_handler(config),),
             subscriptions=(

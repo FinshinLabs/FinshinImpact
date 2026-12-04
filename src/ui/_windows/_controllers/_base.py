@@ -22,7 +22,7 @@ class BaseController(ABC):
     - 强制子类声明按钮契约
     """
 
-    # 子类必须声明这两个属性，否则实例化时会报错
+    # LOGGER_NAME 缺失在实例化时即报错，BTN_KEY 在取按钮 ID 时才报错
     LOGGER_NAME: ClassVar[str]
     BTN_KEY: ClassVar[ToolbarKey]  # 按钮标识（如 ToolbarKey.CLEAR，自动拼成 btn_clear）
 

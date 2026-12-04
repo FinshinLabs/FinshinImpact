@@ -25,8 +25,6 @@ _RUN = os.getpid()
 
 
 class InstanceRunningProbe(unittest.TestCase):
-    """覆盖句柄在、句柄关掉、锁不存在、打开失败四种探测"""
-
     def test_live_handle_reads_running(self) -> None:
         """同身份锁活着即判在跑，关掉句柄后即停"""
         code = f"tg.probe-live-{_RUN}"

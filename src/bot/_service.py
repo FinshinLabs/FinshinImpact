@@ -115,7 +115,7 @@ class AdapterRuntime:
         try:
             self._loop.run_until_complete(self._polling_task())
         except RuntimeError as e:
-            # stop() 里 loop.stop() 属正常收尾，不是故障
+            # 协程未完成即停循环时 asyncio 抛此错，按收尾处理
             if "stopped before Future completed" not in str(e):
                 _logger.send_error("AdapterRuntime loop 异常", e)
         except Exception as e:

@@ -7,7 +7,7 @@ import sys
 
 _PROXY_KEY = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings"
 
-# 注册表代理值名，启动器里另有一份同值副本，改动要同步两边
+# 注册表代理值名，读取侧见 utils/network/_proxy.py
 _PROXY_ENABLE_VALUE = "ProxyEnable"
 _PROXY_SERVER_VALUE = "ProxyServer"
 _PROXY_PRI_VALUE = "PriProxy"

@@ -25,7 +25,7 @@ ProgressCallback = Callable[[str], None]
 # 子进程原始输出留痕，用户可见面收敛后的完整事实源
 _INSTALL_LOG = RUNTIME_DIR / "plugin-ops.log"
 
-# 调试级噪音行前缀，除这些外子进程输出一律直通进度窗
+# 调试级噪音行前缀。噪音行与无解块不上屏，其余非空输出直通进度窗
 _NOISE_PREFIXES = ("DEBUG", "TRACE")
 
 # uv 依赖无解首行，后续缩进行是续述，不上屏也不影响换源

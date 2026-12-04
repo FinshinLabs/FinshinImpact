@@ -14,9 +14,11 @@ _ERROR_ALREADY_EXISTS = 183  # Windows 对象已存在错误码
 _MUTEX_SYNCHRONIZE = 0x00100000  # 只求探测存在，不需要改锁状态
 _CloseHandle = ctypes.windll.kernel32.CloseHandle
 _CreateMutexW = ctypes.windll.kernel32.CreateMutexW
-_CreateMutexW.restype = wintypes.HANDLE  # 缺省 int 会在 64 位截断句柄
 _OpenMutexW = ctypes.windll.kernel32.OpenMutexW
-_OpenMutexW.restype = wintypes.HANDLE  # 缺省 int 会在 64 位截断句柄
+
+# 缺省 int 会在 64 位截断句柄
+_CreateMutexW.restype = wintypes.HANDLE
+_OpenMutexW.restype = wintypes.HANDLE
 
 _MUTEX_PREFIX = "Local\\FinshinImpact-"
 

@@ -21,13 +21,15 @@ from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from bundled._shared import access
 from bundled._shared.messages import BotMessage
-from bundled.ai._chat import ChatMessage
-from bundled.ai.handlers import _ai_chat, _history
-from bundled.grant import _commands
-from bundled.grant._grant import GrantMessage
-from finshin_sdk import add_admin, bind_access
+from bundled.ai import _commands as _ai_commands
+from bundled.ai import _triggers
+from bundled.ai._messages import ChatMessage
+from bundled.grant import GrantPlugin, _commands
+from bundled.grant._commands import GrantStep
+from bundled.grant._messages import GrantMessage
+from bundled.grant.declaration import DECLARATION
+from finshin_sdk import CommandMatch, add_admin, bind_access, role_of
 from finshin_sdk.contracts import HandlerContext
 from finshin_sdk.domain import (
     ChatScope,
@@ -123,17 +125,7 @@ def _ctx(
     return HandlerContext(event=event, interaction=port), port
 
 
-def _grant_ctx(user_id: str, pieces: tuple[str, ...]):
-    """构造一条授权命令事件"""
-    return _ctx(user_id, command=CommandDTO(matched=True, head="grant", pieces=pieces))
-
-
-def _admin_ctx(user_id: str, scope: ChatScope):
-    """构造一条名单查询命令事件"""
-    return _ctx(user_id, command=CommandDTO(matched=True, head="admin"), scope=scope)
-
-
-def _text_ctx(user_id: str, text: str):
+def _text_ctx(user_id: str, text: str, media: tuple[MediaEntryDTO, ...] = ()):
     """构造一条正文消息事件"""
     port = _Port()
     principal = PrincipalDTO(
@@ -145,7 +137,7 @@ def _text_ctx(user_id: str, text: str):
     event = InboundEventDTO(
         ref=ref,
         principal=principal,
-        content=ContentDTO(text=text),
+        content=ContentDTO(text=text, media=media),
         scope=ChatScope.GROUP,
         display_name="三",
     )
@@ -158,12 +150,54 @@ class AccessCase(unittest.TestCase):
     def setUp(self) -> None:
         self.repo = _FakeRepo()
         self.owner = "456"
-        self.pending: dict[str, str] = {}
 
         bind_access(lambda: self.owner, self.repo)
-        patcher = patch.object(_commands, "_pending", self.pending)
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        self.plugin = GrantPlugin()
+        self.plugin.declaration = DECLARATION
+        self.routes = self.plugin.contract().routes
+        self._clear_card()
+
+    def _route(self, head: str):
+        """按命令头取路由"""
+        for route in self.routes:
+            if (
+                isinstance(route.predicate, CommandMatch)
+                and route.predicate.command_name == head
+            ):
+                return route
+        raise AssertionError(f"没有命令 {head} 的路由")
+
+    def _command(
+        self,
+        head: str,
+        user_id: str,
+        pieces: tuple[str, ...] = (),
+        scope: ChatScope = ChatScope.GROUP,
+    ):
+        """发一条命令并回传假端口"""
+        ctx, port = _ctx(
+            user_id,
+            command=CommandDTO(matched=True, head=head, pieces=pieces),
+            scope=scope,
+        )
+        asyncio.run(self._route(head).handler(None, ctx=ctx))
+        return port
+
+    def _text(self, text: str, user_id: str = "456"):
+        """发一条正文给分步流程并回传假端口"""
+        ctx, port = _text_ctx(user_id, text)
+        asyncio.run(self.plugin._flow.route(None, ctx=ctx))
+        return port
+
+    def _card(self, user_id: str = "456"):
+        """取该用户的待输入卡"""
+        ctx, _ = _text_ctx(user_id, "")
+        return self.plugin._flow.card(ctx)
+
+    def _clear_card(self, user_id: str = "456") -> None:
+        """销掉该用户的待输入卡"""
+        ctx, _ = _text_ctx(user_id, "")
+        self.plugin._flow.discard(ctx)
 
     async def _grant_user(self, target: str) -> None:
         await add_admin(target, "tg.g100123.456")
@@ -171,17 +205,15 @@ class AccessCase(unittest.TestCase):
     def _take(self, user_id: str, text: str) -> bool:
         """判定待输入过滤器是否接管这条正文"""
         ctx, _ = _text_ctx(user_id, text)
-        return asyncio.run(_commands._awaits_target(ctx))
+        return self.plugin._flow.awaits(ctx)
 
     def _flow(self, first_args: tuple[str, ...], then: str):
         """跑完整分步流程：先发命令再发一条正文
 
         - 回传 (命令回执, 正文回执)
         """
-        cmd_ctx, cmd_port = _grant_ctx("456", first_args)
-        asyncio.run(_commands._add_grant(platform_raw=None, ctx=cmd_ctx))
-        body_ctx, body_port = _text_ctx("456", then)
-        asyncio.run(_commands._finish_grant(platform_raw=None, ctx=body_ctx))
+        cmd_port = self._command("grant", "456", first_args)
+        body_port = self._text(then)
         return cmd_port.sent, body_port.sent
 
 
@@ -195,14 +227,14 @@ class TestCommandGate(AccessCase):
         async def _fake_clear(_config: object, key: str) -> None:
             self.cleared.append(key)
 
-        patcher = patch.object(_history, "clear_session", _fake_clear)
+        patcher = patch.object(_ai_commands, "clear_session", _fake_clear)
         patcher.start()
         self.addCleanup(patcher.stop)
 
         async def _no_stale_check(_config: object, _key: str) -> None:
             """门禁用例只验权限，人设版本检查按不过期处理"""
 
-        patcher1 = patch.object(_history, "purge_stale", _no_stale_check)
+        patcher1 = patch.object(_ai_commands, "purge_stale", _no_stale_check)
         patcher1.start()
         self.addCleanup(patcher1.stop)
 
@@ -214,7 +246,7 @@ class TestCommandGate(AccessCase):
         (self.records / "tg.g100123.md").write_text("正文", encoding="utf8")
         ctx, port = _ctx("456")
         asyncio.run(
-            _history._clear_history(platform_raw=None, ctx=ctx, config=self.cfg)
+            _ai_commands._clear_history(platform_raw=None, ctx=ctx, config=self.cfg)
         )
 
         self.assertEqual(port.sent, [ChatMessage.HISTORY_MEMORY_CLEARED])
@@ -225,7 +257,7 @@ class TestCommandGate(AccessCase):
         """普通用户只收到无权限"""
         ctx, port = _ctx("999")
         asyncio.run(
-            _history._clear_history(platform_raw=None, ctx=ctx, config=self.cfg)
+            _ai_commands._clear_history(platform_raw=None, ctx=ctx, config=self.cfg)
         )
 
         self.assertEqual(port.sent, [BotMessage.CMD_NO_PERMISSION])
@@ -237,14 +269,18 @@ class TestCommandGate(AccessCase):
         (self.records / "tg.g100123.md").write_text("正文", encoding="utf8")
 
         ctx, port = _ctx("999")
-        asyncio.run(_history._show_history(platform_raw=None, ctx=ctx, config=self.cfg))
+        asyncio.run(
+            _ai_commands._show_history(platform_raw=None, ctx=ctx, config=self.cfg)
+        )
 
         self.assertEqual(port.sent[0], ChatMessage.HISTORY_CAPTION)
 
     def test_member_cannot_read_history(self) -> None:
         """普通用户看不到记录文件"""
         ctx, port = _ctx("999")
-        asyncio.run(_history._show_history(platform_raw=None, ctx=ctx, config=self.cfg))
+        asyncio.run(
+            _ai_commands._show_history(platform_raw=None, ctx=ctx, config=self.cfg)
+        )
 
         self.assertEqual(port.sent, [BotMessage.CMD_NO_PERMISSION])
 
@@ -254,8 +290,7 @@ class TestGrantCommands(AccessCase):
 
     def test_owner_grants_by_id(self) -> None:
         """主人按 id 授权"""
-        ctx, port = _grant_ctx("456", ("12345",))
-        asyncio.run(_commands._add_grant(platform_raw=None, ctx=ctx))
+        port = self._command("grant", "456", ("12345",))
 
         self.assertEqual(self.repo.rows, {"12345": "tg.g100123.456"})
         self.assertEqual(port.sent, [GrantMessage.GRANT_ADDED.format(id="12345")])
@@ -263,35 +298,31 @@ class TestGrantCommands(AccessCase):
     def test_repeat_grant_keeps_record(self) -> None:
         """重复授权提示已在名单里，流程不断"""
         asyncio.run(self._grant_user("12345"))
-        ctx, port = _grant_ctx("456", ("12345",))
-        asyncio.run(_commands._add_grant(platform_raw=None, ctx=ctx))
+        port = self._command("grant", "456", ("12345",))
 
         self.assertEqual(port.sent, [GrantMessage.GRANT_EXISTS.format(id="12345")])
-        self.assertEqual(self.pending, {"tg.g100123.456": _commands._GrantStep.ADD})
+        self.assertEqual(self._card(), GrantStep.ADD)
 
     def test_grant_without_arg_asks_target(self) -> None:
         """缺参数即提问并挂起待输入"""
-        ctx, port = _grant_ctx("456", ())
-        asyncio.run(_commands._add_grant(platform_raw=None, ctx=ctx))
+        port = self._command("grant", "456")
 
         self.assertEqual(port.sent, [GrantMessage.GRANT_ASK_TARGET])
-        self.assertEqual(self.pending, {"tg.g100123.456": _commands._GrantStep.ADD})
+        self.assertEqual(self._card(), GrantStep.ADD)
         self.assertEqual(self.repo.rows, {})
 
     def test_grant_with_two_args_shows_usage(self) -> None:
         """参数多于一个只报用法，不挂待输入"""
-        ctx, port = _grant_ctx("456", ("12345", "67890"))
-        asyncio.run(_commands._add_grant(platform_raw=None, ctx=ctx))
+        port = self._command("grant", "456", ("12345", "67890"))
 
         self.assertEqual(port.sent, [GrantMessage.GRANT_USAGE])
-        self.assertEqual(self.pending, {})
+        self.assertIsNone(self._card())
         self.assertEqual(self.repo.rows, {})
 
     def test_admin_cannot_grant(self) -> None:
         """管理员不能再授权别人"""
         asyncio.run(self._grant_user("999"))
-        ctx, port = _grant_ctx("999", ("777",))
-        asyncio.run(_commands._add_grant(platform_raw=None, ctx=ctx))
+        port = self._command("grant", "999", ("777",))
 
         self.assertEqual(port.sent, [BotMessage.CMD_NO_PERMISSION])
         self.assertEqual(self.repo.rows, {"999": "tg.g100123.456"})
@@ -299,23 +330,17 @@ class TestGrantCommands(AccessCase):
     def test_owner_revokes(self) -> None:
         """主人撤销后名单里没了"""
         asyncio.run(self._grant_user("12345"))
-        ctx, port = _ctx(
-            "456", command=CommandDTO(matched=True, head="ungrant", pieces=("12345",))
-        )
-        asyncio.run(_commands._drop_grant(platform_raw=None, ctx=ctx))
+        port = self._command("ungrant", "456", ("12345",))
 
         self.assertEqual(self.repo.rows, {})
         self.assertEqual(port.sent, [GrantMessage.UNGRANT_REMOVED.format(id="12345")])
 
     def test_revoke_unknown_id(self) -> None:
         """撤销不在名单里的 id，提示后继续等重发"""
-        ctx, port = _ctx(
-            "456", command=CommandDTO(matched=True, head="ungrant", pieces=("777",))
-        )
-        asyncio.run(_commands._drop_grant(platform_raw=None, ctx=ctx))
+        port = self._command("ungrant", "456", ("777",))
 
         self.assertEqual(port.sent, [GrantMessage.UNGRANT_MISSING.format(id="777")])
-        self.assertEqual(self.pending, {"tg.g100123.456": _commands._GrantStep.DROP})
+        self.assertEqual(self._card(), GrantStep.DROP)
 
 
 class TestWriteFailure(AccessCase):
@@ -327,11 +352,10 @@ class TestWriteFailure(AccessCase):
     def test_retry_hint_keeps_the_flow(self) -> None:
         """直带 id 写失败只提示重试，待输入挂着"""
         with patch.object(_commands, "add_admin", self._boom):
-            ctx, port = _grant_ctx("456", ("12345",))
-            asyncio.run(_commands._add_grant(platform_raw=None, ctx=ctx))
+            port = self._command("grant", "456", ("12345",))
 
         self.assertEqual(port.sent, [GrantMessage.GRANT_RETRY_TARGET])
-        self.assertEqual(self.pending, {"tg.g100123.456": _commands._GrantStep.ADD})
+        self.assertEqual(self._card(), GrantStep.ADD)
 
     def test_stepwise_retry_then_success(self) -> None:
         """分步里先写失败、再发同一条 id 即办成"""
@@ -339,16 +363,14 @@ class TestWriteFailure(AccessCase):
         self.assertEqual(asked, [GrantMessage.GRANT_ASK_TARGET])
         self.assertEqual(replied, [GrantMessage.GRANT_ADDED.format(id="12345")])
 
-        self.pending.clear()
+        self._clear_card()
         self.repo.rows.clear()
         with patch.object(_commands, "add_admin", self._boom):
-            ctx, _ = _grant_ctx("456", ())
-            asyncio.run(_commands._add_grant(platform_raw=None, ctx=ctx))
-            body_ctx, body_port = _text_ctx("456", "999")
-            asyncio.run(_commands._finish_grant(platform_raw=None, ctx=body_ctx))
+            self._command("grant", "456")
+            body_port = self._text("999")
 
         self.assertEqual(body_port.sent, [GrantMessage.GRANT_RETRY_TARGET])
-        self.assertEqual(self.pending, {"tg.g100123.456": _commands._GrantStep.ADD})
+        self.assertEqual(self._card(), GrantStep.ADD)
 
 
 class TestGrantStepwise(AccessCase):
@@ -361,7 +383,7 @@ class TestGrantStepwise(AccessCase):
         self.assertEqual(asked, [GrantMessage.GRANT_ASK_TARGET])
         self.assertEqual(replied, [GrantMessage.GRANT_ADDED.format(id="12345")])
         self.assertEqual(self.repo.rows, {"12345": "tg.g100123.456"})
-        self.assertEqual(self.pending, {})
+        self.assertIsNone(self._card())
 
     def test_only_initiator_is_taken(self) -> None:
         """别人的正文不接管，也不误伤流程"""
@@ -374,7 +396,7 @@ class TestGrantStepwise(AccessCase):
         self._flow((), "占位")
         ctx, _ = _ctx("456")
 
-        self.assertFalse(asyncio.run(_commands._awaits_target(ctx)))
+        self.assertFalse(self.plugin._flow.awaits(ctx))
 
     def test_bad_target_asks_again(self) -> None:
         """输的不是 id 就重新问，流程不断"""
@@ -382,7 +404,7 @@ class TestGrantStepwise(AccessCase):
 
         self.assertEqual(asked, [GrantMessage.GRANT_ASK_TARGET])
         self.assertEqual(replied, [GrantMessage.GRANT_BAD_TARGET])
-        self.assertEqual(self.pending, {"tg.g100123.456": _commands._GrantStep.ADD})
+        self.assertEqual(self._card(), GrantStep.ADD)
         self.assertEqual(self.repo.rows, {})
 
     def test_minus_one_cancels_the_flow(self) -> None:
@@ -390,62 +412,67 @@ class TestGrantStepwise(AccessCase):
         _, replied = self._flow((), "-1")
 
         self.assertEqual(replied, [GrantMessage.GRANT_CANCELED])
-        self.assertEqual(self.pending, {})
+        self.assertIsNone(self._card())
         self.assertEqual(self.repo.rows, {})
 
     def test_zero_and_word_are_not_ids(self) -> None:
         """0 与 stop 都不是取消词也不是 id，只重新问"""
         for word in ("0", "stop"):
             with self.subTest(word=word):
-                self.pending.clear()
+                self._clear_card()
                 self.repo.rows.clear()
                 _, replied = self._flow((), word)
 
                 self.assertEqual(replied, [GrantMessage.GRANT_BAD_TARGET])
-                self.assertEqual(
-                    self.pending, {"tg.g100123.456": _commands._GrantStep.ADD}
-                )
+                self.assertEqual(self._card(), GrantStep.ADD)
                 self.assertEqual(self.repo.rows, {})
 
     def test_ungrant_flow(self) -> None:
         """撤销走同一套分步"""
         asyncio.run(self._grant_user("12345"))
-        ctx, port = _ctx("456", command=CommandDTO(matched=True, head="ungrant"))
-        asyncio.run(_commands._drop_grant(platform_raw=None, ctx=ctx))
+        port = self._command("ungrant", "456")
         self.assertEqual(port.sent, [GrantMessage.UNGRANT_ASK_TARGET])
 
-        body_ctx, body_port = _text_ctx("456", "12345")
-        asyncio.run(_commands._finish_grant(platform_raw=None, ctx=body_ctx))
+        body_port = self._text("12345")
 
         self.assertEqual(
             body_port.sent, [GrantMessage.UNGRANT_REMOVED.format(id="12345")]
         )
         self.assertEqual(self.repo.rows, {})
-        self.assertEqual(self.pending, {})
+        self.assertIsNone(self._card())
 
     def test_reissue_switches_the_flow(self) -> None:
         """流程中再发另一条命令即改认的目标动作"""
         self._flow((), "占位")
-        ctx, port = _ctx("456", command=CommandDTO(matched=True, head="ungrant"))
-        asyncio.run(_commands._drop_grant(platform_raw=None, ctx=ctx))
+        port = self._command("ungrant", "456")
 
         self.assertEqual(port.sent, [GrantMessage.UNGRANT_ASK_TARGET])
-        self.assertEqual(self.pending, {"tg.g100123.456": _commands._GrantStep.DROP})
+        self.assertEqual(self._card(), GrantStep.DROP)
 
     def test_member_cannot_start_the_flow(self) -> None:
         """非主人连流程都起不来"""
-        ctx, port = _grant_ctx("999", ())
-        asyncio.run(_commands._add_grant(platform_raw=None, ctx=ctx))
+        port = self._command("grant", "999")
 
         self.assertEqual(port.sent, [BotMessage.CMD_NO_PERMISSION])
-        self.assertEqual(self.pending, {})
+        self.assertIsNone(self._card())
 
     def test_empty_text_is_not_taken(self) -> None:
         """没正文的消息不当目标"""
         self._flow((), "占位")
 
         self.assertFalse(self._take("456", ""))
-        self.assertEqual(self.pending, {"tg.g100123.456": _commands._GrantStep.ADD})
+        self.assertEqual(self._card(), GrantStep.ADD)
+
+    def test_media_without_caption_is_taken(self) -> None:
+        """媒体无正文也会被流程接住，回「这不是 id」"""
+        self._flow((), "占位")
+
+        ctx, port = _ctx("456", command=CommandDTO(), text="", media=(_PHOTO,))
+        self.assertTrue(self.plugin._flow.awaits(ctx))
+        asyncio.run(self.plugin._flow.route(None, ctx=ctx))
+
+        self.assertEqual(port.sent, [GrantMessage.GRANT_BAD_TARGET])
+        self.assertEqual(self._card(), GrantStep.ADD)
 
 
 class TestPrivateGate(AccessCase):
@@ -453,7 +480,7 @@ class TestPrivateGate(AccessCase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.gate = _ai_chat._denied_private
+        self.gate = _triggers._denied_private
 
     def _taken(
         self,
@@ -480,7 +507,7 @@ class TestPrivateGate(AccessCase):
     def test_member_gets_one_denial(self) -> None:
         """接走只回一句门槛说明，不入队"""
         ctx, port = _ctx("999")
-        asyncio.run(_ai_chat._deny_private(platform_raw=None, ctx=ctx))
+        asyncio.run(_triggers._deny_private(platform_raw=None, ctx=ctx))
         self.assertEqual(port.sent, [ChatMessage.CHAT_PRIVATE_DENIED])
 
     def test_admin_and_owner_pass(self) -> None:
@@ -519,9 +546,7 @@ class TestAdminView(AccessCase):
         self, user_id: str = "456", scope: ChatScope = ChatScope.PRIVATE
     ) -> list[str]:
         """发一条查询并交出回执"""
-        ctx, port = _admin_ctx(user_id, scope)
-        asyncio.run(_commands._show_admins(platform_raw=None, ctx=ctx))
-        return port.sent
+        return self._command("admin", user_id, scope=scope).sent
 
     def test_private_lists_each_key(self) -> None:
         """私聊逐条列出用户 id"""
@@ -564,7 +589,7 @@ class TestGrantKey(AccessCase):
             container=ContainerCode("g200456"),
             user=UserId("789"),
         )
-        self.assertEqual(asyncio.run(access.role_of(other)), CommandRole.ADMIN)
+        self.assertEqual(asyncio.run(role_of(other)), CommandRole.ADMIN)
 
     def test_row_key_is_bare_id(self) -> None:
         """落库的键不带平台段"""

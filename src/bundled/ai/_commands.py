@@ -8,17 +8,17 @@ from functools import partial, update_wrapper
 from pathlib import Path
 from typing import Any
 
+from finshin_sdk import CommandMatch, require_role
 from finshin_sdk.contracts import HandlerContext, MessageRoute
 from finshin_sdk.domain import CommandRole, ContentKind
 from finshin_sdk.domain.ids import SessionKey
 from finshin_sdk.dto import OutboundPayloadDTO
 
-from ..._shared.access import require_role
-from ..._shared.filters import CommandMatch
-from .._chat import ChatMessage
-from .._config import AIConfig
-from .._utils import make_session_key
-from ..core import clear_session, purge_stale
+from .._shared.messages import BotMessage
+from ._config import AIConfig
+from ._messages import ChatMessage
+from ._utils import make_session_key
+from .core import clear_session, purge_stale
 
 
 def _get_file_path(key: SessionKey, record_dir: Path) -> Path:
@@ -50,7 +50,9 @@ async def _history_impl(
     )
 
 
-_show_history = require_role(CommandRole.ADMIN)(_history_impl)
+_show_history = require_role(CommandRole.ADMIN, BotMessage.CMD_NO_PERMISSION)(
+    _history_impl
+)
 
 
 async def _clear_impl(
@@ -63,7 +65,9 @@ async def _clear_impl(
     await ctx.respond(ChatMessage.HISTORY_MEMORY_CLEARED)
 
 
-_clear_history = require_role(CommandRole.ADMIN)(_clear_impl)
+_clear_history = require_role(CommandRole.ADMIN, BotMessage.CMD_NO_PERMISSION)(
+    _clear_impl
+)
 
 
 def _bound(handler: Any, config: AIConfig) -> Any:

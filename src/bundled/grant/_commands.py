@@ -9,39 +9,30 @@
 
 from enum import StrEnum
 
-from finshin_sdk import LogLevel, add_admin, list_admins, log, remove_admin
-from finshin_sdk.contracts import HandlerContext, MessageRoute
-from finshin_sdk.domain import ChatScope, CommandRole, StepInput
-from finshin_sdk.domain.ids import PrincipalKey, UserId
+from finshin_sdk import (
+    CommandMatch,
+    LogLevel,
+    StepFlow,
+    add_admin,
+    handle_command,
+    list_admins,
+    log,
+    remove_admin,
+    require_role,
+)
+from finshin_sdk.contracts import HandlerContext, MessageRoute, PluginDeclaration
+from finshin_sdk.domain import BoundCommand, ChatScope, CommandRole
+from finshin_sdk.domain.ids import UserId
 
-from .._shared.access import require_role
-from .._shared.filters import CommandMatch
-from ._grant import GrantMessage
+from .._shared.messages import BotMessage
+from ._messages import GrantMessage
 
 
-class _GrantStep(StrEnum):
+class GrantStep(StrEnum):
     """待输入流程要办的动作"""
 
     ADD = "add"
     DROP = "drop"
-
-
-# 待输入的授权流程，键即发起人在本容器的身份
-_pending: dict[PrincipalKey, _GrantStep] = {}
-
-
-async def _awaits_target(ctx: HandlerContext) -> bool:
-    """认待输入流程发来的目标
-
-    - 只认发起流程的那个人，命令与图片不接
-    """
-    event = ctx.event
-    command = event.command
-    if command.matched or command.format_error:
-        return False
-    if event.content.media or not event.content.text:
-        return False
-    return _pending.get(event.principal.dotted) is not None
 
 
 def _is_id(text: str) -> bool:
@@ -52,7 +43,7 @@ def _is_id(text: str) -> bool:
     return text.isdigit() and int(text) > 0
 
 
-async def _apply(ctx: HandlerContext, step: _GrantStep, raw_id: str) -> bool:
+async def _apply(ctx: HandlerContext, step: GrantStep, raw_id: str) -> bool:
     """落名单并回执
 
     - 名单真变动了才交回真，由调用方清掉待输入
@@ -61,7 +52,7 @@ async def _apply(ctx: HandlerContext, step: _GrantStep, raw_id: str) -> bool:
     principal = ctx.event.principal
     target = UserId(raw_id)
     try:
-        if step == _GrantStep.ADD:
+        if step == GrantStep.ADD:
             done = await add_admin(target, principal.dotted)
             text = GrantMessage.GRANT_ADDED if done else GrantMessage.GRANT_EXISTS
         else:
@@ -77,52 +68,32 @@ async def _apply(ctx: HandlerContext, step: _GrantStep, raw_id: str) -> bool:
     return done
 
 
-def _hold_target(ctx: HandlerContext, step: _GrantStep) -> None:
-    """把发起人留在待输入里"""
-    _pending[ctx.event.principal.dotted] = step
+async def _run_command(
+    ctx: HandlerContext, card: GrantStep, bound: BoundCommand
+) -> bool:
+    """命令直带参数时落名单
 
-
-def _ask_target(ctx: HandlerContext, step: _GrantStep) -> str:
-    """挂起待输入并交出提问文案"""
-    _hold_target(ctx, step)
-    return (
-        GrantMessage.GRANT_ASK_TARGET
-        if step == _GrantStep.ADD
-        else GrantMessage.UNGRANT_ASK_TARGET
-    )
-
-
-async def _take_command(ctx: HandlerContext, step: _GrantStep, usage: str) -> None:
-    """命令参数分流
-
-    - 恰好一个参数即直接办，没办成留在待输入里等重发
-    - 没带参数挂起待输入
-    - 参数多于一个只报用法
+    - 参数原样交给名单，不在这一层做 id 校验
     """
-    args = ctx.event.command.pieces
-    if len(args) == 1:
-        if not await _apply(ctx, step, args[0]):
-            _hold_target(ctx, step)
-        return
-    if not args:
-        await ctx.respond(_ask_target(ctx, step))
-        return
-    await ctx.respond(usage)
+    return await _apply(ctx, card, bound.args[0])
 
 
-@require_role(CommandRole.OWNER)
-async def _add_grant(platform_raw: object, ctx: HandlerContext) -> None:
-    """授权用户"""
-    await _take_command(ctx, _GrantStep.ADD, GrantMessage.GRANT_USAGE)
+async def run_step(ctx: HandlerContext, card: GrantStep, bound: BoundCommand) -> bool:
+    """分步里认发来的目标
+
+    - 不是 id 即回提示并留下卡，接着等重发
+    """
+    key = ctx.event.principal.dotted
+    target = bound.args[0] if bound.args else ""
+    log("Plg.Grant", LogLevel.INFO, f"{key} 分步待输入 {card} {target}")
+
+    if not _is_id(target):
+        await ctx.respond(GrantMessage.GRANT_BAD_TARGET)
+        return False
+    return await _apply(ctx, card, target)
 
 
-@require_role(CommandRole.OWNER)
-async def _drop_grant(platform_raw: object, ctx: HandlerContext) -> None:
-    """撤销授权"""
-    await _take_command(ctx, _GrantStep.DROP, GrantMessage.UNGRANT_USAGE)
-
-
-@require_role(CommandRole.OWNER)
+@require_role(CommandRole.OWNER, BotMessage.CMD_NO_PERMISSION)
 async def _show_admins(platform_raw: object, ctx: HandlerContext) -> None:
     """查看授权名单
 
@@ -148,29 +119,49 @@ async def _show_admins(platform_raw: object, ctx: HandlerContext) -> None:
     )
 
 
-@require_role(CommandRole.OWNER)
-async def _finish_grant(platform_raw: object, ctx: HandlerContext) -> None:
-    """按待输入流程认目标"""
-    key = ctx.event.principal.dotted
-    step = _pending[key]
-    target = (ctx.event.content.text or "").strip()
-    log("Plg.Grant", LogLevel.INFO, f"{key} 分步待输入 {step} {target}")
+def build_routes(
+    declaration: PluginDeclaration, flow: StepFlow[GrantStep]
+) -> tuple[MessageRoute, ...]:
+    """按声明交出三条命令与一条分步输入路由"""
 
-    if target == StepInput.STOP:
-        _pending.pop(key, None)
-        await ctx.respond(GrantMessage.GRANT_CANCELED)
-        return
-    if not _is_id(target):
-        await ctx.respond(GrantMessage.GRANT_BAD_TARGET)
-        return
+    @require_role(CommandRole.OWNER, BotMessage.CMD_NO_PERMISSION)
+    async def _add_grant(platform_raw: object, ctx: HandlerContext) -> None:
+        """授权用户"""
+        await handle_command(
+            ctx,
+            declaration,
+            "grant",
+            flow,
+            GrantStep.ADD,
+            ask_text=GrantMessage.GRANT_ASK_TARGET,
+            usage_text=GrantMessage.GRANT_USAGE,
+            run=_run_command,
+        )
 
-    if await _apply(ctx, step, target):
-        _pending.pop(key, None)
+    @require_role(CommandRole.OWNER, BotMessage.CMD_NO_PERMISSION)
+    async def _drop_grant(platform_raw: object, ctx: HandlerContext) -> None:
+        """撤销授权"""
+        await handle_command(
+            ctx,
+            declaration,
+            "ungrant",
+            flow,
+            GrantStep.DROP,
+            ask_text=GrantMessage.UNGRANT_ASK_TARGET,
+            usage_text=GrantMessage.UNGRANT_USAGE,
+            run=_run_command,
+        )
 
+    async def _step_gate(ctx: HandlerContext) -> bool:
+        """分步输入的路由谓词
 
-ROUTES = (
-    MessageRoute(CommandMatch("grant"), _add_grant),
-    MessageRoute(CommandMatch("ungrant"), _drop_grant),
-    MessageRoute(CommandMatch("admin"), _show_admins),
-    MessageRoute(_awaits_target, _finish_grant),
-)
+        - 路由谓词要可等待，流程卡判定本身是同步的
+        """
+        return flow.awaits(ctx)
+
+    return (
+        MessageRoute(CommandMatch("grant"), _add_grant),
+        MessageRoute(CommandMatch("ungrant"), _drop_grant),
+        MessageRoute(CommandMatch("admin"), _show_admins),
+        MessageRoute(_step_gate, flow.route),
+    )

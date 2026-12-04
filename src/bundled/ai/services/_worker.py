@@ -16,9 +16,9 @@ from finshin_sdk.domain.ids import SessionKey
 from finshin_sdk.dto import InboundEventDTO
 from finshin_sdk.exceptions import DomainError, MessageVanishedError
 
-from .._chat import ChatMessage
 from .._config import AIConfig
 from .._markdown import strip_model_marks
+from .._messages import ChatMessage
 from .._utils import (
     build_turns,
     compose_user_text,
@@ -37,7 +37,7 @@ def _save_conversation_record(
     """写入对话记录
 
     - 一群一份、一私聊一份，条目内注明发言人
-    - 问句一行与交模型的 user 轮同文，网址留原文
+    - 问句按原文落盘（网址留原文），交模型的那份网址已换占位
     - 落盘失败只记错误，不影响本轮应答
     """
     wrt = (

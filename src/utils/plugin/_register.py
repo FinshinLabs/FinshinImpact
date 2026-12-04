@@ -150,7 +150,9 @@ def _load_plugin(manifest: PluginManifestDTO) -> BasePlugin:
         # 平台框架只许适配器引
         extra_forbidden=("aiogram",),
     )
-    return _entry_class(manifest, importlib.import_module(manifest.module))()
+    plugin = _entry_class(manifest, importlib.import_module(manifest.module))()
+    plugin.declaration = manifest.declaration
+    return plugin
 
 
 def _entry_class(manifest: PluginManifestDTO, module: ModuleType) -> type[BasePlugin]:
@@ -278,7 +280,7 @@ def _resolve_plugins() -> list[PluginManifestDTO]:
 def _check_roles(manifest: PluginManifestDTO, routes: tuple[MessageRoute, ...]) -> None:
     """校验命令声明的权限与实际拦截一致
 
-    - 声明写了要什么档，路由上必须有同档守卫
+    - 声明档高于用户档的，路由上必须有同档守卫
     - 声明写用户档的命令，路由上不带守卫
     """
     guarded = _guarded_roles(routes)

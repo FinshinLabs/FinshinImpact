@@ -27,9 +27,9 @@ class _HostTaskQueue:
         return await get_task_service().pending_items()
 
     async def fail_dead(self) -> int:
-        """把中断在半途的任务判为失败
+        """把未完成与半途的任务判为失败
 
-        - 返回判死条数
+        - 返回本次触及条数
         """
         return await get_task_service().fail_dead()
 

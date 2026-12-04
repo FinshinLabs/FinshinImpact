@@ -432,6 +432,24 @@ class TestExternalRootImports(ExternalRootCase):
         self.assertEqual([(m.name, error) for m, error in report], [("demo", None)])
         self.assertEqual(len(sink.routers), 1)
 
+    def test_loaded_instance_carries_manifest_declaration(self) -> None:
+        """装载出的实例挂着宿主扫描到的那份声明，入口类里直接读
+
+        - 这条红了说明声明没注入实例，插件还得回头 import 根上的声明文件
+        """
+        _write_plugin(
+            self.installed,
+            "demo",
+            "外部样例",
+            {"__init__.py": _MATE_ENTRY},
+        )
+        self._enable_installed()
+        manifest = _manifest._enabled_manifests(self.state)[0]
+
+        plugin = _register._load_plugin(manifest)
+
+        self.assertIs(plugin.declaration, manifest.declaration)
+
     def test_mount_points_at_external_dir(self) -> None:
         """外部顶层包挂的是那个目录本身
 

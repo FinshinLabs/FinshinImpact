@@ -39,7 +39,7 @@ def bring_front(
     - 藏着的窗不参与排序
     - 有别的模态窗开着就让位
     - 被跟的那只窗自己模态不算占用
-    - 只排序不抢焦点
+    - 默认连焦点一起给，`grab_focus=False` 时只排序
     """
     modal = QApplication.activeModalWidget()
     if not win.isVisible() or (modal is not None and modal is not parent):

@@ -134,7 +134,7 @@ class ConfigApplier:
 
     @error_guard("单类配置校验")
     async def apply_source(self, request: SourceSaveRequest) -> None:
-        """校验并保存单个来源"""
+        """校验单个来源，按请求是否写盘决定落盘"""
         host = self._host
         source = request.source
         try:

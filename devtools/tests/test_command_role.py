@@ -5,7 +5,6 @@
 - 随仓三只插件的声明与守卫对得上
 """
 
-import importlib
 import sys
 import unittest
 from pathlib import Path
@@ -22,11 +21,10 @@ from catalog_bind import bind_test_catalog
 
 bind_test_catalog()
 
-from bundled._shared.access import require_role
-from bundled._shared.filters import CommandMatch
+from bundled._shared.messages import BotMessage
 from bundled.help import _services
 from exceptions import PluginRoleError
-from finshin_sdk import bind_plugin_catalog
+from finshin_sdk import CommandMatch, bind_plugin_catalog, require_role
 from finshin_sdk.contracts import (
     CommandHelp,
     MessageRoute,
@@ -66,7 +64,11 @@ def _routes(name: str, limit: CommandRole | None) -> tuple[MessageRoute, ...]:
     async def handler(raw: object, ctx: object) -> None:
         """占位处理函数"""
 
-    guarded = handler if limit is None else require_role(limit)(handler)
+    guarded = (
+        handler
+        if limit is None
+        else require_role(limit, BotMessage.CMD_NO_PERMISSION)(handler)
+    )
     return (MessageRoute(CommandMatch(name), guarded),)
 
 
@@ -135,8 +137,7 @@ class TestBuiltinManifests(unittest.TestCase):
 
     def test_builtin_plugins_pass_the_check(self) -> None:
         for manifest in _manifest._enabled_manifests(Path("unused")):
-            module = importlib.import_module(manifest.module)
-            plugin = _register._entry_class(manifest, module)()
+            plugin = _register._load_plugin(manifest)
             plugin.bind_config(SimpleNamespace(data_dir=Path("data")))
             _register._check_roles(manifest, plugin.contract().routes)
 

@@ -28,9 +28,9 @@ from inbound_events import User as _User
 from inbound_events import event as _event
 from inbound_events import message
 
-from bundled._shared.filters import CommandMatch
-from bundled.ai.handlers import _ai_chat
+from bundled.ai import _triggers
 from bundled.help import _commands
+from finshin_sdk import CommandMatch
 from finshin_sdk.contracts import (
     CommandHelp,
     FlagHelp,
@@ -322,7 +322,7 @@ class TestAiTriggerLadder(unittest.IsolatedAsyncioTestCase):
     """AI 触发优先级"""
 
     def setUp(self) -> None:
-        self.predicate = partial(_ai_chat._triggers_chat, _StubAIConfig())
+        self.predicate = partial(_triggers._triggers_chat, _StubAIConfig())
 
     async def _hit(self, message: _Msg) -> bool:
         return await self.predicate(_ctx(message))
