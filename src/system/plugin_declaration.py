@@ -20,13 +20,11 @@ from finshin_sdk.domain import (
 )
 from finshin_sdk.exceptions import BotError
 
+from .plugin_roster import PLUGIN_DECLARATION_ATTR
+
 
 class PluginDeclarationError(BotError):
     """插件声明读不出或形状不合法"""
-
-
-class PluginSdkError(PluginDeclarationError):
-    """插件声明的接口包区间缺失或不满足"""
 
 
 def _read_code_declaration(plugin_dir: Path) -> PluginDeclaration:
@@ -62,9 +60,9 @@ def read_declaration_file(path: Path) -> PluginDeclaration:
         line = _error_line(error, path)
         raise PluginDeclarationError(f"{path}:{line}: {error}") from error
 
-    declaration = namespace.get("DECLARATION")
+    declaration = namespace.get(PLUGIN_DECLARATION_ATTR)
     if not isinstance(declaration, PluginDeclaration):
-        raise PluginDeclarationError(f"{path}:1: DECLARATION 形状不合法")
+        raise PluginDeclarationError(f"{path}:1: {PLUGIN_DECLARATION_ATTR} 形状不合法")
     _check_declaration(declaration, path)
     return declaration
 

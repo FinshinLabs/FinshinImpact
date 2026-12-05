@@ -8,6 +8,7 @@ from importlib import import_module
 
 from finshin_sdk.contracts import CredentialSpec
 from finshin_sdk.domain.ids import PlatformCode
+from system.profile_env import read_profile_data
 
 from .adapter_manifest import load_adapter_manifests
 
@@ -28,3 +29,12 @@ def credential_of(platform: PlatformCode) -> CredentialSpec | None:
         return None
 
     return spec if isinstance(spec, CredentialSpec) else None
+
+
+def credential_values(code: str, spec: CredentialSpec) -> dict[str, str]:
+    """按声明逐格取实例自描述文件里的现值
+
+    - 缺键交空串，键名即凭证格子的键名
+    """
+    data = read_profile_data(code)
+    return {field.key: str(data.get(field.key, "")).strip() for field in spec.fields}

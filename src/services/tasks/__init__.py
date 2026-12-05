@@ -5,3 +5,4 @@ from ._service import (
     configure_task_service as configure_task_service,
     get_task_service as get_task_service,
 )
+from ._settle import settle_disabled as settle_disabled

@@ -1,14 +1,15 @@
 """配置管理器与来源视图"""
 
+from collections.abc import Callable
 from copy import deepcopy
 from pathlib import Path
 from typing import Any, TypeVar, cast, get_origin
 
-from finshin_sdk.contracts import SourceConfig
+from finshin_sdk.contracts import EFFECTIVE_PROXY_ITEM, SourceConfig
 from finshin_sdk.domain.config import ConfigRef
 from finshin_sdk.domain.ids import SourceCode
 from finshin_sdk.exceptions import ConfigAttrError, ConfigPathMissingError
-from system.profile_env import get_profile, profile_dir, read_owner
+from system.profile_env import get_profile, profile_dir, read_owner, read_profile_data
 
 from ._config_body import ConfigBody
 from .config import (
@@ -63,10 +64,14 @@ class SourceConfigView(ConfigBody, SourceConfig):
         manager: _ConfigManager,
         source: str,
         template_root: Path | None = None,
+        proxy_provider: Callable[[], str | None] | None = None,
     ) -> None:
         self._manager = manager
         self._source = source
         self._template_root = template_root
+
+        # 适配器视图才交这路提供者，凭证段与生效代理走特判，插件视图留空
+        self._proxy_provider = proxy_provider
 
     @property
     def source(self) -> SourceCode:
@@ -93,6 +98,12 @@ class SourceConfigView(ConfigBody, SourceConfig):
 
     def get(self, item: ConfigRef, expected: type[T]) -> T:
         """按来源内身份读值并转换类型"""
+        if self._proxy_provider is not None:
+            if item.section == "credential":
+                return cast(T, self._credential_value(item, expected))
+            if item == EFFECTIVE_PROXY_ITEM:
+                return cast(T, self._proxy_provider() or "")
+
         path = self._path(item)
         tab, field = self._manager_field(path)
         values = self._manager.config.get(tab.full_section) or {}
@@ -116,10 +127,27 @@ class SourceConfigView(ConfigBody, SourceConfig):
             raise ConfigAttrError(path, expected, value) from None
         return cast(T, value)
 
+    def _credential_value(self, item: ConfigRef, expected: type) -> str:
+        """凭证格从实例自描述文件读
+
+        - 空串照常交出，由调用方判实例可用与否
+        """
+        path = self._path(item)
+        data = read_profile_data(get_profile())
+        value = data.get(item.key, "")
+        value = str(value).strip() if isinstance(value, str) else ""
+        if expected is not str:
+            raise ConfigAttrError(path, expected, value) from None
+        return value
+
 
 config_manager = _ConfigManager()
 
 
-def config_view(source: str, template_root: Path | None = None) -> SourceConfigView:
+def config_view(
+    source: str,
+    template_root: Path | None = None,
+    proxy_provider: Callable[[], str | None] | None = None,
+) -> SourceConfigView:
     """按来源造一只配置视图"""
-    return SourceConfigView(config_manager, source, template_root)
+    return SourceConfigView(config_manager, source, template_root, proxy_provider)

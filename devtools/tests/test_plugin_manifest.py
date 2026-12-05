@@ -1,7 +1,7 @@
 """插件加载记录读取的单元测试
 
 - 源码仓只读项目声明与包内声明，不执行插件主体
-- 两组入口点的键与值逐字对上才收
+- 已装发行件按名字认回，不读入口点
 - 外部短名撞内置、接口包区间不合、档位越界都整只拒收
 - 源码仓先读，已装同名进被顶掉表
 - 面板与启动判定读统一清单服务
@@ -26,14 +26,7 @@ from finshin_sdk.contracts import (
     SectionHelp,
 )
 from services.env_setup import deps_manifest
-from system import plugin_manifest
-
-_ENTRY_POINTS = (
-    '[project.entry-points."finshin.plugins"]\n'
-    'plugin = "plugin:Plugin"\n\n'
-    '[project.entry-points."finshin.plugin_declarations"]\n'
-    'declaration = "declaration:DECLARATION"\n'
-)
+from system import plugin_manifest, plugin_rejections
 
 
 def _write_repo(
@@ -45,7 +38,6 @@ def _write_repo(
     priority: str = "",
     deps: tuple[str, ...] = ("finshin-sdk>=0.4.0,<0.5.0",),
     project_name: str | None = None,
-    entry_value: str = "plugin:Plugin",
     plugin_body: str = "",
 ) -> Path:
     """在临时根下造一只源码仓"""
@@ -58,13 +50,8 @@ def _write_repo(
     priority_import = (
         "from finshin_sdk.domain import PluginPriority\n" if priority else ""
     )
-    entries = _ENTRY_POINTS.replace("plugin:Plugin", entry_value)
     (repo / "pyproject.toml").write_text(
-        "[project]\n"
-        f'name = "{name}"\n'
-        'version = "9.9.9"\n'
-        f"dependencies = [{pins}]\n\n"
-        f"{entries}",
+        f'[project]\nname = "{name}"\nversion = "9.9.9"\ndependencies = [{pins}]\n',
         encoding="utf-8",
     )
     (code / "declaration.py").write_text(
@@ -108,10 +95,7 @@ class TestSourceRead(unittest.TestCase):
         self.assertEqual(sorted(found), ["extra", "help"])
         help_row = found["help"]
         self.assertTrue(help_row.bundled)
-        self.assertEqual(help_row.module, "finshin_bundled_help")
         self.assertEqual(help_row.entry, "finshin_bundled_help")
-        self.assertEqual(help_row.distribution, "finshin-bundled-help")
-        self.assertEqual(help_row.version, "9.9.9")
         self.assertEqual(help_row.deps, ("finshin-sdk>=0.4.0,<0.5.0",))
         self.assertEqual(help_row.declaration.title, "帮助")
         self.assertFalse(found["extra"].bundled)
@@ -128,12 +112,6 @@ class TestSourceRead(unittest.TestCase):
         found = plugin_manifest.load_plugin_manifests()
 
         self.assertEqual([manifest.name for manifest in found], ["boom"])
-
-    def test_entry_value_literal_mismatch_refused(self) -> None:
-        """入口点值不是约定记号即整只不收"""
-        _write_repo(self.root, "plugin", "odd", entry_value="plugin:Other")
-
-        self.assertEqual(plugin_manifest.load_plugin_manifests(), [])
 
     def test_project_kind_must_match_root(self) -> None:
         """项目名里的来源类别与所在仓根不符即拒"""
@@ -154,6 +132,26 @@ class TestSourceRead(unittest.TestCase):
         found = plugin_manifest.load_plugin_manifests()
 
         self.assertEqual([(m.name, m.bundled) for m in found], [("help", True)])
+
+    def test_collision_records_rejection(self) -> None:
+        """撞内置名的外部件被丢弃后，收集器交出名与原因"""
+        _write_repo(self.root, "bundled", "help")
+        _write_repo(self.root, "plugin", "help")
+
+        plugin_manifest.load_plugin_manifests()
+        records = plugin_rejections.take_rejections()
+
+        self.assertEqual(records, [("help", "短名撞内置")])
+
+    def test_each_scan_gets_own_rejections(self) -> None:
+        """连扫两轮只取一次时，第二轮结果不叠第一轮"""
+        _write_repo(self.root, "plugin", "help")
+
+        plugin_manifest.load_plugin_manifests()
+        plugin_manifest.shadowed_plugins()
+        records = plugin_rejections.take_rejections()
+
+        self.assertEqual(records, [("help", "短名撞内置")])
 
     def test_sdk_range_missing_refused(self) -> None:
         """依赖表里没有接口包整只拒收"""
@@ -198,11 +196,8 @@ class TestShadowing(unittest.TestCase):
     def _installed(self) -> PluginManifestDTO:
         return PluginManifestDTO(
             name="dup",
-            module="finshin_plugin_dup",
             deps=("finshin-sdk>=0.4.0,<0.5.0",),
             declaration=PluginDeclaration(title="已装", summary="", assets=()),
-            distribution="finshin-plugin-dup",
-            version="1.0.0",
             entry="finshin_plugin_dup",
             bundled=False,
         )
@@ -252,11 +247,8 @@ class TestDepsFacade(unittest.TestCase):
         _write_repo(self.root, "plugin", "dup", title="源码")
         installed = PluginManifestDTO(
             name="dup",
-            module="finshin_plugin_dup",
             deps=(),
             declaration=PluginDeclaration(title="已装", summary="", assets=()),
-            distribution="finshin-plugin-dup",
-            version="1",
             entry="finshin_plugin_dup",
             bundled=False,
         )
@@ -282,9 +274,7 @@ class TestCatalogDigest(unittest.TestCase):
                 ),
             ),
         )
-        return PluginManifestDTO(
-            name=name, module=f"pkg.{name}", deps=deps, declaration=declaration
-        )
+        return PluginManifestDTO(name=name, deps=deps, declaration=declaration)
 
     def test_ignores_title_help_and_row_order(self) -> None:
         """标题、帮助与行序变化不改目录指纹"""
@@ -293,7 +283,6 @@ class TestCatalogDigest(unittest.TestCase):
         changed = self._manifest("demo", ("foo==1",), ("asset",))
         changed = type(changed)(
             name=changed.name,
-            module=changed.module,
             deps=changed.deps,
             declaration=type(changed.declaration)(
                 title="新标题",
@@ -323,6 +312,96 @@ class TestCatalogDigest(unittest.TestCase):
                     deps_manifest.catalog_digest([base]),
                     deps_manifest.catalog_digest([variant]),
                 )
+
+
+class TestInstalledRead(unittest.TestCase):
+    """已装发行件按名字认回"""
+
+    def test_distribution_without_entry_points_is_recognised(self) -> None:
+        """不带入口点的发行件凭项目名与包内两文件认回"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            package = "finshin_plugin_bare"
+            package_dir = root / package
+            package_dir.mkdir()
+            (package_dir / "declaration.py").write_text(
+                "from finshin_sdk.contracts import PluginDeclaration\n"
+                'DECLARATION = PluginDeclaration(title="裸件", summary="", assets=())\n',
+                encoding="utf-8",
+            )
+            (package_dir / "plugin.py").write_text('"""裸件入口"""\n', encoding="utf-8")
+            dist_info = root / f"{package}-1.0.0.dist-info"
+            dist_info.mkdir()
+            (dist_info / "METADATA").write_text(
+                "Metadata-Version: 2.1\n"
+                "Name: finshin-plugin-bare\n"
+                "Version: 1.0.0\n"
+                "Requires-Dist: finshin-sdk>=0.4.0,<0.5.0\n",
+                encoding="utf-8",
+            )
+            (dist_info / "RECORD").write_text(
+                f"{package}/declaration.py,,\n{package}/plugin.py,,\n",
+                encoding="utf-8",
+            )
+            sys.path.insert(0, str(root))
+            try:
+                found = [
+                    item
+                    for item in plugin_manifest.installed_plugins()
+                    if item.name == "bare"
+                ]
+            finally:
+                sys.path.remove(str(root))
+
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0].entry, package)
+        self.assertEqual(found[0].declaration.title, "裸件")
+
+    def test_broken_duplicate_does_not_shadow_good_one(self) -> None:
+        """同名发行件先读到缺文件的坏件，后面完整那只仍收"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            def write_dist(where: Path, title: str) -> None:
+                package_dir = where / "finshin_plugin_dup"
+                package_dir.mkdir(parents=True)
+                (package_dir / "declaration.py").write_text(
+                    "from finshin_sdk.contracts import PluginDeclaration\n"
+                    f'DECLARATION = PluginDeclaration(title="{title}", summary="", assets=())\n',
+                    encoding="utf-8",
+                )
+                (package_dir / "plugin.py").write_text('"""入口"""\n', encoding="utf-8")
+                dist_info = where / "finshin_plugin_dup-1.0.0.dist-info"
+                dist_info.mkdir()
+                (dist_info / "METADATA").write_text(
+                    "Metadata-Version: 2.1\n"
+                    "Name: finshin-plugin-dup\n"
+                    "Version: 1.0.0\n"
+                    "Requires-Dist: finshin-sdk>=0.4.0,<0.5.0\n",
+                    encoding="utf-8",
+                )
+                (dist_info / "RECORD").write_text(
+                    "finshin_plugin_dup/declaration.py,,\n"
+                    "finshin_plugin_dup/plugin.py,,\n",
+                    encoding="utf-8",
+                )
+
+            write_dist(root / "bad", "坏件")
+            write_dist(root / "good", "好件")
+            (root / "bad" / "finshin_plugin_dup" / "declaration.py").unlink()
+            paths = [str(root / "bad"), str(root / "good")]
+            sys.path[:0] = paths
+            try:
+                found = [
+                    item
+                    for item in plugin_manifest.installed_plugins()
+                    if item.name == "dup"
+                ]
+            finally:
+                for path in paths:
+                    sys.path.remove(path)
+
+        self.assertEqual([item.declaration.title for item in found], ["好件"])
 
 
 if __name__ == "__main__":

@@ -1,9 +1,8 @@
 """热队列测试
 
-- 入队按容器到达序补号
-- 出队按优先级与到达序取最靠前的一条
-- 同容器两名成员排一串，不同容器互不影响
-- 串排空即释放该容器的键与到达序计数
+- 出队按到达序取最靠前的一条
+- 同一串按人按命令排队，不同串互不影响
+- 串排空即释放该串的键
 """
 
 import sys
@@ -22,8 +21,6 @@ from finshin_sdk.domain.ids import (
     ContainerCode,
     MessageId,
     PlatformCode,
-    PrincipalKey,
-    SessionKey,
     UserId,
 )
 from finshin_sdk.dto import (
@@ -35,9 +32,7 @@ from finshin_sdk.dto import (
 )
 from services.tasks._queue import HotQueue
 
-_GROUP = SessionKey("tg.g100123")
 _GROUP_CONTAINER = ContainerCode("g100123")
-_OTHER = SessionKey("tg.g999")
 _OTHER_CONTAINER = ContainerCode("g999")
 
 
@@ -57,7 +52,11 @@ class _NullPort(InteractionPort):
         return True
 
 
-def _ctx(user: str, container: ContainerCode = _GROUP_CONTAINER) -> HandlerContext:
+def _ctx(
+    user: str,
+    container: ContainerCode = _GROUP_CONTAINER,
+    text: str = "说一句",
+) -> HandlerContext:
     """构造一条入站事件的处理上下文"""
     principal = PrincipalDTO(
         platform=PlatformCode("tg"), container=container, user=UserId(user)
@@ -68,7 +67,7 @@ def _ctx(user: str, container: ContainerCode = _GROUP_CONTAINER) -> HandlerConte
     event = InboundEventDTO(
         ref=ref,
         principal=principal,
-        content=ContentDTO(text="说一句"),
+        content=ContentDTO(text=text),
         scope=ChatScope.GROUP if container.startswith("g") else ChatScope.PRIVATE,
     )
     return HandlerContext(event=event, interaction=_NullPort())
@@ -77,76 +76,73 @@ def _ctx(user: str, container: ContainerCode = _GROUP_CONTAINER) -> HandlerConte
 def _item(
     user: str,
     container: ContainerCode = _GROUP_CONTAINER,
+    text: str = "说一句",
 ) -> TaskItem:
-    """构造一条排队项，序号交给队列补"""
-    ctx = _ctx(user, container)
+    """构造一条排队项"""
+    ctx = _ctx(user, container, text)
     return TaskItem(
-        container_key=SessionKey(f"{ctx.event.principal.platform}.{container}"),
         principal_key=ctx.event.principal.dotted,
         kind="demo.chat",
         ctx=ctx,
     )
 
 
+def _serial(user: str, container: ContainerCode = _GROUP_CONTAINER) -> str:
+    """按主体键与任务类型拼串行键"""
+    principal = PrincipalDTO(
+        platform=PlatformCode("tg"), container=container, user=UserId(user)
+    )
+    return f"{principal.dotted}.demo.chat"
+
+
 class TestHotQueue(unittest.IsolatedAsyncioTestCase):
-    """容器级排队"""
+    """串行排队"""
 
     async def asyncSetUp(self) -> None:
         self.queue = HotQueue()
 
-    async def test_push_numbers_by_arrival(self) -> None:
-        first = await self.queue.push(_item("111"))
-        second = await self.queue.push(_item("222"))
+    async def test_push_counts_by_serial(self) -> None:
+        await self.queue.push(_item("111", text="一"))
+        await self.queue.push(_item("111", text="二"))
 
-        self.assertEqual((first.sequence, second.sequence), (0, 1))
-        self.assertEqual(self.queue.size(_GROUP), 2)
+        self.assertEqual(self.queue.size(_serial("111")), 2)
 
     async def test_pop_takes_arrival_order(self) -> None:
-        await self.queue.push(_item("111"))
-        await self.queue.push(_item("222"))
-        await self.queue.push(_item("333"))
+        items = [_item("111", text=text) for text in ("一", "二", "三")]
+        for item in items:
+            await self.queue.push(item)
 
-        self.assertEqual(
-            (await self.queue.pop_next(_GROUP)).principal_key,
-            PrincipalKey("tg.g100123.111"),
-        )
-        self.assertEqual(
-            (await self.queue.pop_next(_GROUP)).principal_key,
-            PrincipalKey("tg.g100123.222"),
-        )
-        self.assertEqual(
-            (await self.queue.pop_next(_GROUP)).principal_key,
-            PrincipalKey("tg.g100123.333"),
-        )
+        for expected in items:
+            self.assertIs(await self.queue.pop_next(_serial("111")), expected)
 
-    async def test_empty_container_yields_none(self) -> None:
-        self.assertIsNone(await self.queue.pop_next(_GROUP))
-        self.assertEqual(self.queue.size(_GROUP), 0)
+    async def test_empty_serial_yields_none(self) -> None:
+        self.assertIsNone(await self.queue.pop_next(_serial("111")))
+        self.assertEqual(self.queue.size(_serial("111")), 0)
 
-    async def test_drained_container_releases_keys(self) -> None:
-        await self.queue.push(_item("111"))
-        await self.queue.pop_next(_GROUP)
+    async def test_drained_serial_releases_keys(self) -> None:
+        item = _item("111")
+        await self.queue.push(item)
+        await self.queue.pop_next(_serial("111"))
 
-        self.assertEqual(self.queue._by_container, {})
-        self.assertEqual(self.queue._arrived, {})
+        self.assertEqual(self.queue._by_serial, {})
 
-        again = await self.queue.push(_item("111"))
-        self.assertEqual(again.sequence, 0)
+        await self.queue.push(item)
+        self.assertEqual(self.queue.size(_serial("111")), 1)
 
-    async def test_containers_do_not_share_rows(self) -> None:
+    async def test_serials_do_not_share_rows(self) -> None:
         await self.queue.push(_item("111"))
         await self.queue.push(_item("222", container=_OTHER_CONTAINER))
 
-        self.assertEqual(self.queue.size(_GROUP), 1)
-        self.assertEqual(self.queue.size(_OTHER), 1)
+        self.assertEqual(self.queue.size(_serial("111")), 1)
+        self.assertEqual(self.queue.size(_serial("222", _OTHER_CONTAINER)), 1)
 
-    async def test_discard_all_drops_every_container(self) -> None:
+    async def test_discard_all_drops_every_serial(self) -> None:
         await self.queue.push(_item("111"))
         await self.queue.push(_item("222", container=_OTHER_CONTAINER))
 
         self.assertEqual(await self.queue.discard_all(), 2)
-        self.assertEqual(self.queue.size(_GROUP), 0)
-        self.assertEqual(self.queue.size(_OTHER), 0)
+        self.assertEqual(self.queue.size(_serial("111")), 0)
+        self.assertEqual(self.queue.size(_serial("222", _OTHER_CONTAINER)), 0)
 
 
 if __name__ == "__main__":

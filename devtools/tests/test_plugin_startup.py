@@ -33,7 +33,6 @@ def _manifest(
     """造一份启动结算要读的加载记录"""
     return PluginManifestDTO(
         name=name,
-        module=f"plugin.{name}",
         deps=deps,
         declaration=PluginDeclaration(title=name, summary=name, assets=assets),
     )
@@ -62,6 +61,7 @@ _PATCHED = {
         "save_state",
         "state_path_of",
         "catalog_digest",
+        "settle_disabled",
     ),
 }
 
@@ -219,6 +219,7 @@ class TestDisableFailed(_StartupBase):
         self.m["save_state"].assert_called_once_with(
             self.m["state_path_of"].return_value, ["other"], "cat"
         )
+        self.m["settle_disabled"].assert_called_once_with(["webshot"])
 
     def test_drops_plugin_matched_by_asset(self) -> None:
         """失败项是资源声明串，同样命中所属插件"""

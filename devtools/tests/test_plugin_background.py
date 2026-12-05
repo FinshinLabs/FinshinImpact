@@ -58,6 +58,7 @@ from finshin_sdk.contracts import (
 )
 from finshin_sdk.domain.config import ConfigRef
 from finshin_sdk.domain.ids import PlatformCode
+from finshin_sdk.exceptions import ConnectivityError, NetworkError
 from utils.plugin import _register
 
 
@@ -120,10 +121,10 @@ def _plugin(name: str = "Fake", **fields: object) -> SimpleNamespace:
 
     - 关键字参数按 PluginContract 字段名交：loops、actions、subscriptions
     - 来源声明带一段 sample/value 字段，订阅 covers 必须逐项落在声明字段里才过校验
-    - 路由清单固定交一条，装载侧不认空清单
+    - 路由清单默认交一条，标注可换自定义谓词与处理函数
     - 入口类的所属模块名对齐假模块，装载侧据此认出它定义在本模块
     """
-    routes = (MessageRoute(_never, _handle),)
+    routes = fields.get("routes", (MessageRoute(_never, _handle),))
     entry = type(
         "FakePlugin",
         (BasePlugin,),
@@ -206,7 +207,7 @@ class TestCollectBackgrounds(unittest.TestCase):
 
         (report, hooks, _, subscriptions), routers = _register_modules(modules, ["ai"])
 
-        self.assertEqual(hooks, (_noop,))
+        self.assertEqual([hook.__wrapped__ for hook in hooks], [_noop])
         self.assertEqual(_names(subscriptions), {Moment.CONFIG_APPLIED: ["_noop"]})
         self.assertEqual([(m.name, e) for m, e in report], [("ai", None)])
         self.assertEqual(len(routers), 1)
@@ -260,7 +261,7 @@ class TestCollectBackgrounds(unittest.TestCase):
 
         (_, hooks, _, subscriptions), _ = _register_modules(modules, ["ai"])
 
-        self.assertEqual(hooks, (_noop,))
+        self.assertEqual([hook.__wrapped__ for hook in hooks], [_noop])
         self.assertEqual(subscriptions, ())
 
     def test_bad_shape_reported_and_excluded(self) -> None:
@@ -274,7 +275,7 @@ class TestCollectBackgrounds(unittest.TestCase):
             modules, ["bad", "good"]
         )
 
-        self.assertEqual(hooks, (_noop,))
+        self.assertEqual([hook.__wrapped__ for hook in hooks], [_noop])
         self.assertEqual(subscriptions, ())
         self.assertEqual(len(routers), 1)
         self.assertEqual([m.name for m, _ in report], ["bad", "good"])
@@ -346,6 +347,82 @@ class TestCollectBackgrounds(unittest.TestCase):
         self.assertEqual(subscriptions, ())
         self.assertIsInstance(report[0][1], PluginLoadError)
         self.assertIsNone(report[1][1])
+
+
+class TestCapabilityGuards(unittest.IsolatedAsyncioTestCase):
+    """注册点给路由与循环统一兜底"""
+
+    def setUp(self) -> None:
+        self.reported: list[tuple[Exception, str]] = []
+        patcher = patch.object(
+            _register._logger,
+            "send_error",
+            side_effect=lambda stage, exc: self.reported.append((exc, stage)),
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _route(self, predicate, handler) -> MessageRoute:
+        modules = {"ai": _plugin(routes=(MessageRoute(predicate, handler),))}
+        (_, _, _, _), routers = _register_modules(modules, ["ai"])
+        return routers[0].compiled[0]
+
+    async def test_predicate_logic_error_left_unmatched(self) -> None:
+        """谓词逻辑错记日志后回 False，这条消息不接管"""
+
+        async def predicate(ctx: object) -> bool:
+            raise ValueError("logic")
+
+        route = self._route(predicate, _handle)
+
+        self.assertFalse(await route.predicate(object()))
+        self.assertEqual(len(self.reported), 1)
+
+    async def test_predicate_network_error_reraised(self) -> None:
+        """谓词遇连接错记日志后继续上抛"""
+
+        async def predicate(ctx: object) -> bool:
+            raise ConnectivityError()
+
+        route = self._route(predicate, _handle)
+
+        with self.assertRaises(ConnectivityError):
+            await route.predicate(object())
+        self.assertEqual(len(self.reported), 1)
+
+    async def test_handler_logic_error_swallowed(self) -> None:
+        """处理函数逻辑错记日志后吞掉，不给用户回话"""
+
+        async def handler(raw: object, ctx: object) -> None:
+            raise ValueError("logic")
+
+        route = self._route(_never, handler)
+
+        self.assertIsNone(await route.handler(object(), object()))
+        self.assertEqual(len(self.reported), 1)
+
+    async def test_handler_network_error_reraised(self) -> None:
+        """处理函数遇网络错记日志后继续上抛"""
+
+        async def handler(raw: object, ctx: object) -> None:
+            raise NetworkError()
+
+        route = self._route(_never, handler)
+
+        with self.assertRaises(NetworkError):
+            await route.handler(object(), object())
+
+    async def test_loop_error_logged_and_ends(self) -> None:
+        """常驻循环出错记日志后结束该协程，不重抛"""
+
+        async def loop() -> None:
+            raise NetworkError()
+
+        modules = {"ai": _plugin(loops=(loop,))}
+        (_, hooks, _, _), _ = _register_modules(modules, ["ai"])
+
+        self.assertIsNone(await hooks[0]())
+        self.assertEqual(len(self.reported), 1)
 
 
 class TestEmptyAndAllFailed(unittest.TestCase):

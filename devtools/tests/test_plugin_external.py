@@ -35,13 +35,6 @@ from finshin_sdk.contracts import Moment
 from system import plugin_manifest
 from utils.plugin import _manifest, _register
 
-_ENTRY_POINTS = (
-    '[project.entry-points."finshin.plugins"]\n'
-    'plugin = "plugin:Plugin"\n\n'
-    '[project.entry-points."finshin.plugin_declarations"]\n'
-    'declaration = "declaration:DECLARATION"\n'
-)
-
 _MANIFEST = """from finshin_sdk.contracts import CommandHelp, PluginDeclaration, SectionHelp
 
 DECLARATION = PluginDeclaration(
@@ -199,7 +192,17 @@ def _write_repo(
     short: str,
     *,
     declaration: str,
-    plugin: str = "from finshin_sdk.contracts import BasePlugin\n\n\nclass EmptyPlugin(BasePlugin):\n    pass\n\n\nPlugin = EmptyPlugin\n",
+    plugin: str = (
+        "from finshin_sdk.contracts import (\n"
+        "    BasePlugin,\n"
+        "    PluginContract,\n"
+        "    SourceDeclaration,\n"
+        ")\n\n\n"
+        "class EmptyPlugin(BasePlugin):\n"
+        "    def contract(self) -> PluginContract:\n"
+        '        return PluginContract(source=SourceDeclaration(title="", sections=()))\n\n\n'
+        "Plugin = EmptyPlugin\n"
+    ),
     extra: dict[str, str] | None = None,
     deps: tuple[str, ...] = ("finshin-sdk>=0.4.0,<0.5.0",),
 ) -> Path:
@@ -212,8 +215,7 @@ def _write_repo(
         "[project]\n"
         f'name = "finshin-{kind}-{short}"\n'
         'version = "0"\n'
-        f"dependencies = [{pins}]\n\n"
-        f"{_ENTRY_POINTS}",
+        f"dependencies = [{pins}]\n",
         encoding="utf-8",
     )
     (code / "declaration.py").write_text(declaration, encoding="utf-8")
@@ -291,8 +293,8 @@ class TestSourceReads(SourceRepoCase):
         picked = self._picked()
 
         self.assertEqual(
-            [(m.name, m.module) for m in picked],
-            [("outer", "finshin_plugin_outer")],
+            [m.name for m in picked],
+            ["outer"],
         )
 
     def test_bundled_always_on_external_needs_enabling(self) -> None:
@@ -311,7 +313,7 @@ class TestSourceReads(SourceRepoCase):
         picked = self._picked()
 
         self.assertEqual(
-            [(m.declaration.title, m.module) for m in picked],
+            [(m.declaration.title, m.entry) for m in picked],
             [("随包", "finshin_bundled_dup")],
         )
 
@@ -410,7 +412,7 @@ class TestContract(SourceRepoCase):
         )
         demo = manifests[0]
 
-        self.assertEqual(demo.module, "finshin_plugin_demo")
+        self.assertEqual(demo.entry, "finshin_plugin_demo")
         self.assertEqual(demo.deps, ("finshin-sdk>=0.4.0,<0.5.0",))
         self.assertEqual(
             demo.declaration.assets, ("playwright chromium-headless-shell",)
@@ -509,7 +511,7 @@ class TestExternalScope(SourceRepoCase):
         self.assertIsInstance(report[0][1], PluginImportError)
 
     def test_bundled_source_is_checked_too(self) -> None:
-        """随包仓同样要过这道闸，没有豁免；必装件当场上抛"""
+        """随包仓同样要过这道闸，没有豁免，必装件当场上抛"""
         with self.assertRaises(PluginImportError):
             self._register_offender("bundled", _SCOPE_OFFENDER)
 

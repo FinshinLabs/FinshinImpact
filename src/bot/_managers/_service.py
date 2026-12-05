@@ -25,6 +25,7 @@ from finshin_sdk.domain import ContentKind
 from finshin_sdk.domain.config import ConfigRef
 from finshin_sdk.dto import OutboundPayloadDTO
 from skin.messages import EngineMessage
+from system.plugin_rejections import take_rejections
 from utils.paths import PLATFORM
 
 from .._adapter_host import assemble_platform
@@ -122,8 +123,8 @@ class ServiceManager(BaseManager):
         self,
     ) -> tuple[PlatformAssembly, tuple[EventSubscription, ...]]:
         """按配置装配本实例平台的适配器、插件清单与时机订阅"""
-        token, proxy = self._get_config()
-        return assemble_platform(PLATFORM, token, proxy)
+        _, proxy = self._get_config()
+        return assemble_platform(PLATFORM, proxy)
 
     def _log_plugin_report(
         self, report: Sequence[tuple[PluginManifestDTO, Exception | None]]
@@ -132,6 +133,7 @@ class ServiceManager(BaseManager):
 
         - 失败行带映射文案
         - 成功行报插件模块的导入路径
+        - 扫描期被丢弃、未进本报告的那几只按 debug 各落一行
         """
         total = len(report)
         self.logger.info(EngineMessage.PLUGINS_DONE.format(n=total))
@@ -139,7 +141,7 @@ class ServiceManager(BaseManager):
             if error is None:
                 self.logger.debug(
                     EngineMessage.PLUGIN_OK.format(
-                        index=index, n=total, module=manifest.module
+                        index=index, n=total, module=manifest.entry
                     )
                 )
                 continue
@@ -152,6 +154,8 @@ class ServiceManager(BaseManager):
                 ),
                 error,
             )
+        for name, reason in take_rejections():
+            self.logger.debug(f"插件 {name} 未装载：{reason}")
 
     def _report_task_fault(self, item: TaskItem, error: Exception) -> None:
         """任务派发失败的行落在面板

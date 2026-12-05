@@ -49,7 +49,7 @@ def _declared_commands(manifest: PluginManifestDTO) -> tuple[str, ...]:
 def plugin_code_dir(manifest: PluginManifestDTO) -> Path | None:
     """按加载记录定位包目录，供宿主读取包内资源
 
-    - 按入口点包名定位，不导入插件包
+    - 按包名定位，不导入插件包
     """
     spec = importlib.util.find_spec(manifest.entry)
     if spec is None or not spec.submodule_search_locations:

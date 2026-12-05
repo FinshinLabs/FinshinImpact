@@ -61,6 +61,12 @@ reason = "迁移脚本由 runner 按文件名反射调用，导入图查不到�
 
 [[waiver]]
 section = "命名与门面导出"
+path = "src/data/_migrations/_[0-9][0-9][0-9][0-9]_*.py"
+match = "matches"
+reason = "库形状迁移由 runner 按模块遍历调用，导入图只认模块不认方法"
+
+[[waiver]]
+section = "命名与门面导出"
 path = "src/system/migrations/_[0-9][0-9][0-9][0-9]_*.py"
 match = "apply"
 reason = "同迁移族脚本，runner 反射调用迁移动作"

@@ -15,13 +15,13 @@ from PySide6.QtWidgets import (
 from finshin_sdk.contracts import CredentialSpec
 from finshin_sdk.domain import platform_of_key
 from finshin_sdk.domain.ids import PlatformCode, ProfileKey
-from services.adapter_credential import credential_of
+from services.adapter_credential import credential_of, credential_values
 from services.env_setup.platform_rows import present_platforms
 from services.profile_store import create_profile, update_profile
 from skin.messages import PickerMessage, PluginMessage
 from skin.qss import build_bootstrap_qss
 from skin.theme import FORM, ButtonStyle
-from system.profile_env import read_owner, read_token
+from system.profile_env import read_owner
 
 from .._primitives import BaseDialog, fill_combo, make_button, make_combo
 from ._platform import open_platform_dialog
@@ -39,16 +39,25 @@ def _platform_items() -> list[tuple[PlatformCode, str]]:
     ]
 
 
+def _invalid_text(spec: CredentialSpec) -> str:
+    """认不出凭证时取第一格的非法提示"""
+    return next(
+        (field.invalid for field in spec.fields if field.invalid),
+        PickerMessage.FORM_CREDENTIAL_MISSING,
+    )
+
+
 class _ProfileFormDialog(BaseDialog):
     """实例表单窗
 
-    - 收凭证与备注名，凭证块内字段名与提示由声明填
+    - 收凭证与备注名，凭证块的格子名与提示由声明逐格填
     """
 
     def __init__(self, title: str, parent: QWidget | None = None) -> None:
         super().__init__(parent=parent, title=title)
         self.code = ""
         self._spec: CredentialSpec | None = None
+        self._inputs: dict[str, QLineEdit] = {}
         self._build()
 
     def _build(self) -> None:
@@ -77,22 +86,14 @@ class _ProfileFormDialog(BaseDialog):
     def _build_credential(self, form: QVBoxLayout) -> None:
         """装配凭证与备注块
 
-        - 字段名与提示留空，等声明到场再填
+        - 凭证格子留空，等声明到场再逐格生成
         """
         self._credential_box = QWidget()
         box = QVBoxLayout(self._credential_box)
         box.setContentsMargins(0, 0, 0, 0)
 
-        self._credential_label = QLabel()
-        box.addWidget(self._credential_label)
-
-        self._credential = QLineEdit()
-        box.addWidget(self._credential)
-
-        # 提示常显于输入框外，避免输入后被占位符遮住看不见
-        self._credential_hint = QLabel()
-        self._credential_hint.setWordWrap(True)
-        box.addWidget(self._credential_hint)
+        self._fields_box = QVBoxLayout()
+        box.addLayout(self._fields_box)
 
         box.addWidget(QLabel(PickerMessage.FORM_OWNER_LABEL))
         self._owner = QLineEdit()
@@ -105,16 +106,51 @@ class _ProfileFormDialog(BaseDialog):
         form.addWidget(self._credential_box)
 
     def _apply_credential(self, spec: CredentialSpec) -> None:
-        """按声明摆出凭证块"""
+        """按声明逐格摆出凭证块"""
         self._spec = spec
-        self._credential_label.setText(spec.label)
-        self._credential_hint.setText(spec.desc)
+        self._clear_fields()
+        for field in spec.fields:
+            self._fields_box.addWidget(QLabel(field.label))
+            edit = QLineEdit()
+            self._fields_box.addWidget(edit)
+
+            # 提示常显于输入框外，避免输入后被占位符遮住看不见
+            hint = QLabel(field.desc)
+            hint.setWordWrap(True)
+            self._fields_box.addWidget(hint)
+            self._inputs[field.key] = edit
         self._credential_box.setVisible(True)
 
     def _hide_credential(self) -> None:
         """收起凭证块并清掉声明"""
         self._spec = None
         self._credential_box.setVisible(False)
+
+    def _clear_fields(self) -> None:
+        """拆掉上一份声明摆出的格子"""
+        while self._fields_box.count():
+            item = self._fields_box.takeAt(0)
+            if item is None:
+                break
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+        self._inputs.clear()
+
+    def _clear_inputs(self) -> None:
+        """清空各格现值"""
+        for edit in self._inputs.values():
+            edit.clear()
+
+    def _field_values(self) -> dict[str, str]:
+        """按格子收集当前输入"""
+        return {key: edit.text().strip() for key, edit in self._inputs.items()}
+
+    def _focus_first(self) -> None:
+        """焦点落到第一格"""
+        for edit in self._inputs.values():
+            edit.setFocus()
+            return
 
     def _on_ok(self) -> None:
         """校验凭证并落盘
@@ -204,7 +240,7 @@ class NewProfileDialog(_ProfileFormDialog):
         platform = PlatformCode(data)
         changed = platform != self._chosen
         if changed:
-            self._credential.clear()
+            self._clear_inputs()
         self._chosen = platform
 
         spec = credential_of(platform)
@@ -214,7 +250,7 @@ class NewProfileDialog(_ProfileFormDialog):
             return
         self._apply_credential(spec)
         if changed:
-            self._credential.setFocus()
+            self._focus_first()
 
     def _on_ok(self) -> None:
         """按平台声明校验凭证并新建实例"""
@@ -231,14 +267,19 @@ class NewProfileDialog(_ProfileFormDialog):
             return
 
         platform = PlatformCode(self._platform.currentData())
-        credential = self._credential.text().strip()
-        code = spec.instance_code(credential, platform)
+        values = self._field_values()
+        code = spec.instance_code(values, platform)
         if not code:
-            self._warn(spec.invalid)
+            self._warn(_invalid_text(spec))
             return
 
         try:
-            create_profile(code, credential, self._remark.text(), self._owner.text())
+            create_profile(
+                code,
+                values[spec.fields[0].key],
+                self._remark.text(),
+                self._owner.text(),
+            )
         except OSError:
             self._warn(PickerMessage.FORM_SAVE_FAIL)
             return
@@ -258,7 +299,6 @@ class EditProfileDialog(_ProfileFormDialog):
         self._code = code
         super().__init__(PickerMessage.EDIT_TITLE, parent)
         self._remark.setText(remark)
-        self._credential.setText(read_token(code))
         self._owner.setText(read_owner(code))
 
         platform = platform_of_key(ProfileKey(code))
@@ -267,7 +307,10 @@ class EditProfileDialog(_ProfileFormDialog):
             self._hide_credential()
             return
         self._apply_credential(spec)
-        self._credential.setFocus()
+        for key, value in credential_values(code, spec).items():
+            if key in self._inputs:
+                self._inputs[key].setText(value)
+        self._focus_first()
 
     def _on_ok(self) -> None:
         """推导身份码与实例一致才改写"""
@@ -280,14 +323,14 @@ class EditProfileDialog(_ProfileFormDialog):
             self._warn(PickerMessage.FORM_CREDENTIAL_MISSING)
             return
 
-        credential = self._credential.text().strip()
+        values = self._field_values()
         platform = platform_of_key(ProfileKey(self._code))
         if platform is None:
             self._warn(PickerMessage.EDIT_PLATFORM_UNKNOWN)
             return
-        new_code = spec.instance_code(credential, platform)
+        new_code = spec.instance_code(values, platform)
         if not new_code:
-            self._warn(spec.invalid)
+            self._warn(_invalid_text(spec))
             return
         if new_code != self._code:
             self._warn(PickerMessage.EDIT_CODE_FIXED)
@@ -296,7 +339,7 @@ class EditProfileDialog(_ProfileFormDialog):
         try:
             update_profile(
                 self._code,
-                credential,
+                values[spec.fields[0].key],
                 self._remark.text(),
                 self._owner.text(),
             )

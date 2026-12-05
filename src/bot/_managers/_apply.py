@@ -48,11 +48,11 @@ def _is_token_fatal(errors: FieldErrors) -> bool:
 
     - 面板改不了凭证，报错即致命
     """
-    item = parts_for(PLATFORM).credential.item
+    item = parts_for(PLATFORM).credential
     path = ConfigPath(
         source=SourceCode(source_identity(SourceKind.ADAPTER, str(PLATFORM))),
         section=item.section,
-        key=item.key,
+        key=item.fields[0].key,
     )
     return path in errors
 

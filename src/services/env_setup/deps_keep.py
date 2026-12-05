@@ -1,6 +1,7 @@
 """环境保留清单
 
-- 五路依赖并成一份去重的保留清单，同名取先读到的那条 pin
+- 六路依赖并成一份去重的保留清单，同名取先读到的那条 pin
+- 随包三只排在外部插件之前，同名冲突优先保随包
 - 同名被两处钉了不同版本时交出说明行
 """
 
@@ -44,13 +45,18 @@ def dev_dependencies() -> list[str]:
 
 
 def _keep_sources(exclude: PlatformCode | None = None) -> list[list[str]]:
-    """按保留优先级排开的各路依赖"""
+    """按保留优先级排开的各路依赖
+
+    - 核心依赖与接口包最高
+    - 随包三只的依赖先于适配器与外部插件，撞名时随包不被挤掉
+    """
     return [
         _core_dependencies(),
         _installed_sdk_pin(),
+        _bundled_deps_union(),
         adapter_deps_union(exclude),
         installed_adapter_pins(exclude),
-        _enabled_deps_union(),
+        _external_deps_union(),
     ]
 
 
@@ -91,10 +97,24 @@ def _merge_keep(
     return list(kept.values()), notes
 
 
-def _enabled_deps_union() -> list[str]:
-    """汇总全部实例已启用插件的依赖并集
+def _bundled_deps_union() -> list[str]:
+    """汇总随包三只的依赖
+
+    - 随包插件恒在场，不看勾选
+    """
+    return [
+        pin
+        for manifest in load_manifests()
+        if manifest.bundled
+        for pin in manifest.deps
+    ]
+
+
+def _external_deps_union() -> list[str]:
+    """汇总全部实例已启用外部插件的依赖并集
 
     - 实例目录逐个子目录扫自描述文件，目录不存在返回空表
+    - 随包插件另走 _bundled_deps_union，这里只收外部
     """
     items: list[str] = []
     if not INSTANCES_DIR.is_dir():
@@ -106,6 +126,8 @@ def _enabled_deps_union() -> list[str]:
             continue
         enabled = load_instance_enabled(path / INSTANCE_PROFILE_NAME, StateKeys.ENABLED)
         for manifest in manifests:
+            if manifest.bundled:
+                continue
             if is_plugin_enabled(manifest.name, enabled):
                 items.extend(manifest.deps)
     return items

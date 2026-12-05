@@ -245,11 +245,23 @@ def _git_clean(repo: Path) -> bool:
     return not out.strip()
 
 
+def _check_wheel_payload(wheel: Path, name: str) -> None:
+    """核插件 wheel 内有固定模块与声明"""
+    package = name.replace("-", "_")
+    required = {f"{package}/plugin.py", f"{package}/declaration.py"}
+    with zipfile.ZipFile(wheel) as archive:
+        names = set(archive.namelist())
+    missing = sorted(required - names)
+    if missing:
+        raise SystemExit(f"内置插件 wheel {wheel.name} 缺 {'、'.join(missing)}")
+
+
 def _build_bundled_wheels(seed: Path) -> list[Path]:
     """按干净树把内置件打成 wheel 放进随包 wheel 目录
 
     - 子仓树不净即中止，产物会混进未定稿代码
     - 产出的 wheel 文件名对不上声明里的项目名与版本即中止
+    - wheel 内缺包内固定模块或声明即中止
     """
     repos = sorted(p for p in _BUNDLED_ROOT.iterdir() if p.is_dir())
     if not repos:
@@ -269,6 +281,7 @@ def _build_bundled_wheels(seed: Path) -> list[Path]:
         wheel = seed / f"{name.replace('-', '_')}-{version}-py3-none-any.whl"
         if not wheel.is_file():
             raise SystemExit(f"内置插件 {name} 构建产出缺 {wheel.name}")
+        _check_wheel_payload(wheel, name)
         built.append(wheel)
 
     # uv 在输出目录放一只忽略 wheel 的 .gitignore，随包发出去没有意义

@@ -12,18 +12,24 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from finshin_sdk.contracts import CredentialSpec
-from finshin_sdk.domain.config import ConfigPath
+from finshin_sdk.contracts import CredentialField, CredentialSpec
 from finshin_sdk.domain.ids import PlatformCode
 from finshin_sdk.dto import AdapterManifestDTO
 from services import adapter_credential as credential_mod
 
 _SPEC = CredentialSpec(
-    label="假凭证",
-    desc="这行是输入框下的提示",
-    invalid="这行是认不出时的提示",
-    item=ConfigPath(source="adapter.fake", section="credential", key="token"),
-    instance_code=lambda text: f"fake.{text}" if text else "",
+    section="credential",
+    fields=(
+        CredentialField(
+            key="token",
+            label="假凭证",
+            desc="这行是输入框下的提示",
+            invalid="这行是认不出时的提示",
+        ),
+    ),
+    instance_code=lambda values, _platform: (
+        f"fake.{values['token']}" if values.get("token") else ""
+    ),
 )
 
 _CARD = AdapterManifestDTO(
@@ -47,15 +53,19 @@ class TestAdapterCredential(unittest.TestCase):
             return credential_mod.credential_of(PlatformCode("tg"))
 
     def test_declaration_comes_out_whole(self) -> None:
-        """假声明的标签、提示、非法提示与身份推导原样取出"""
+        """假声明的段名、格子、提示与身份推导原样取出"""
         entry = SimpleNamespace(parts=lambda: SimpleNamespace(credential=_SPEC))
         spec = self._take(entry)
         self.assertIs(spec, _SPEC)
-        self.assertEqual(spec.label, "假凭证")
-        self.assertEqual(spec.desc, "这行是输入框下的提示")
-        self.assertEqual(spec.invalid, "这行是认不出时的提示")
-        self.assertEqual(spec.instance_code("abc"), "fake.abc")
-        self.assertEqual(spec.instance_code(""), "")
+        self.assertEqual(spec.section, "credential")
+        self.assertEqual(spec.fields[0].key, "token")
+        self.assertEqual(spec.fields[0].label, "假凭证")
+        self.assertEqual(spec.fields[0].desc, "这行是输入框下的提示")
+        self.assertEqual(spec.fields[0].invalid, "这行是认不出时的提示")
+        self.assertEqual(
+            spec.instance_code({"token": "abc"}, PlatformCode("tg")), "fake.abc"
+        )
+        self.assertEqual(spec.instance_code({"token": ""}, PlatformCode("tg")), "")
 
     def test_unlisted_platform_gives_none(self) -> None:
         """清单里没有这一平台即交 None"""

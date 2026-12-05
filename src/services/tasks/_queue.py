@@ -1,64 +1,59 @@
-"""按容器分串的热队列"""
+"""按串行键分串的热队列"""
 
 import asyncio
-from dataclasses import replace
 
 from finshin_sdk.contracts import TaskItem
-from finshin_sdk.domain.ids import SessionKey
+
+
+def serial_key(item: TaskItem) -> str:
+    """串行键由主体键与任务类型拼成"""
+    return f"{item.principal_key}.{item.kind}"
 
 
 class HotQueue:
-    """容器级队列
+    """串行队列
 
-    - 同容器多项排一串，按到达先后消费
-    - 串排空即释放该容器的键与到达序计数
+    - 同一串多项排一串，按到达先后消费
+    - 串排空即释放该串的键
     """
 
     def __init__(self) -> None:
-        self._by_container: dict[SessionKey, list[TaskItem]] = {}
-        self._arrived: dict[SessionKey, int] = {}
+        self._by_serial: dict[str, list[TaskItem]] = {}
         self._lock = asyncio.Lock()
 
     async def push(self, item: TaskItem) -> TaskItem:
-        """按容器到达序入队
-
-        - 序号从 0 起，同一容器单调递增
-        """
+        """按到达顺序入队"""
         async with self._lock:
-            sequence = self._arrived.get(item.container_key, 0)
-            self._arrived[item.container_key] = sequence + 1
-            queued = replace(item, sequence=sequence)
-            self._by_container.setdefault(item.container_key, []).append(queued)
-            return queued
+            self._by_serial.setdefault(serial_key(item), []).append(item)
+            return item
 
-    async def pop_next(self, container_key: SessionKey) -> TaskItem | None:
-        """取出容器队首任务"""
+    async def pop_next(self, key: str) -> TaskItem | None:
+        """取出该串队首任务"""
         async with self._lock:
-            rows = self._by_container.get(container_key)
+            rows = self._by_serial.get(key)
             if not rows:
-                self._release(container_key)
+                self._release(key)
                 return None
             nxt = rows.pop(0)
             if not rows:
-                self._release(container_key)
+                self._release(key)
             return nxt
 
-    def size(self, container_key: SessionKey) -> int:
-        """该容器当前排队条数"""
-        return len(self._by_container.get(container_key, ()))
+    def size(self, key: str) -> int:
+        """该串当前排队条数"""
+        return len(self._by_serial.get(key, ()))
 
     async def discard_all(self) -> int:
-        """丢弃全部容器的排队项"""
+        """丢弃全部串的排队项"""
         async with self._lock:
-            count = sum(len(rows) for rows in self._by_container.values())
-            for container_key in list(self._by_container):
-                self._release(container_key)
+            count = sum(len(rows) for rows in self._by_serial.values())
+            for key in list(self._by_serial):
+                self._release(key)
             return count
 
-    def _release(self, container_key: SessionKey) -> None:
-        """清掉一个容器的排队项与到达序计数
+    def _release(self, key: str) -> None:
+        """清掉一个串的排队项
 
         - 调用方必须持锁
         """
-        self._by_container.pop(container_key, None)
-        self._arrived.pop(container_key, None)
+        self._by_serial.pop(key, None)

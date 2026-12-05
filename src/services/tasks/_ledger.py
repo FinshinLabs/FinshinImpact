@@ -13,8 +13,8 @@ from aiosqlite import Connection
 from data import (
     Repositories,
     build_repositories,
+    fail_dead_tasks,
     get_connection,
-    purge_dead_tasks,
 )
 from finshin_sdk.contracts import TaskItem
 from finshin_sdk.domain import TaskStatus
@@ -102,18 +102,18 @@ class TaskLedger:
         self._inflight.clear()
         self._began.clear()
 
-    async def pending_items(self) -> tuple[TaskDTO, ...]:
-        """列出全部未完成任务"""
+    async def pending_items(self, short: str) -> tuple[TaskDTO, ...]:
+        """列出该插件名下的未完成任务"""
         repos = await self._book()
-        return await repos.task.list_all_unfinished()
+        return await repos.task.list_unfinished(short)
 
-    async def fail_dead(self) -> int:
-        """把未完成与半途的任务判为失败
+    async def fail_dead(self, short: str) -> int:
+        """把该插件名下未完成与半途的任务判为失败
 
         - 返回本次触及条数
         """
         await self._book()
-        return await purge_dead_tasks(cast(Connection, self._conn))
+        return await fail_dead_tasks(cast(Connection, self._conn), short)
 
     async def _book(self) -> Repositories:
         """取出仓储集合"""

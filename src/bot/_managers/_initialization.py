@@ -8,8 +8,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from data import (
-    SUPPORTED_SCHEMA,
-    check_schema_compatible,
     close_all,
     get_connection,
     run_migrations,
@@ -140,14 +138,10 @@ class InitializationManager(BaseManager):
         return tuple(updates), tuple(reviews)
 
     async def _migrate_database(self) -> None:
-        """补做迁移、核库结构版本并把旧库会话行搬进 AI 会话库"""
+        """补做迁移、补齐最新形状并把旧库会话行搬进 AI 会话库"""
         conn = await get_connection(DB_FILE)
         register_lifecycle(close_all, "SQLite 库连接", "hook_async")
         await run_migrations(conn, DB_FILE, DB_BACKUP_DIR)
-        if not await check_schema_compatible(conn):
-            raise RuntimeError(
-                f"库结构版本高于本程序支持的 {SUPPORTED_SCHEMA}，请升级程序或从备份恢复"
-            )
         try:
             await carry_sessions(conn, AI_SESSION_DB)
         except Exception as e:

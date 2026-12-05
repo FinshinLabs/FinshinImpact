@@ -1,7 +1,7 @@
 """本体插件名册的单元测试
 
 - 随包短名表三只恒在场
-- 入口点键名与值字面固定
+- 包内固定模块名与属性名
 - 表外插件抢随包命令名记冲突
 """
 
@@ -16,13 +16,14 @@ from system.plugin_roster import (
     BUNDLED_PLUGINS,
     PLUGIN_CODE_MODULE,
     PLUGIN_DECLARATION_ATTR,
+    PLUGIN_ENTRY_ATTR,
     is_plugin_enabled,
     resolve_claims,
 )
 
 
 class TestBundledRoster(unittest.TestCase):
-    """随包名单与入口点记号"""
+    """随包名单与包内固定名字"""
 
     def test_bundled_plugins_include_grant(self) -> None:
         """随包名单三只，启用集为空也在场"""
@@ -31,8 +32,9 @@ class TestBundledRoster(unittest.TestCase):
             self.assertTrue(is_plugin_enabled(name, None))
 
     def test_entry_markers_are_fixed(self) -> None:
-        """入口点里代码模块名与声明属性名按约定字面"""
+        """包内代码模块名与两个属性名按约定字面"""
         self.assertEqual(PLUGIN_CODE_MODULE, "plugin")
+        self.assertEqual(PLUGIN_ENTRY_ATTR, "Plugin")
         self.assertEqual(PLUGIN_DECLARATION_ATTR, "DECLARATION")
 
 

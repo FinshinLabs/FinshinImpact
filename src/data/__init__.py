@@ -4,9 +4,7 @@
 """
 
 from ._migrations import (
-    SUPPORTED_SCHEMA as SUPPORTED_SCHEMA,
-    check_schema_compatible as check_schema_compatible,
-    purge_dead_tasks as purge_dead_tasks,
+    fail_dead_tasks as fail_dead_tasks,
     run_migrations as run_migrations,
 )
 from ._sqlite import (

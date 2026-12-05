@@ -40,10 +40,9 @@ from exceptions import (
 )
 from finshin_sdk import (
     PROJECT_MANIFEST_FILE,
-    HostPaths,
     PlatformAssembly,
     describe_error,
-    host_paths,
+    font_file,
     network_client,
     plugin_catalog,
     task_queue,
@@ -51,12 +50,12 @@ from finshin_sdk import (
 from finshin_sdk.contracts import (
     AdapterParts,
     BaseAdapter,
+    CredentialField,
     CredentialSpec,
     PluginDeclaration,
     PluginManifestDTO,
     SourceDeclaration,
 )
-from finshin_sdk.domain.config import ConfigRef
 from finshin_sdk.domain.ids import PlatformCode
 from finshin_sdk.dto import AdapterManifestDTO
 from services import adapter_manifest as manifest_mod
@@ -65,21 +64,30 @@ from ui import gui_bridge
 _PARTS_KEYS = ("assemble", "engine_preload")
 
 # 交出整套件的假入口件源码，形状照接口包那份 AdapterParts
-_PARTS_SOURCE = """from finshin_sdk.contracts import AdapterParts, CredentialSpec, SourceDeclaration
-from finshin_sdk.domain.config import ConfigRef
+_PARTS_SOURCE = """from finshin_sdk.contracts import (
+    AdapterParts,
+    CredentialField,
+    CredentialSpec,
+    SourceDeclaration,
+)
 
 
 def parts():
     return AdapterParts(
         source=SourceDeclaration(title="Fake 平台", sections=()),
-        assemble=lambda token, proxy, platform: None,
+        assemble=lambda view, platform, media_dir: None,
         engine_preload=lambda: None,
         credential=CredentialSpec(
-            label="假凭证",
-            desc="假提示",
-            invalid="假非法提示",
-            item=ConfigRef("credential", "token"),
-            instance_code=lambda text, platform: text,
+            section="credential",
+            fields=(
+                CredentialField(
+                    key="token",
+                    label="假凭证",
+                    desc="假提示",
+                    invalid="假非法提示",
+                ),
+            ),
+            instance_code=lambda values, platform: values.get("token", ""),
         ),
     )
 """
@@ -301,7 +309,7 @@ class TestAdapterHost(unittest.TestCase):
         self.assertIsInstance(parts, AdapterParts)
         for key in _PARTS_KEYS:
             self.assertTrue(callable(getattr(parts, key)), key)
-        self.assertEqual(parts.credential.label, "假凭证")
+        self.assertEqual(parts.credential.fields[0].label, "假凭证")
 
     def test_unlisted_platform_raises_missing(self) -> None:
         """没清单的平台抛缺件异常并带上平台标识"""
@@ -609,20 +617,24 @@ class TestAdapterHost(unittest.TestCase):
         adapter = _FakeAdapter()
         parts = AdapterParts(
             source=SourceDeclaration(title="Fake 平台", sections=()),
-            assemble=lambda token, proxy, platform: adapter,
+            assemble=lambda view, platform, media_dir: adapter,
             engine_preload=None,  # type: ignore[arg-type]
             credential=CredentialSpec(
-                label="假凭证",
-                desc="假提示",
-                invalid="假非法提示",
-                item=ConfigRef("credential", "token"),
-                instance_code=lambda text, platform: text,
+                section="credential",
+                fields=(
+                    CredentialField(
+                        key="token",
+                        label="假凭证",
+                        desc="假提示",
+                        invalid="假非法提示",
+                    ),
+                ),
+                instance_code=lambda values, platform: values.get("token", ""),
             ),
         )
         seen: dict[str, object] = {}
         row = PluginManifestDTO(
             name="help",
-            module="finshin_bundled_help",
             deps=(),
             declaration=PluginDeclaration(title="帮助", summary=""),
         )
@@ -638,7 +650,7 @@ class TestAdapterHost(unittest.TestCase):
             patch.object(assembly_mod, "LoggingMiddleware", _FakeMiddleware),
         ):
             assembly, subscriptions = assembly_mod.assemble_platform(
-                PlatformCode("tg"), "t", None
+                PlatformCode("tg"), "t"
             )
 
         self.assertIsInstance(assembly, PlatformAssembly)
@@ -648,7 +660,7 @@ class TestAdapterHost(unittest.TestCase):
         self.assertEqual(seen["builder"], adapter.builder)
         self.assertEqual(assembly.report, [(row, None)])
         self.assertEqual(subscriptions, ())
-        self.assertIsInstance(host_paths(), HostPaths)
+        self.assertEqual(font_file().name, "font.ttf")
         self.assertIsInstance(plugin_catalog(), (list, tuple))
         self.assertTrue(callable(network_client().post_json))
         self.assertTrue(callable(task_queue().enqueue))

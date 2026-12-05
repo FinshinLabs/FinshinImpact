@@ -1,9 +1,9 @@
 """任务排队与调度测试
 
-- 同容器按优先级与到达序逐条派发
-- 队空即退并放掉该容器的活跃标记
+- 同串按到达序逐条派发
+- 队空即退并放掉该串的活跃标记
 - 单项报错与缺处理函数都不打死整串
-- 并发闸跨容器生效，闸为一时同一时刻只跑一条
+- 并发闸跨串生效，闸为一时同一时刻只跑一条
 - 同类型重复交处理函数只认最先那个
 - 收尾作废全部排队与在途
 - 派发推进的三处逐条记账，报错项按失败记
@@ -31,7 +31,6 @@ from finshin_sdk.domain.ids import (
     ContainerCode,
     MessageId,
     PlatformCode,
-    SessionKey,
     UserId,
 )
 from finshin_sdk.dto import (
@@ -85,6 +84,7 @@ class _StubLedger:
 def _item(
     user: str,
     container: ContainerCode = _GROUP_CONTAINER,
+    text: str = "说一句",
 ) -> TaskItem:
     """构造一条排队项"""
     principal = PrincipalDTO(
@@ -96,19 +96,26 @@ def _item(
     event = InboundEventDTO(
         ref=ref,
         principal=principal,
-        content=ContentDTO(text="说一句"),
+        content=ContentDTO(text=text),
         scope=ChatScope.GROUP,
     )
     return TaskItem(
-        container_key=SessionKey(f"{principal.platform}.{container}"),
         principal_key=principal.dotted,
         kind="demo.chat",
         ctx=HandlerContext(event=event, interaction=_NullPort()),
     )
 
 
+def _serial(user: str, container: ContainerCode = _GROUP_CONTAINER) -> str:
+    """按主体键与任务类型拼串行键"""
+    principal = PrincipalDTO(
+        platform=PlatformCode("tg"), container=container, user=UserId(user)
+    )
+    return f"{principal.dotted}.demo.chat"
+
+
 class TestTaskService(unittest.IsolatedAsyncioTestCase):
-    """容器级排队与派发"""
+    """按串排队与派发"""
 
     async def asyncSetUp(self) -> None:
         self.faults: list[tuple[TaskItem, Exception]] = []
@@ -136,21 +143,21 @@ class TestTaskService(unittest.IsolatedAsyncioTestCase):
         order: list[str] = []
 
         async def run(ctx: HandlerContext) -> None:
-            order.append(str(ctx.event.principal.user))
+            order.append(ctx.event.content.text)
             await gate.wait()
 
         service = self._service({"demo.chat": run})
-        await service.enqueue(_item("111"))
+        await service.enqueue(_item("111", text="一"))
         for _ in range(5):
             await asyncio.sleep(0)
-        self.assertEqual(order, ["111"])
+        self.assertEqual(order, ["一"])
 
-        await service.enqueue(_item("222"))
-        await service.enqueue(_item("333"))
+        await service.enqueue(_item("111", text="二"))
+        await service.enqueue(_item("111", text="三"))
 
         gate.set()
         await self._finish(service)
-        self.assertEqual(order, ["111", "222", "333"])
+        self.assertEqual(order, ["一", "二", "三"])
 
     async def test_runner_released_when_queue_drains(self) -> None:
         async def run(ctx: HandlerContext) -> None:
@@ -166,18 +173,18 @@ class TestTaskService(unittest.IsolatedAsyncioTestCase):
         order: list[str] = []
 
         async def run(ctx: HandlerContext) -> None:
-            user = str(ctx.event.principal.user)
-            if user == "111":
+            text = ctx.event.content.text
+            if text == "一":
                 raise RuntimeError("炸了")
-            order.append(user)
+            order.append(text)
 
         service = self._service({"demo.chat": run})
-        await service.enqueue(_item("111"))
-        await service.enqueue(_item("222"))
+        await service.enqueue(_item("111", text="一"))
+        await service.enqueue(_item("111", text="二"))
         await self._finish(service)
 
         self.assertEqual(len(self.faults), 1)
-        self.assertEqual(order, ["222"])
+        self.assertEqual(order, ["二"])
         self.assertEqual(
             self.ledger.calls,
             ["enqueue", "enqueue", "begin", "settle:failed", "begin", "settle:ok"],
@@ -267,7 +274,7 @@ class TestTaskService(unittest.IsolatedAsyncioTestCase):
         await service.release()
 
         self.assertEqual(service._runners, {})
-        self.assertEqual(service.size(_item("111").container_key), 0)
+        self.assertEqual(service.size(_serial("111")), 0)
         self.assertEqual(order, ["111"])
         self.assertEqual(self.faults, [])
         self.assertIn("reset", self.ledger.calls)

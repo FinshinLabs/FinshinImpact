@@ -30,6 +30,7 @@ from services.env_setup.deps_manifest import (
 from services.env_setup.deps_startup import missing_global
 from services.env_setup.subprocess_ops import is_pin_installed
 from services.env_setup.toolchain import dev_mode
+from services.tasks import settle_disabled
 from skin.messages import DialogMessage, PluginMessage
 from skin.qss import build_bootstrap_qss
 from skin.theme import GLOBAL, PANEL, ButtonStyle, ObjectName
@@ -268,12 +269,16 @@ class _PluginPanelDialog(BaseDialog):
         """保存启用集与目录指纹，按全局保留清单增量补装
 
         - 只补缺的件，不删任何已装库
+        - 取消勾选即把该插件名下欠账判死，别的插件账不动
         - 补装失败不挡保存，下次启动会重试
         """
         enabled = self._checked_names()
+        path = state_path_of(self._code)
+        previous = load_instance_enabled(path, StateKeys.ENABLED) or ()
         manifests = load_manifests()
         catalog = catalog_digest(manifests) if manifests else ""
-        save_state(state_path_of(self._code), enabled, catalog)
+        save_state(path, enabled, catalog)
+        settle_disabled(name for name in previous if name not in enabled)
         if not dev_mode():
             missing = missing_global()
             if missing:

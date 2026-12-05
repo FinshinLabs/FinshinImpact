@@ -8,6 +8,7 @@
 import subprocess
 import sys
 import unittest
+import zipfile
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -77,8 +78,18 @@ class TestBundledWheels(unittest.TestCase):
         )
         return repo
 
-    def _fake_run(self, dirty: str = ""):
-        """git 状态按给定输出回，uv 构建按声明写出一只 wheel"""
+    def _wheel_path(self, out: Path, name: str, version: str) -> Path:
+        """按项目名与版本拼出 wheel 文件位置"""
+        return out / f"{name.replace('-', '_')}-{version}-py3-none-any.whl"
+
+    def _write_wheel(self, path: Path, *, files: tuple[str, ...]) -> None:
+        """写一只只有给定条目的 wheel"""
+        with zipfile.ZipFile(path, "w") as archive:
+            for entry in files:
+                archive.writestr(entry, "")
+
+    def _fake_run(self, dirty: str = "", *, payload: bool = True):
+        """git 状态按给定输出回，uv 构建写出一只 wheel"""
 
         def run(args: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
             if args[0] == "git":
@@ -87,8 +98,14 @@ class TestBundledWheels(unittest.TestCase):
             repo = Path(args[-1])
             name = pack_spec.project_name(repo)
             version = pack_spec.local_version(repo)
-            wheel = out / f"{name.replace('-', '_')}-{version}-py3-none-any.whl"
-            wheel.write_bytes(b"wheel")
+            wheel = self._wheel_path(out, name, version)
+            package = name.replace("-", "_")
+            entries = (
+                (f"{package}/plugin.py", f"{package}/declaration.py")
+                if payload
+                else (f"{package}/plugin.py",)
+            )
+            self._write_wheel(wheel, files=entries)
             (out / ".gitignore").write_text("*", encoding="utf-8")
             return subprocess.CompletedProcess(args, 0, "", "")
 
@@ -164,6 +181,27 @@ class TestBundledWheels(unittest.TestCase):
                 build._build_bundled_wheels(seed)
 
         self.assertIn("finshin-bundled-help", str(caught.exception))
+
+    def test_wheel_missing_payload_stops(self) -> None:
+        """wheel 内缺包内声明即中止，点名 wheel 与缺件"""
+        with TemporaryDirectory() as raw:
+            root = Path(raw)
+            repo_root = root / "bundled"
+            repo_root.mkdir()
+            self._repo(repo_root, "help", "finshin-bundled-help", "0.1.0")
+            seed = root / "seed"
+            seed.mkdir()
+            with (
+                patch.object(build, "ROOT", root),
+                patch.object(build, "_BUNDLED_ROOT", repo_root),
+                patch.object(build.subprocess, "run", self._fake_run(payload=False)),
+                self.assertRaises(SystemExit) as caught,
+            ):
+                build._build_bundled_wheels(seed)
+
+        message = str(caught.exception)
+        self.assertIn("finshin_bundled_help-0.1.0-py3-none-any.whl", message)
+        self.assertIn("finshin_bundled_help/declaration.py", message)
 
 
 if __name__ == "__main__":

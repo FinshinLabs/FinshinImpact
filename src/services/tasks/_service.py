@@ -1,24 +1,23 @@
 """任务排队与调度
 
-- 同容器排一串逐条派发，跨容器共用一把并发闸
+- 同串逐条派发，跨串共用一把并发闸
 """
 
 import asyncio
 from collections.abc import Callable, Iterable
 
 from finshin_sdk.contracts import ActionRun, QueuedAction, TaskItem
-from finshin_sdk.domain.ids import SessionKey
 from finshin_sdk.dto import TaskDTO
 
 from ._ledger import TaskLedger
-from ._queue import HotQueue
+from ._queue import HotQueue, serial_key
 
-# 同时开跑的容器数上限，受 AI 服务商 QPS 与本机连接数约束
+# 同时开跑的串数上限，受 AI 服务商 QPS 与本机连接数约束
 _MAX_CONCURRENT = 4
 
 
 class _TaskService:
-    """容器级任务排队与派发
+    """串行任务排队与派发
 
     - 处理函数按任务类型取，派发只交处理上下文
     - 报错交回装配侧上报，整串不因单项失败而停
@@ -38,7 +37,7 @@ class _TaskService:
         self._ledger = ledger
         self._on_fault = on_fault
         self._queue = HotQueue()
-        self._runners: dict[SessionKey, asyncio.Task[None]] = {}
+        self._runners: dict[str, asyncio.Task[None]] = {}
         self._gate = asyncio.Semaphore(max_concurrency)
 
         # 入队、取活与退队共用这把记账锁，防队首交接窗口里两头都以为没人
@@ -47,20 +46,19 @@ class _TaskService:
     async def enqueue(self, item: TaskItem) -> None:
         """排入任务
 
-        - 该容器无人消费即起消费协程
+        - 该串无人消费即起消费协程
         """
         async with self._book_lock:
             queued = await self._queue.push(item)
             await self._ledger.enqueue(queued)
-            runner = self._runners.get(queued.container_key)
+            key = serial_key(queued)
+            runner = self._runners.get(key)
             if runner is None or runner.done():
-                self._runners[queued.container_key] = asyncio.create_task(
-                    self._drain(queued.container_key)
-                )
+                self._runners[key] = asyncio.create_task(self._drain(key))
 
-    def size(self, container_key: SessionKey) -> int:
-        """该容器当前排队条数"""
-        return self._queue.size(container_key)
+    def size(self, serial_key: str) -> int:
+        """该串当前排队条数"""
+        return self._queue.size(serial_key)
 
     async def release(self) -> None:
         """作废全部排队与在途消费协程"""
@@ -76,29 +74,29 @@ class _TaskService:
         await self._queue.discard_all()
         self._ledger.reset()
 
-    async def pending_items(self) -> tuple[TaskDTO, ...]:
-        """列出全部未完成任务"""
-        return await self._ledger.pending_items()
+    async def pending_items(self, short: str) -> tuple[TaskDTO, ...]:
+        """列出该插件名下的未完成任务"""
+        return await self._ledger.pending_items(short)
 
-    async def fail_dead(self) -> int:
-        """把未完成与半途的任务判为失败
+    async def fail_dead(self, short: str) -> int:
+        """把该插件名下未完成与半途的任务判为失败
 
         - 返回本次触及条数
         """
-        return await self._ledger.fail_dead()
+        return await self._ledger.fail_dead(short)
 
-    async def _drain(self, container_key: SessionKey) -> None:
-        """逐条消费容器任务
+    async def _drain(self, key: str) -> None:
+        """逐条消费该串任务
 
         - 队空即退
-        - 取消与崩溃都放掉该容器的活跃标记
+        - 取消与崩溃都放掉该串的活跃标记
         """
         try:
             while True:
                 async with self._book_lock:
-                    item = await self._queue.pop_next(container_key)
+                    item = await self._queue.pop_next(key)
                     if item is None:
-                        self._retire(container_key)
+                        self._retire(key)
                         return
                 run = self._handlers.get(item.kind)
                 if run is None:
@@ -118,16 +116,16 @@ class _TaskService:
                 await self._ledger.settle(item, failed=failed)
         finally:
             async with self._book_lock:
-                self._retire(container_key)
+                self._retire(key)
 
-    def _retire(self, container_key: SessionKey) -> None:
-        """放掉该容器的消费协程记账
+    def _retire(self, key: str) -> None:
+        """放掉该串的消费协程记账
 
         - 调用方必须持锁
         - 只撤自己那一条，不动后来接替的协程
         """
-        if self._runners.get(container_key) is asyncio.current_task():
-            self._runners.pop(container_key, None)
+        if self._runners.get(key) is asyncio.current_task():
+            self._runners.pop(key, None)
 
 
 _service: _TaskService | None = None

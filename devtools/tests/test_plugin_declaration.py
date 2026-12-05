@@ -208,16 +208,12 @@ DECLARATION = PluginDeclaration(
 class TestErrorFamily(unittest.TestCase):
     """插件声明异常归入本机自定义异常族"""
 
-    def test_declaration_errors_are_bot_errors(self) -> None:
-        """两档声明异常都从自定义异常基类继承，不再是 ValueError"""
-        for error_type in (
-            plugin_declaration.PluginDeclarationError,
-            plugin_declaration.PluginSdkError,
-        ):
-            with self.subTest(error_type=error_type.__name__):
-                self.assertTrue(issubclass(error_type, BotError))
-                self.assertFalse(issubclass(error_type, ValueError))
-                self.assertEqual(str(error_type("样例详情")), "样例详情")
+    def test_declaration_error_is_bot_error(self) -> None:
+        """声明异常从自定义异常基类继承，也不是 ValueError 的子类"""
+        error_type = plugin_declaration.PluginDeclarationError
+        self.assertTrue(issubclass(error_type, BotError))
+        self.assertFalse(issubclass(error_type, ValueError))
+        self.assertEqual(str(error_type("样例详情")), "样例详情")
 
 
 class TestReadIsolation(PluginDeclarationCase):

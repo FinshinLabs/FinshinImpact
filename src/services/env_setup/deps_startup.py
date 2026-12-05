@@ -13,6 +13,7 @@ from system.plugin_state import (
     state_path_of,
 )
 
+from ..tasks import settle_disabled
 from .deps_keep import keep_union
 from .deps_manifest import catalog_digest, load_manifests, top_package_name
 from .subprocess_ops import is_pin_installed
@@ -45,7 +46,7 @@ def disable_failed(code: str, failed: list[str]) -> list[str]:
 
     - 失败项按顶层包名或资源声明命中哪个插件就禁哪个
     - 命中不了具体插件（整轮异常）时启用集全禁
-    - 落盘只写启用集与目录指纹
+    - 落盘只写启用集与目录指纹，被禁插件名下的欠账只判死不删库
     """
     manifests = load_manifests()
     if not manifests:
@@ -71,4 +72,5 @@ def disable_failed(code: str, failed: list[str]) -> list[str]:
 
     keep = [name for name in ordered if name not in dropped]
     save_state(state_path_of(code), keep, catalog_digest(manifests))
+    settle_disabled(dropped)
     return dropped

@@ -29,7 +29,6 @@ from finshin_sdk.domain.ids import (
     ContainerCode,
     MessageId,
     PlatformCode,
-    SessionKey,
     TaskKey,
     UserId,
 )
@@ -62,7 +61,6 @@ def _item(user: str, message_id: str = "7") -> TaskItem:
         display_name="张三",
     )
     return TaskItem(
-        container_key=SessionKey(f"{principal.platform}.{_CONTAINER}"),
         principal_key=principal.dotted,
         kind="demo.chat",
         ctx=HandlerContext(event=event, interaction=SimpleNamespace()),  # type: ignore[arg-type]

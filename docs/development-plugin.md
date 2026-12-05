@@ -6,26 +6,27 @@
 
 ### 插件目录与基类
 
-- 建目录 `src/bundled/<Name>/`，`__init__.py` 里写一只 `BasePlugin` 子类，一只模块只准有一只。
-- 随包插件目录必备 `__init__.py` 与 `declaration.py`。`_messages`、`_commands`、`_triggers`、`_config` 按需平铺，单个职责模块用 `_` 加职责名，同一职责要多个文件才开 `services/` 或 `core/` 子包，不拿插件名当文件名。
-- 随包插件与外部插件共用一套骨架。随包插件已在主仓包树内，代码与 `declaration.py` 同层，不带 `src`。外部独立仓根放元数据与 `declaration.py`，代码放可选的 `src` 子目录。加载器对外部插件有 `src` 就认 `src`，没有就认插件目录本身，不改目录层级。
-- 自带的模板等静态文件放代码目录里，随包插件即插件目录。文件型配置的 `template` 写相对代码目录的路径。
+- 建插件仓 `finshin/bundled/<短名>/` 或 `finshin/plugin/<短名>/`，仓根 `src/` 是包根，`src/__init__.py` 保持轻量。
+- `src/plugin.py` 写一只 `BasePlugin` 子类，模块末尾交 `Plugin`。`src/declaration.py` 交 `DECLARATION`。`_messages`、`_commands`、`_triggers`、`_config` 按需平铺在包根，单个职责模块用 `_` 加职责名，同一职责要多个文件才开 `services/` 或 `core/` 子包，不拿插件名当文件名。
+- 随包插件与外部插件共用一套骨架。仓根放 `pyproject.toml`、README 等元数据，代码与声明都进 `src/`。`pyproject.toml` 写一行 `package-dir` 把包名映射到 `src`，包名由 `[project].name` 连字符换下划线推出。
+- 自带的模板等静态文件放包根里，包根即 `src/`。文件型配置的 `template` 写相对包根的路径。
 - 插件与适配器契约从 `finshin_sdk.contracts` 取，配置类型从 `finshin_sdk.domain.config` 取，标识类型从 `finshin_sdk.domain.ids` 取。
 - 入口类写一只 `contract()`，交一份 `PluginContract`：来源声明必交，路由、常驻循环、可排队动作与时机订阅都可以不交，不交即没有那一类能力，交出的清单按交出顺序生效。
 - `bind_config(view)` 在实例创建后与来源保存成功后接收当前视图。视图按 `ConfigRef` 读值，并交出 `source`、`owner_id`、`data_dir` 与文件型正文读写方法，`data_dir` 是本来源的运行数据目录。视图的 `owner_id` 属性给面板用，`finshin_sdk.owner_id()` 给处理函数用，读的是同一份主人档。
 - `routes` 交按顺序判定的路由，谓词只吃归一后的处理上下文，`loops` 交无参常驻协程，`actions` 交可排队动作。
-- 动作名写成 `插件名.动作`，前段不等于自己的插件名整只拒装，循环随 Bot 服务起停，异常日志等停服收拢时落，循环本身不重跑。
-- `BasePlugin`、`PluginContract`、`MessageRoute`、`QueuedAction`、`EventSubscription` 与 `HandlerContext` 从 `finshin_sdk.contracts` 取，共用话术放 `src/bundled/_shared/`，命令匹配 `CommandMatch`、档位判定 `role_of`、权限守卫 `require_role` 与分步输入 `StepFlow`、`handle_command` 从 `finshin_sdk` 取，不在插件里另写公共件。
+- 动作名写成 `插件名.动作`，前段不等于自己的插件名整只拒装，循环随 Bot 服务起停，出错当场记日志并结束该协程，不自动重启。
+- 路由与常驻循环的异常由装载侧统一兜：逻辑错记日志后吞掉（谓词回 `False` 不接管、处理函数不回话、循环结束），连接与网络错记日志后上抛。插件自带的网络异常要翻成 `finshin_sdk.exceptions` 的 `ConnectivityError` 或 `NetworkError` 才享受上抛语义。
+- `BasePlugin`、`PluginContract`、`MessageRoute`、`QueuedAction`、`EventSubscription` 与 `HandlerContext` 从 `finshin_sdk.contracts` 取，命令匹配 `CommandMatch`、档位判定 `role_of`、权限守卫 `require_role` 与分步输入 `StepFlow`、`handle_command` 从 `finshin_sdk` 取，不在插件里另写公共件。
 
 ### 时机订阅
 
 - `PluginContract.subscriptions` 交 `EventSubscription(时机, 覆盖项, 协程)`，同一时机按交出顺序跑。
 - 时机只有 `Moment.ENGINE_STARTING` 与 `Moment.CONFIG_APPLIED`：启动时机在轮询开跑前召，覆盖项交空元组、不看变化。应用时机在配置应用后召，覆盖项写要响应本次改动的配置项，必须逐项在本插件来源声明里，宿主只在本次改动命中覆盖项时召它。
-- 协程收 `MomentEvent`，要说话从它的 `capability.say` 拿，异常由装载侧兜住并记插件名与时机名，平台接着跑。
+- 协程收 `MomentEvent`，要说话从它的 `capability.say` 拿，异常由装载侧记插件名与时机名后上抛，应用时机失败即按「配置应用失败」提示，引擎接着跑。
 
 ### 插件声明
 
-- 目录内放 `declaration.py`，交一个 `PluginDeclaration`：
+- 包根内放 `declaration.py`，交一个 `PluginDeclaration`：
 
 ```python
 from finshin_sdk.contracts import CommandHelp, PluginDeclaration, SectionHelp
@@ -45,13 +46,13 @@ DECLARATION = PluginDeclaration(
 
 - 文件顶层只许 `finshin_sdk` 导入、赋值与 `def`，默认值与装饰器同组检查，违规报「文件:行号」，读取时不执行插件包 `__init__.py`。
 - 缺文件、`DECLARATION` 形状不合法或接口包区间不满足，整只插件不收。
-- 宿主实例化入口类后，把扫描好的 `PluginDeclaration` 赋给插件实例的 `declaration`。插件不 import 根上的 `declaration.py`，命令绑定用 `self.declaration`，帮助图由宿主按同一份声明生成。
+- 宿主实例化入口类后，把扫描好的 `PluginDeclaration` 赋给插件实例的 `declaration`。插件不 import 同包的 `declaration.py`，命令绑定用 `self.declaration`，帮助图由宿主按同一份声明生成。
 - 恒启用与加载档位由本体随包表决定，表里没有的按常规档，外部插件一律常规档，注册序列与帮助图自动消费声明。
-- 本插件独有顶层库写在同目录 `pyproject.toml` 的 `[project].dependencies` 里并 pin 版本。
+- 本插件独有顶层库写在仓根 `pyproject.toml` 的 `[project].dependencies` 里并 pin 版本。
 - `assets` 只收「模块名 资源名」两段式可安装资源，如 `("playwright chromium",)`，由启动结算逐条安装。
-- 模板等随代码目录的文件不走 `assets`，用 `FieldSpec.template` 按相对代码目录的路径引用。
-- 外部插件 `[project].name` 必须写成 `finshin-plugin-<目录名>`，`dependencies` 必须写明 `finshin-sdk` 区间，缺声明、没写区间或本机不在区间即不加载，日志写明插件名、要求区间与本机版本。
-- 随包插件取目录名，不查接口包区间，依赖写在项目根 `pyproject.toml`。
+- 模板等随代码目录的文件不走 `assets`，用 `FieldSpec.template` 按相对包根的路径引用。
+- 插件 `[project].name` 按族写 `finshin-plugin-<短名>` 或 `finshin-bundled-<短名>`，短名即目录名。`dependencies` 必须写明 `finshin-sdk` 区间，缺声明、没写区间或本机不在区间即不加载。
+- 装机识别按发行件名，随包与外部插件同一套判定。
 - 命令可见性由 `SectionHelp.commands` 决定，未写贡献的命令按未知命令拦截。
 
 ### 命令输入
@@ -62,23 +63,23 @@ DECLARATION = PluginDeclaration(
 - 默认值类型即开关取值类型，整数拒小数，小数把 `5` 转成 `5.0`，文本原样交出，收不进即判多余输入，范围由命令自己判，判不过回一句要什么。
 - 值取开关后紧接的一段，后跟别的开关即缺值，位置参数只认第一只开关前的片段，`args` 写命令后面要带的内容，写了即收开关之前的全部片段，没写一段都不收。
 - 平台层只交出原顺序片段，多余输入在私聊与群里回用法，群里引用发起消息，频道静默，命令缺参的补救归命令侧。
-- 分步用 `StepFlow(name, cancel_text=..., run=...)`，按流程名与主体身份存一张卡，同一人同一流程的新卡覆盖旧卡，卡只在进程内存里，不落盘也不设超时。中止串固定取 `finshin_sdk.domain` 的 `StepInput.STOP`，取消后的回执由插件通过 `cancel_text` 交。
+- 分步用 `StepFlow(cancel_text=..., run=...)`，按主体身份存一张卡，同一人的新卡覆盖旧卡，卡只在进程内存里，不落盘也不设超时。中止串固定取 `finshin_sdk.domain` 的 `StepInput.STOP`，取消后的回执由插件通过 `cancel_text` 交。
 - 命令入口用 `handle_command(ctx, declaration, 命令名, flow, card, ask_text=..., usage_text=..., run=...)`，按声明的 `CommandHelp` 绑定开关与位置参数。零个位置参数挂卡并提问，一个直接交给回调，多于一个或绑不进则回用法且不动已有的卡。回调收上下文、卡与 `BoundCommand`，交真销卡，交假留卡。声明里没有该命令抛 `ValueError`。
 - 下一步输入可由文字或媒体触发，`flow` 只把去空白后的文字交给 `BoundCommand`，媒体内容由回调从上下文自读。路由谓词用 `flow.awaits`，该谓词同步，路由要可等待的谓词时按 grant 的写法包一层 `async`，处理函数交 `flow.route`。
 
 ### 权限与提示
 
-- 权限档写 `CommandHelp.role`，取 `CommandRole.OWNER` / `CommandRole.ADMIN` / `CommandRole.MEMBER`，不写即 `CommandRole.MEMBER`。处理函数用 `@require_role(档位, 拒绝文案)` 挂守卫，拒绝文案由插件传入，随包插件可用共用话术 `BotMessage.CMD_NO_PERMISSION`。装配期比对声明档位与守卫档位，不符整份拒装。
-- 名单读写走 `finshin_sdk` 的 `is_admin`、`add_admin`、`remove_admin`、`list_admins`。
+- 权限档写 `CommandHelp.role`，取 `CommandRole.OWNER` / `CommandRole.ADMIN` / `CommandRole.MEMBER`，不写即 `CommandRole.MEMBER`。处理函数用 `@require_role(档位, 拒绝文案)` 挂守卫，拒绝文案由插件传入，在包内 `_bot_messages.py` 定义。装配期比对声明档位与守卫档位，不符整份拒装。
+- 名单判定走 `finshin_sdk` 的 `is_admin`。增删与列举收在随包 grant 插件，经宿主下发的随包注入件取用，不作为插件公开能力，外部插件拿不到。
 - 对话门槛仍写进判定函数读 `role_of`，命令声明不认，帮助图按档位自动追加（仅主人）/（需授权），`SectionHelp.note` 只写字段表达不了的规矩。
 
 ### 宿主注入件
 
-- 宿主注入件八只：`bind_logger`、`bind_link_report`、`bind_access`、`bind_paths`、`bind_plugin_catalog`、`bind_network`、`bind_task_queue`、`bind_describe`。`bind_access`、`bind_paths`、`bind_plugin_catalog`、`bind_network`、`bind_task_queue` 与 `bind_describe` 六只在插件装载前先绑一次，平台装配时再绑一次。插件不调，没绑就调用抛错。
-- 插件取用走 `finshin_sdk`：日志 `log`、断链 `link_down` 与 `link_up`、名单四函数、成品路径 `host_paths()`、启用清单 `plugin_catalog()`、网络 `network_client()`、任务队列 `task_queue()`、报错文案 `describe_error()`。
-- 任务排队项与队列协议从 `finshin_sdk.contracts` 取 `TaskItem` 与 `TaskQueue`。队列是宿主全局的，插件不要拿它做自己的收尾。
-- 发言帧、原子写、主人占位填充、指纹与异常兜底是不绑定的纯件，直接从 `finshin_sdk` 取。主人为空时 `inject_owner` 原样交回 `{OWNER_ID}` 占位符。
-- `host_paths()` 交的是宿主算好的帮助图、帮助图指纹文件与全局字体三只成品路径，插件自己的文件位置自己按包目录定。清单每次调用取一次宿主实现的结果，插件在导入期取的快照不随面板勾选刷新，要跟着变就订阅 `Moment.CONFIG_APPLIED` 重算。
+- 宿主注入件由一只整包 `HostServices` 交齐，经 `bind_host_services` 一次绑上，整包含日志、授权、启用清单、网络、任务队列、报错文案、断链与字体路径。插件装载前先绑一次，平台装配时再绑一次。插件不调，没绑就调用抛错。断链那两路只供宿主自用，插件拿不到。
+- 插件取用走 `finshin_sdk`：日志 `log`、名单判定 `is_admin`、启用清单 `plugin_catalog()`、网络 `network_client()`、任务队列 `task_queue()`、报错文案 `describe_error()`，全局字体路径取 `font_file()`。
+- 任务排队项与队列协议从 `finshin_sdk.contracts` 取 `TaskItem` 与 `TaskQueue`。队列是宿主全局的，`pending_items(短名)` 与 `fail_dead(短名)` 只结算自己名下的账，插件不要拿它做自己的收尾。
+- 发言帧、文本原子写与主人占位填充是不绑定的纯件，直接从 `finshin_sdk` 取。主人为空时 `inject_owner` 原样交回 `{OWNER_ID}` 占位符。
+- 帮助图这类插件自己的成品文件按 `view.data_dir` 拼。字体是全局资源，不随实例复制。清单每次调用取一次宿主实现的结果，插件在导入期取的快照不随面板勾选刷新，要跟着变就订阅 `Moment.CONFIG_APPLIED` 重算。
 
 ### 装库链路
 
@@ -91,7 +92,7 @@ DECLARATION = PluginDeclaration(
 
 ## 外部插件
 
-1. 建目录 `finshin/plugin/<Name>/`，声明同上，`[project].name` 写 `finshin-plugin-<Name>`，代码放插件目录或其 `src`，导入名是 `plugin.<Name>`。
+1. 建目录 `finshin/plugin/<短名>/`，骨架同上，`[project].name` 写 `finshin-plugin-<短名>`，仓根 `src/` 即包根，`plugin.py` 交类 `Plugin`，`declaration.py` 交 `DECLARATION`。
 2. 装载前扫描源码，引了本体整只拒装并写明第一处位置，同名随包插件优先，被顶掉的在加载记录末尾显示"重名"按钮，点开写明插件名被谁占用。
 3. 命令名被拿走的整只不装载，显示"冲突"按钮，点开逐条写明哪条命令被哪只插件占用，随包插件优先，两只外部插件同时勾选同命令则整组不装载。
 4. 勾选与取消当场重算，不用重启或再保存，路由整套装载，摘不掉单独一条命令。

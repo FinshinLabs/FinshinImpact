@@ -98,11 +98,12 @@ class TestKeepUnion(unittest.TestCase):
         with (
             patch.object(deps_keep, "_core_dependencies", lambda: core),
             patch.object(deps_keep, "_installed_sdk_pin", lambda: sdk),
+            patch.object(deps_keep, "_bundled_deps_union", lambda: []),
             patch.object(deps_keep, "adapter_deps_union", lambda exclude=None: adapter),
             patch.object(
                 deps_keep, "installed_adapter_pins", lambda exclude=None: installed
             ),
-            patch.object(deps_keep, "_enabled_deps_union", lambda: plugin),
+            patch.object(deps_keep, "_external_deps_union", lambda: plugin),
         ):
             self.assertEqual(
                 deps_keep.keep_union(),
@@ -118,7 +119,8 @@ class TestKeepUnion(unittest.TestCase):
             patch.object(deps_keep, "_core_dependencies", lambda: []),
             patch.object(deps_keep, "adapter_deps_union", lambda exclude=None: []),
             patch.object(deps_keep, "installed_adapter_pins", lambda exclude=None: []),
-            patch.object(deps_keep, "_enabled_deps_union", lambda: []),
+            patch.object(deps_keep, "_bundled_deps_union", lambda: []),
+            patch.object(deps_keep, "_external_deps_union", lambda: []),
             patch.object(deps_keep, "installed_version", lambda name: "0.1.0"),
         ):
             self.assertEqual(deps_keep.keep_union(), ["finshin-sdk==0.1.0"])
@@ -146,7 +148,8 @@ class TestKeepUnion(unittest.TestCase):
         with (
             patch.object(deps_keep, "_core_dependencies", lambda: []),
             patch.object(deps_keep, "_installed_sdk_pin", lambda: []),
-            patch.object(deps_keep, "_enabled_deps_union", lambda: []),
+            patch.object(deps_keep, "_bundled_deps_union", lambda: []),
+            patch.object(deps_keep, "_external_deps_union", lambda: []),
             patch.object(adapter_manifest, "_adapters_dir", lambda: None),
             patch.object(adapter_manifest, "_installed_points", lambda: (point,)),
         ):
@@ -160,15 +163,19 @@ class TestKeepMerge(unittest.TestCase):
     """各路依赖并起来的去重与交代"""
 
     def _four(self, core, adapter, installed, plugin):
-        """把各路依赖换成给定清单，接口包一律先当不在场"""
+        """把各路依赖换成给定清单，接口包一律先当不在场
+
+        - plugin 落外部插件档，随包档给空，验的是外部一路的去重
+        """
         return (
             patch.object(deps_keep, "_core_dependencies", lambda: core),
             patch.object(deps_keep, "_installed_sdk_pin", lambda: []),
+            patch.object(deps_keep, "_bundled_deps_union", lambda: []),
             patch.object(deps_keep, "adapter_deps_union", lambda exclude=None: adapter),
             patch.object(
                 deps_keep, "installed_adapter_pins", lambda exclude=None: installed
             ),
-            patch.object(deps_keep, "_enabled_deps_union", lambda: plugin),
+            patch.object(deps_keep, "_external_deps_union", lambda: plugin),
         )
 
     def test_same_pin_kept_once(self) -> None:
@@ -194,6 +201,26 @@ class TestKeepMerge(unittest.TestCase):
 
         self.assertEqual(len(notes), 2)
         self.assertIn("httpx", notes[0])
+        self.assertIn("httpx==0.28.1", notes[0])
+        self.assertIn("httpx==0.27.0", notes[0])
+
+    def test_bundled_pin_beats_external_on_conflict(self) -> None:
+        """同一只库随包与外部插件各钉一版时留随包那条
+
+        - 外部插件越来越多时，随包三只不被外来件挤掉
+        """
+        with (
+            patch.object(deps_keep, "_core_dependencies", lambda: []),
+            patch.object(deps_keep, "_installed_sdk_pin", lambda: []),
+            patch.object(deps_keep, "_bundled_deps_union", lambda: ["httpx==0.28.1"]),
+            patch.object(deps_keep, "adapter_deps_union", lambda exclude=None: []),
+            patch.object(deps_keep, "installed_adapter_pins", lambda exclude=None: []),
+            patch.object(deps_keep, "_external_deps_union", lambda: ["httpx==0.27.0"]),
+        ):
+            self.assertEqual(deps_keep.keep_union(), ["httpx==0.28.1"])
+            notes = deps_keep.keep_plan()[1]
+
+        self.assertEqual(len(notes), 1)
         self.assertIn("httpx==0.28.1", notes[0])
         self.assertIn("httpx==0.27.0", notes[0])
 
@@ -223,13 +250,12 @@ class TestInstanceEnabledUnion(unittest.TestCase):
         self.instance.mkdir()
         self.help_row = PluginManifestDTO(
             name="help",
-            module="finshin_bundled_help",
             deps=("foo==1.0",),
             declaration=PluginDeclaration(title="帮助", summary="帮助"),
+            bundled=True,
         )
         self.web_row = PluginManifestDTO(
             name="webshot",
-            module="plugin.webshot",
             deps=("markdown==3.10.2",),
             declaration=PluginDeclaration(title="截图", summary="截图"),
         )
@@ -237,17 +263,17 @@ class TestInstanceEnabledUnion(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def _union(self, manifests: list[PluginManifestDTO]) -> list[str]:
-        """按给定的清单读数跑一遍启用并集"""
+    def _sources(self, manifests: list[PluginManifestDTO]) -> list[str]:
+        """按给定的清单读数跑一遍随包与外部两路并集"""
         with patch.object(deps_keep, "load_manifests", lambda: manifests):
-            return deps_keep._enabled_deps_union()
+            return [*deps_keep._bundled_deps_union(), *deps_keep._external_deps_union()]
 
     def test_missing_state_keeps_bundled_deps(self) -> None:
         """实例从没保存过勾选，随包插件的依赖照样并入保留清单
 
         - 整台跳过会让随包插件的库被一次同步删掉，启动即缺件
         """
-        self.assertEqual(self._union([self.help_row, self.web_row]), ["foo==1.0"])
+        self.assertEqual(self._sources([self.help_row, self.web_row]), ["foo==1.0"])
 
     def test_empty_enabled_keeps_bundled_deps(self) -> None:
         """保存过勾选且一只表外插件都没选，同样并入随包插件的依赖"""
@@ -255,11 +281,11 @@ class TestInstanceEnabledUnion(unittest.TestCase):
             '{"plugins": {"enabled": [], "catalog": "dig"}}', encoding="utf-8"
         )
 
-        self.assertEqual(self._union([self.help_row, self.web_row]), ["foo==1.0"])
+        self.assertEqual(self._sources([self.help_row, self.web_row]), ["foo==1.0"])
 
     def test_missing_state_drops_external_deps(self) -> None:
         """没保存过勾选时表外插件不在场，它的依赖不并入"""
-        self.assertEqual(self._union([self.web_row]), [])
+        self.assertEqual(self._sources([self.web_row]), [])
 
     def test_saved_choice_adds_external_deps(self) -> None:
         """勾过的表外插件依赖并进同一份清单"""
@@ -268,7 +294,7 @@ class TestInstanceEnabledUnion(unittest.TestCase):
         )
 
         self.assertEqual(
-            self._union([self.help_row, self.web_row]),
+            self._sources([self.help_row, self.web_row]),
             ["foo==1.0", "markdown==3.10.2"],
         )
 

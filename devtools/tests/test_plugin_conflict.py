@@ -36,12 +36,6 @@ DECLARATION = PluginDeclaration(
 )
 """
 _COMMAND = 'CommandHelp(cmd="{cmd}", desc="回一声"),'
-_ENTRY_POINTS = (
-    '[project.entry-points."finshin.plugins"]\n'
-    'plugin = "plugin:Plugin"\n\n'
-    '[project.entry-points."finshin.plugin_declarations"]\n'
-    'declaration = "declaration:DECLARATION"\n'
-)
 
 
 def _write(
@@ -60,8 +54,7 @@ def _write(
         "[project]\n"
         f'name = "finshin-{kind}-{name}"\n'
         'version = "0"\n'
-        'dependencies = ["finshin-sdk>=0.4.0,<0.5.0"]\n\n'
-        f"{_ENTRY_POINTS}",
+        'dependencies = ["finshin-sdk>=0.4.0,<0.5.0"]\n',
         encoding="utf-8",
     )
     commands = "".join(_COMMAND.format(cmd=cmd) for cmd in cmds)
@@ -77,8 +70,15 @@ def _write(
         encoding="utf-8",
     )
     (code / "plugin.py").write_text(
-        "from finshin_sdk.contracts import BasePlugin\n\n\n"
-        "class EmptyPlugin(BasePlugin):\n    pass\n\n\nPlugin = EmptyPlugin\n",
+        "from finshin_sdk.contracts import (\n"
+        "    BasePlugin,\n"
+        "    PluginContract,\n"
+        "    SourceDeclaration,\n"
+        ")\n\n\n"
+        "class EmptyPlugin(BasePlugin):\n"
+        "    def contract(self) -> PluginContract:\n"
+        '        return PluginContract(source=SourceDeclaration(title="", sections=()))\n\n\n'
+        "Plugin = EmptyPlugin\n",
         encoding="utf-8",
     )
 

@@ -7,8 +7,7 @@
 """
 
 import importlib
-from dataclasses import replace
-from typing import Any, cast
+from typing import Any
 
 from exceptions import (
     PluginDependencyError,
@@ -23,23 +22,23 @@ from exceptions import (
 from finshin_sdk.contracts import (
     BackgroundLoop,
     BasePlugin,
+    BundledTools,
     EventSubscription,
     MessageRoute,
-    MomentRun,
     PluginContract,
     PluginManifestDTO,
     QueuedAction,
     RouterBuilder,
     RouteSink,
 )
-from finshin_sdk.domain import PLUGIN_ENTRY_ATTR, CommandRole, PluginMark, is_own_action
-from system.plugin_roster import PLUGIN_CODE_MODULE
+from finshin_sdk.domain import CommandRole, PluginMark, is_own_action
+from system.plugin_roster import PLUGIN_CODE_MODULE, PLUGIN_ENTRY_ATTR
 
 from ..config import SourceKind, source_identity
 from ..config_state import config_view
-from ..error_guard import guard
 from ..external_scope import check_external_imports
 from ..logger import get_logger
+from ._guards import guarded_loop, guarded_routes, guarded_subscription
 from ._manifest import instance_enabled_manifests, plugin_code_dir
 
 _logger = get_logger("Plugin")
@@ -48,6 +47,17 @@ _logger = get_logger("Plugin")
 _PluginReport = list[tuple[PluginManifestDTO, PluginsError | None]]
 
 _LOADED: dict[str, BasePlugin] = {}
+
+_bundled_tools: BundledTools | None = None
+
+
+def set_bundled_tools(tools: BundledTools) -> None:
+    """把随包注入件交给装载侧
+
+    - 由宿主装配平台时绑定，外部插件拿不到
+    """
+    global _bundled_tools
+    _bundled_tools = tools
 
 
 def register_plugins(
@@ -80,6 +90,8 @@ def register_plugins(
             if plugin is None:
                 plugin = _load_plugin(manifest)
                 _LOADED[manifest.name] = plugin
+            if bundled and _bundled_tools is not None:
+                plugin.bind_bundled_tools(_bundled_tools)
             bind_plugin_config(manifest, plugin)
             contract = _collect(plugin)
             routes = _checked_routes(contract.routes)
@@ -88,11 +100,11 @@ def register_plugins(
             subs = _checked_subscriptions(contract.subscriptions)
 
             _check_roles(manifest, routes)
-            sink.include_router(build_router(routes))
-            backgrounds.extend(loops)
+            sink.include_router(build_router(guarded_routes(routes, manifest.name)))
+            backgrounds.extend(guarded_loop(hook, manifest.name) for hook in loops)
             handlers.extend(actions)
             subscriptions.extend(
-                _guarded_subscription(item, manifest.name) for item in subs
+                guarded_subscription(item, manifest.name) for item in subs
             )
             report.append((manifest, None))
             success_count += 1
@@ -100,7 +112,7 @@ def register_plugins(
 
         except ModuleNotFoundError as e:
             # 插件本身不存在与插件内部缺依赖分开报，两者用户动作不同
-            missing = manifest.module in str(e)
+            missing = manifest.entry in str(e)
             error: PluginsError = (
                 PluginMissingError() if missing else PluginDependencyError()
             )
@@ -224,27 +236,6 @@ def _checked_subscriptions(declared: object) -> tuple[EventSubscription, ...]:
         if not isinstance(item, EventSubscription):
             raise TypeError(f"subscriptions 里混进了非时机订阅的条目: {item!r}")
     return tuple(declared)
-
-
-def _report_moment(exc: Exception, stage: str) -> None:
-    """时机件的报错记录
-
-    - 只落日志，不外弹
-    """
-    _logger.send_error(f"{stage}的件出错", exc)
-
-
-def _guarded_subscription(
-    subscription: EventSubscription, plugin: str
-) -> EventSubscription:
-    """给插件交出的时机协程包一层兜底"""
-    guarded = guard(
-        f"插件 {plugin} 在时机 {subscription.moment}",
-        _report_moment,
-        catch_all=True,
-        reraise=True,
-    )(subscription.run)
-    return replace(subscription, run=cast("MomentRun", guarded))
 
 
 def _checked_hooks(declared: object, field: str) -> tuple[Any, ...]:

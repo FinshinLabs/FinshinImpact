@@ -11,6 +11,7 @@ from typing import Any, Literal
 
 import httpx
 
+from finshin_sdk.contracts import BaseClient as _SdkBaseClient
 from finshin_sdk.exceptions import (
     ConnectionFailedError,
     HTTPBodyError,
@@ -44,7 +45,7 @@ def _cause_of(status_code: int, msg: str) -> str:
     return ""
 
 
-class BaseClient:
+class BaseClient(_SdkBaseClient):
     """通用 HTTP 客户端基类"""
 
     @classmethod

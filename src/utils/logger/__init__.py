@@ -7,7 +7,7 @@ import logging
 import threading
 from typing import cast
 
-from finshin_sdk import LogLevel, bind_logger
+from finshin_sdk import LogLevel
 
 from ..paths import (
     BOT_LOG as _BOT_LOG,
@@ -35,20 +35,18 @@ _LEVELS: dict[LogLevel, int] = {
 }
 
 
-def _public_sink(
+def public_log_sink(
     source: str, level: LogLevel, msg: str, exc: BaseException | None
 ) -> None:
     """接口包日志公开件的实现
 
+    - 由装配侧随整包注入件交上去，不在导入期自绑
     - 带异常即补一行调试档，调用链由异常本体交出
     """
     logger = get_logger(source)
     logger.log(_LEVELS[level], msg)
     if exc is not None:
         logger.debug(exc, exc_info=exc)
-
-
-bind_logger(_public_sink)
 
 
 def get_logger(name: str = "") -> _BotLogger:

@@ -1,14 +1,11 @@
-"""迁移运行器
+"""数据库迁移运行器
 
-- 按版本号顺序补做未应用的脚本
-- 首次补做前备份整库
-- 判断库结构是否在代码支持范围内
-- 把未跑完的任务判死
+- 建库永远只留最新形状，不做版本账本
+- 启动前先给有表的库备份整份，再逐支跑形状迁移，最后按最新形状补齐
+- 每支迁移自己认旧形状、幂等重放，出错即停不兜底
 """
 
-import inspect
 import shutil
-import time
 from datetime import datetime
 from pathlib import Path
 from types import ModuleType
@@ -16,25 +13,12 @@ from types import ModuleType
 import aiosqlite
 
 from finshin_sdk.domain import TaskStatus
-from system.digest import text_digest
 
-from . import (
-    _0001_baseline,
-    _0002_purge_task_surplus,
-    _0003_purge_session_surplus,
-    _0004_drop_session_summary,
-)
+from .._schema import apply as apply_schema
+from . import _0001_dev10_drop_surplus
 
-# 代码内置的结构版本，库内更高即拒绝启动
-SUPPORTED_SCHEMA = 4
-
-# 版本号与脚本模块的对照，升序即执行顺序
-_MIGRATIONS: tuple[tuple[int, ModuleType], ...] = (
-    (1, _0001_baseline),
-    (2, _0002_purge_task_surplus),
-    (3, _0003_purge_session_surplus),
-    (4, _0004_drop_session_summary),
-)
+# 迁移顺序，升序即执行顺序，文件名只决定先后
+_MIGRATIONS: tuple[ModuleType, ...] = (_0001_dev10_drop_surplus,)
 
 _BACKUP_KEEP = 3  # 超出份数即删最旧
 
@@ -42,69 +26,45 @@ _BACKUP_KEEP = 3  # 超出份数即删最旧
 _BACKUP_STAMP = "%Y%m%d-%H%M%S-%f"
 
 _BACKUP_SUFFIX = ".db"
-_VERSION_TABLE = "schema_version"
 
 
 async def run_migrations(
     conn: aiosqlite.Connection, db_path: Path, backup_dir: Path
 ) -> None:
-    """把库结构补到当前代码支持的版本
+    """把库结构补到最新形状
 
-    - 一支脚本一个事务
-    - 首次补做前备份整库，库内没有表即跳过
+    - 旧库先备份整份，新库没有表即跳过
+    - 每支迁移自己判旧形状，命中才动，一支一个事务
+    - 收尾按最新形状补齐缺的表与索引
     """
-    current = await _current_version(conn)
     backed_up = not await _has_tables(conn)
 
-    for version, module in _MIGRATIONS:
-        if version <= current:
+    for module in _MIGRATIONS:
+        if not await module.matches(conn):
             continue
         if not backed_up:
             await _backup(db_path, backup_dir, conn)
             backed_up = True
-        await module.apply(conn)
-        await conn.execute(
-            "INSERT INTO schema_version(version, applied_at, checksum) VALUES(?, ?, ?)",
-            (version, time.time(), _checksum(module)),
-        )
-        await conn.commit()
+        if await module.apply(conn):
+            await conn.commit()
+
+    await apply_schema(conn)
+    await conn.commit()
 
 
-async def check_schema_compatible(conn: aiosqlite.Connection) -> bool:
-    """判断库结构版本是否在代码支持范围内"""
-    return await _current_version(conn) <= SUPPORTED_SCHEMA
+async def fail_dead_tasks(conn: aiosqlite.Connection, short: str) -> int:
+    """把该插件名下未完成与半途的任务判为失败
 
-
-async def purge_dead_tasks(conn: aiosqlite.Connection) -> int:
-    """把未完成与半途的任务判为失败
-
+    - 死行不清，下次结算只重补本次名下的欠账
     - 返回本次触及条数
     """
     async with conn.execute(
-        # 死行不清，每次启动都把欠账重补一遍
-        "UPDATE task SET status = ? WHERE status IN (?, ?)",
-        (TaskStatus.FAILED, TaskStatus.PENDING, TaskStatus.RUNNING),
+        "UPDATE task SET status = ? WHERE kind GLOB ? AND status IN (?, ?)",
+        (TaskStatus.FAILED, f"{short}.*", TaskStatus.PENDING, TaskStatus.RUNNING),
     ) as cursor:
         affected = cursor.rowcount
     await conn.commit()
     return affected
-
-
-async def _current_version(conn: aiosqlite.Connection) -> int:
-    """读出已应用的最高结构版本
-
-    - 版本表不存在按 0 计
-    """
-    async with conn.execute(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
-        (_VERSION_TABLE,),
-    ) as cursor:
-        if await cursor.fetchone() is None:
-            return 0
-
-    async with conn.execute(f"SELECT MAX(version) FROM {_VERSION_TABLE}") as cursor:
-        row = await cursor.fetchone()
-    return int(row[0]) if row and row[0] is not None else 0
 
 
 async def _has_tables(conn: aiosqlite.Connection) -> bool:
@@ -136,8 +96,3 @@ async def _backup(db_path: Path, backup_dir: Path, conn: aiosqlite.Connection) -
     pattern = f"{db_path.stem}-*{_BACKUP_SUFFIX}"
     for old in sorted(backup_dir.glob(pattern), reverse=True)[_BACKUP_KEEP:]:
         old.unlink()
-
-
-def _checksum(module: ModuleType) -> str:
-    """取迁移脚本源码哈希"""
-    return text_digest(inspect.getsource(module))

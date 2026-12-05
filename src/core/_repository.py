@@ -43,9 +43,10 @@ class TaskRepository(ABC):
         """按任务键查询"""
 
     @abstractmethod
-    async def list_all_unfinished(self) -> tuple[TaskDTO, ...]:
-        """列出全部主体的未完成任务
+    async def list_unfinished(self, short: str) -> tuple[TaskDTO, ...]:
+        """列出该插件名下的未完成任务
 
+        - short 即插件短名，与 kind 首段相同
         - 按主体键与入队序升序
         """
 

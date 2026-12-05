@@ -1,8 +1,8 @@
 """data 层真库测试
 
-- 建表、版本行与 WAL 外键一次验完
+- 建表与连接参数一次验完
 - 主体、任务、授权、媒体索引逐条往返
-- 迁移重跑幂等、老库补做、备份只留三份、高版本拒读、启动清死行同批查
+- 旧库删列重放幂等、备份只留三份、启动清死行同批查
 """
 
 import sys
@@ -17,12 +17,10 @@ import aiosqlite
 from db_template import copy_migrated_db
 
 from data import (
-    SUPPORTED_SCHEMA,
     build_repositories,
-    check_schema_compatible,
     close_all,
+    fail_dead_tasks,
     get_connection,
-    purge_dead_tasks,
     run_migrations,
 )
 from finshin_sdk.domain import (
@@ -59,7 +57,6 @@ _EXPECTED_OBJECTS = frozenset(
         "task",
         "media_asset",
         "grant",
-        "schema_version",
         "idx_message_seq",
         "idx_groupmsg_msg",
         "idx_media_container",
@@ -132,24 +129,19 @@ class _RealDb(unittest.IsolatedAsyncioTestCase):
 
 
 class TestSchema(_RealDb):
-    """建表、版本行与连接参数"""
+    """建表与连接参数"""
 
     migrate_self = True
 
     async def test_tables_and_pragmas(self) -> None:
-        """表与索引齐、版本落一行、WAL 与外键已开"""
+        """表与索引齐、无版本账本、WAL 与外键已开"""
         async with self.conn.execute(
             "SELECT name FROM sqlite_master WHERE type IN ('table','index')"
         ) as cursor:
             names = {row["name"] for row in await cursor.fetchall()}
-        async with self.conn.execute(
-            "SELECT version, checksum FROM schema_version"
-        ) as cursor:
-            rows = list(await cursor.fetchall())
 
         self.assertLessEqual(_EXPECTED_OBJECTS, names)
-        self.assertEqual([row["version"] for row in rows], [1, 2, 3, 4])
-        self.assertTrue(rows[0]["checksum"])
+        self.assertNotIn("schema_version", names)
         self.assertEqual((await _one(self.conn, "PRAGMA journal_mode"))[0], "wal")
         self.assertEqual((await _one(self.conn, "PRAGMA foreign_keys"))[0], 1)
 
@@ -181,7 +173,7 @@ class TestSchema(_RealDb):
         self.assertEqual(session_columns, {"key"})
 
     async def test_rerun_is_idempotent(self) -> None:
-        """整库删净重跑，对象数与版本行一致"""
+        """整库删净重跑，对象数与形状一致"""
         before = (await _one(self.conn, "SELECT COUNT(*) FROM sqlite_master"))[0]
         await close_all()
 
@@ -192,43 +184,24 @@ class TestSchema(_RealDb):
 
         after = (await _one(self.conn, "SELECT COUNT(*) FROM sqlite_master"))[0]
         self.assertEqual(before, after)
-        versions = await _one(self.conn, "SELECT COUNT(*) FROM schema_version")
-        self.assertEqual(versions[0], 4)
         # 新库一行数据都没有，没什么可丢
         self.assertEqual(list(self.backup_dir.glob("bot-*.db")), [])
 
     async def test_backup_keeps_three(self) -> None:
-        """同一支脚本反复补做只留三份备份"""
+        """同一支迁移反复命中只留三份备份"""
         for _ in range(4):
-            await self.conn.execute("DELETE FROM schema_version WHERE version > 1")
+            await self.conn.execute("ALTER TABLE session ADD COLUMN summary TEXT")
             await self.conn.commit()
             await run_migrations(self.conn, self.db, self.backup_dir)
 
         self.assertEqual(len(sorted(self.backup_dir.glob("bot-*.db"))), 3)
 
-    async def test_higher_version_is_rejected(self) -> None:
-        """库版本高于支持即拒读，改回本版本可读"""
-        await self.conn.execute("DELETE FROM schema_version")
-        await self.conn.execute(
-            "INSERT INTO schema_version(version, applied_at, checksum)"
-            " VALUES(?, 0.0, '')",
-            (SUPPORTED_SCHEMA + 1,),
-        )
-        await self.conn.commit()
-        self.assertFalse(await check_schema_compatible(self.conn))
-
-        await self.conn.execute(
-            "UPDATE schema_version SET version = ?", (SUPPORTED_SCHEMA,)
-        )
-        await self.conn.commit()
-        self.assertTrue(await check_schema_compatible(self.conn))
-
 
 class TestLegacyDb(unittest.IsolatedAsyncioTestCase):
-    """没有版本行的老库补做迁移
+    """带旧账本与旧列的老库由删列迁移认领
 
-    - 会话表按老结构建，带一行数据
-    - 补完之后空列抹掉、正文留着、备份落一份
+    - 会话表按老结构建，带一行数据，另建 schema_version 账本
+    - 补完之后空列与账本抹掉、正文留着、备份落一份
     """
 
     _LEGACY_SESSION = """
@@ -238,6 +211,14 @@ class TestLegacyDb(unittest.IsolatedAsyncioTestCase):
         summary        TEXT NOT NULL DEFAULT '',
         last_active_at REAL NOT NULL DEFAULT 0,
         is_active      INTEGER NOT NULL DEFAULT 0
+    )
+    """
+
+    _LEGACY_LEDGER = """
+    CREATE TABLE schema_version(
+        version    INTEGER PRIMARY KEY,
+        applied_at REAL NOT NULL,
+        checksum   TEXT NOT NULL
     )
     """
 
@@ -251,6 +232,11 @@ class TestLegacyDb(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(close_all)
         self.conn = await get_connection(self.db)
         await self.conn.execute(self._LEGACY_SESSION)
+        await self.conn.execute(self._LEGACY_LEDGER)
+        await self.conn.execute(
+            "INSERT INTO schema_version(version, applied_at, checksum)"
+            " VALUES(4, 0.0, '')"
+        )
         await self.conn.execute(
             "INSERT INTO session(key, container_name, summary, last_active_at, is_active)"
             " VALUES(?, ?, ?, ?, ?)",
@@ -260,7 +246,7 @@ class TestLegacyDb(unittest.IsolatedAsyncioTestCase):
         await run_migrations(self.conn, self.db, self.backup_dir)
 
     async def test_legacy_columns_dropped_and_rows_kept(self) -> None:
-        """空列抹掉且会话正文没丢"""
+        """空列抹掉且会话键没丢"""
         async with self.conn.execute("PRAGMA table_info(session)") as cursor:
             columns = {row["name"] for row in await cursor.fetchall()}
         row = await _one(
@@ -270,6 +256,14 @@ class TestLegacyDb(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(columns, {"key"})
         self.assertEqual(row[0], "telegram.g100123")
         self.assertEqual(len(list(self.backup_dir.glob("bot-*.db"))), 1)
+
+    async def test_old_ledger_is_dropped(self) -> None:
+        """旧账本表不再留在库里"""
+        async with self.conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+            ("schema_version",),
+        ) as cursor:
+            self.assertIsNone(await cursor.fetchone())
 
 
 class TestPrincipal(_RealDb):
@@ -377,10 +371,11 @@ class TestTask(_RealDb):
             )
         )
 
-    async def test_list_all_unfinished_groups_by_principal(self) -> None:
-        """跨主体全量筛未完成，同主体的挨在一起且落定的不进"""
+    async def test_list_unfinished_filters_by_short(self) -> None:
+        """只列本插件名下的未完成，别家的任务不进且落定的不进"""
         settled = await self.repos.task.insert(self._request())
         await self.repos.task.insert(self._request(_other()))
+        await self.repos.task.insert(self._request(kind="other.chat"))
         await self.repos.task.patch(
             settled.dotted, TaskPatchDTO(status=TaskStatus.RUNNING)
         )
@@ -388,22 +383,25 @@ class TestTask(_RealDb):
             settled.dotted, TaskPatchDTO(status=TaskStatus.SUCCEEDED)
         )
 
-        all_unfinished = await self.repos.task.list_all_unfinished()
+        mine = await self.repos.task.list_unfinished("demo")
 
-        self.assertEqual([task.principal for task in all_unfinished], [_other()])
-        self.assertEqual((await _one(self.conn, "SELECT COUNT(*) FROM task"))[0], 2)
+        self.assertEqual([task.principal for task in mine], [_other()])
+        self.assertEqual(len(await self.repos.task.list_unfinished("other")), 1)
+        self.assertEqual((await _one(self.conn, "SELECT COUNT(*) FROM task"))[0], 3)
 
-    async def test_startup_marks_every_open_task_dead(self) -> None:
-        """启动清死行把排队中与执行中一并判死"""
+    async def test_fail_dead_tasks_marks_only_own_short(self) -> None:
+        """判死只动本插件名下排队中与执行中的行，别家的原样留着"""
         chat = await self.repos.task.insert(self._request())
         await self.repos.task.insert(self._request(_other()))
+        await self.repos.task.insert(self._request(kind="other.chat"))
         await self.repos.task.patch(
             chat.dotted, TaskPatchDTO(status=TaskStatus.RUNNING)
         )
 
-        self.assertEqual(await purge_dead_tasks(self.conn), 2)
+        self.assertEqual(await fail_dead_tasks(self.conn, "demo"), 2)
 
-        self.assertEqual(await self.repos.task.list_all_unfinished(), ())
+        self.assertEqual(await self.repos.task.list_unfinished("demo"), ())
+        self.assertEqual(len(await self.repos.task.list_unfinished("other")), 1)
         row = await _one(self.conn, "SELECT status FROM task WHERE id = ?", chat.dotted)
         self.assertEqual(row["status"], TaskStatus.FAILED)
 
@@ -411,12 +409,13 @@ class TestTask(_RealDb):
         self,
         principal: PrincipalDTO | None = None,
         *,
+        kind: str = "demo.chat",
         payload: TaskPayload = (),
     ) -> TaskRequestDTO:
         """构造一条入队请求"""
         return TaskRequestDTO(
             principal=principal or _principal(),
-            kind="demo.chat",
+            kind=kind,
             source_ref=_ref(),
             payload=payload,
         )

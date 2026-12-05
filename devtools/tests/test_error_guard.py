@@ -35,6 +35,7 @@ from finshin_sdk.exceptions import (
     HTTPStatusError,
 )
 from ui import gui_bridge
+from utils.error_guard import guard
 from utils.network._client import _cause_of
 
 
@@ -192,6 +193,73 @@ class TestErrorGuard(unittest.TestCase):
         with self.assertRaises(ConfigError):
             boom()
         self.assertIn("notice", self.received)
+
+
+class TestReraiseIf(unittest.TestCase):
+    """按异常本体决定要不要再抛"""
+
+    def setUp(self) -> None:
+        self.seen: list[Exception] = []
+
+    def _report(self, exc: Exception, stage: str) -> None:
+        self.seen.append(exc)
+
+    def _boom(self, exc: Exception):
+        def inner() -> None:
+            raise exc
+
+        return inner
+
+    def test_false_predicate_swallows_after_report(self) -> None:
+        """判据回假即记完吞掉"""
+        guarded = guard(
+            "测试", self._report, catch_all=True, reraise_if=lambda exc: False
+        )(self._boom(ValueError("logic")))
+
+        self.assertIsNone(guarded())
+        self.assertEqual(len(self.seen), 1)
+
+    def test_true_predicate_reraises_after_report(self) -> None:
+        """判据回真即记完继续上抛"""
+        guarded = guard(
+            "测试",
+            self._report,
+            catch_all=True,
+            reraise_if=lambda exc: isinstance(exc, ConnectivityError),
+        )(self._boom(ConnectivityError()))
+
+        with self.assertRaises(ConnectivityError):
+            guarded()
+        self.assertEqual(len(self.seen), 1)
+
+    def test_reraise_flag_wins_over_predicate(self) -> None:
+        """reraise 为真时一律抛，判据不再看"""
+        guarded = guard(
+            "测试",
+            self._report,
+            catch_all=True,
+            reraise=True,
+            reraise_if=lambda exc: False,
+        )(self._boom(ValueError("logic")))
+
+        with self.assertRaises(ValueError):
+            guarded()
+
+    def test_async_predicate_swallows(self) -> None:
+        """协程形态同样按判据吞掉"""
+
+        async def boom() -> None:
+            raise ValueError("logic")
+
+        guarded = guard(
+            "测试", self._report, catch_all=True, reraise_if=lambda exc: False
+        )(boom)
+        loop = asyncio.new_event_loop()
+        try:
+            self.assertIsNone(loop.run_until_complete(guarded()))
+        finally:
+            loop.close()
+        self.assertEqual(len(self.seen), 1)
 
 
 class TestDescribeError(unittest.TestCase):

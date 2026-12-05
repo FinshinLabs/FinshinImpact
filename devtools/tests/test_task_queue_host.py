@@ -1,7 +1,7 @@
 """宿主任务队列测试
 
-- 未完成清单列全表，不按任务类型缩口
-- 判死按全表，判完再查即空
+- 未完成清单只列本插件名下的，别家的不进
+- 判死只动本插件名下，判完本家再查即空，别家原样留着
 """
 
 import sys
@@ -18,7 +18,7 @@ set_profile("tg.000000")
 
 from db_template import copy_migrated_db
 
-from bot._task_queue_host import _HostTaskQueue
+from bot._task_queue_host import HostTaskQueue
 from data import build_repositories, close_all, get_connection
 from finshin_sdk.domain import TaskStatus
 from finshin_sdk.domain.ids import (
@@ -82,7 +82,7 @@ class TestHostTaskQueue(unittest.IsolatedAsyncioTestCase):
         self.repos = build_repositories(conn)
         ledger = TaskLedger(self.db, on_fault=_fault)
         configure_task_service([], ledger=ledger, on_fault=_fault)
-        self.queue = _HostTaskQueue()
+        self.queue = HostTaskQueue()
 
     async def _owe(self, user: str, kind: str) -> PrincipalDTO:
         """给该主体留一条未完成任务"""
@@ -91,31 +91,32 @@ class TestHostTaskQueue(unittest.IsolatedAsyncioTestCase):
         await self.repos.task.insert(_request(principal, kind))
         return principal
 
-    async def test_pending_lists_every_unfinished_kind(self) -> None:
-        """未完成清单含两类任务，已完成的不列"""
+    async def test_pending_lists_only_own_short(self) -> None:
+        """未完成清单只含本插件名下的，落定与别家的都不列"""
         await self._owe("111", "demo.chat")
-        done = await self._owe("222", "ai.chat")
+        done = await self._owe("222", "demo.chat")
+        await self._owe("333", "ai.chat")
         await self.repos.task.patch(
-            _task_key(done, "ai.chat"), TaskPatchDTO(status=TaskStatus.SUCCEEDED)
+            _task_key(done, "demo.chat"), TaskPatchDTO(status=TaskStatus.RUNNING)
+        )
+        await self.repos.task.patch(
+            _task_key(done, "demo.chat"), TaskPatchDTO(status=TaskStatus.SUCCEEDED)
         )
 
-        rows = await self.queue.pending_items()
+        rows = await self.queue.pending_items("demo")
 
-        self.assertEqual(len(rows), 2)
-        self.assertEqual(
-            {row.principal.dotted for row in rows},
-            {"tg.g100123.111", "tg.g100123.222"},
-        )
+        self.assertEqual([row.principal.dotted for row in rows], ["tg.g100123.111"])
 
-    async def test_fail_dead_marks_whole_table(self) -> None:
-        """判死按全表，判完未完成清单即空"""
+    async def test_fail_dead_marks_only_own_short(self) -> None:
+        """判死只动本插件名下，别家的账原样留着"""
         await self._owe("111", "demo.chat")
         await self._owe("222", "other.chat")
 
-        dead = await self.queue.fail_dead()
+        dead = await self.queue.fail_dead("demo")
 
-        self.assertEqual(dead, 2)
-        self.assertEqual(await self.queue.pending_items(), ())
+        self.assertEqual(dead, 1)
+        self.assertEqual(await self.queue.pending_items("demo"), ())
+        self.assertEqual(len(await self.queue.pending_items("other")), 1)
 
 
 if __name__ == "__main__":

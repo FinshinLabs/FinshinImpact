@@ -7,7 +7,6 @@
 import time
 from dataclasses import dataclass
 
-from finshin_sdk import bind_link_report
 from skin.messages import CheckMessage, EngineMessage
 
 from ..logger import get_logger
@@ -134,6 +133,4 @@ class _LinkReport:
         return _span_of(int(time.monotonic() - self._since))
 
 
-link_report = _LinkReport()  # 链路上报的进程级实例
-
-bind_link_report(link_report.failed, link_report.recovered)
+link_report = _LinkReport()  # 链路上报的进程级实例，装配时随整包注入件交上去

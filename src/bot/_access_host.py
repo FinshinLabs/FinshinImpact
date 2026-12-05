@@ -1,18 +1,18 @@
 """主人身份与授权名单的宿主实现"""
 
-from core import GrantRepository
+from core import GrantRepository as HostGrantRepository
 from data import build_repositories, get_connection
-from finshin_sdk import bind_access
+from finshin_sdk.contracts import GrantRepository
 from finshin_sdk.domain.ids import PrincipalKey, UserId
 from system.profile_env import get_profile, read_owner
 from utils.paths import DB_FILE
 
 from .error_guard import error_guard
 
-_grant_repo: GrantRepository | None = None
+_grant_repo: HostGrantRepository | None = None
 
 
-async def _repo() -> GrantRepository:
+async def _repo() -> HostGrantRepository:
     """取出授权仓储
 
     - 首次调用装配，之后每次走同一条连接
@@ -50,11 +50,17 @@ class _LazyGrantRepository:
 
 
 @error_guard("主人身份读取", reraise=True)
-def _owner_id() -> str:
+def owner_of() -> str:
     """取实例主人 id"""
     return read_owner(get_profile())
 
 
-def bind_plugin_access() -> None:
-    """把主人身份与授权名单的实现交给接口包"""
-    bind_access(_owner_id, _LazyGrantRepository())
+_lazy_grants = _LazyGrantRepository()
+
+
+def grant_repository() -> GrantRepository:
+    """取授权仓储的转调件
+
+    - 与接口包绑的是同一只实例，进程内只有一份
+    """
+    return _lazy_grants

@@ -53,9 +53,7 @@ def _manifest(title: str, cmds: tuple[tuple[str, str], ...]) -> PluginManifestDT
             ),
         ),
     )
-    return PluginManifestDTO(
-        name="ping_a", module="plugin.ping_a", deps=(), declaration=declaration
-    )
+    return PluginManifestDTO(name="ping_a", deps=(), declaration=declaration)
 
 
 class TestMatchScope(unittest.TestCase):

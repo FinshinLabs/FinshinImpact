@@ -26,11 +26,14 @@ TG_SOURCE = SourceCode("adapter.tg")
 
 
 def token_item() -> ConfigPath:
-    """凭证项的完整身份，段名与键名取自适配器"""
+    """凭证项的完整身份，段名与首格键名取自适配器"""
     from finshin_adapter_tg._credential import CREDENTIAL
 
-    item = CREDENTIAL.item
-    return ConfigPath(source=TG_SOURCE, section=item.section, key=item.key)
+    return ConfigPath(
+        source=TG_SOURCE,
+        section=CREDENTIAL.section,
+        key=CREDENTIAL.fields[0].key,
+    )
 
 
 def adapter_sections() -> tuple[SectionSpec, ...]:

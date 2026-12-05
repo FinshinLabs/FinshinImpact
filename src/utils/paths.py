@@ -26,9 +26,6 @@ PLATFORM = _platform
 CONFIG_DIR = PROFILE_DIR / "config"
 CONFIG_FILE = CONFIG_DIR / "config.toml"
 
-# 帮助图与它的指纹成对，落在插件数据区
-HELP_IMAGE = PROFILE_DIR / "data/help/help.png"
-
 # 宿主只用它搬运旧会话行，插件内部按 data_dir 自拼同一条路径
 AI_SESSION_DB = PROFILE_DIR / "data/ai/db/sessions.db"
 
