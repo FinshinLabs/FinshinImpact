@@ -101,9 +101,9 @@ class TestBundledWheels(unittest.TestCase):
             wheel = self._wheel_path(out, name, version)
             package = name.replace("-", "_")
             entries = (
-                (f"{package}/plugin.py", f"{package}/declaration.py")
+                (f"{package}/entry.py", f"{package}/declaration.py")
                 if payload
-                else (f"{package}/plugin.py",)
+                else (f"{package}/entry.py",)
             )
             self._write_wheel(wheel, files=entries)
             (out / ".gitignore").write_text("*", encoding="utf-8")

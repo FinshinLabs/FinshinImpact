@@ -14,6 +14,7 @@ from pathlib import Path
 
 from finshin_sdk import (
     OWNER_PLACEHOLDER,
+    PLUGIN_ENTRY_MODULE,
     PROJECT_MANIFEST_FILE,
     PROJECT_NAME_PATTERN,
     SDK_DISTRIBUTION,
@@ -43,6 +44,7 @@ from system import (
     distributions,
     instance_lock,
     links,
+    plugin_manifest,
     plugin_roster,
     proc,
     profile_env,
@@ -133,11 +135,26 @@ class TestSameValuePairs(unittest.TestCase):
         self.assertIs(SDK_DISTRIBUTION, distributions.SDK_DISTRIBUTION)
         self.assertIs(SDK_DISTRIBUTION, gen_release.SDK_DISTRIBUTION)
 
+    def test_plugin_entry_module_matches_sdk_and_packaging(self) -> None:
+        """插件入口模块名宿主、打包与 SDK 同源，适配器入口仍是 entry:parts"""
+        self.assertIs(build.PLUGIN_ENTRY_MODULE, PLUGIN_ENTRY_MODULE)
+        self.assertIs(plugin_manifest.PLUGIN_ENTRY_MODULE, PLUGIN_ENTRY_MODULE)
+        self.assertEqual(PLUGIN_ENTRY_MODULE, "entry")
+        entry_src = (
+            ROOT / "finshin" / "adapter" / "tg" / "src" / f"{PLUGIN_ENTRY_MODULE}.py"
+        ).read_text(encoding="utf-8")
+        funcs = {
+            node.name
+            for node in ast.parse(entry_src).body
+            if isinstance(node, ast.FunctionDef)
+        }
+        self.assertIn("parts", funcs)
+
     def test_persona_placeholder_is_in_the_template(self) -> None:
         """人设模板里写的那个占位符与注入读的那份同串"""
-        text = (ROOT / "finshin" / "bundled" / "ai" / "src" / "persona.md").read_text(
-            encoding="utf-8"
-        )
+        text = (
+            ROOT / "finshin" / "bundled" / "ai" / "src" / "assets" / "persona.md"
+        ).read_text(encoding="utf-8")
         self.assertIn(OWNER_PLACEHOLDER, text)
 
 

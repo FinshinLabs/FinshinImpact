@@ -39,7 +39,7 @@ def _adapter_source() -> SourceEntry:
         code=PLATFORM,
         title=parts.source.title,
         sections=parts.source.sections,
-        probes=parts.source.probes,
+        plan_specs=parts.source.plan_specs,
     )
 
 
@@ -75,7 +75,7 @@ def _plugin_sources() -> tuple[SourceEntry, ...]:
             code=name,
             title=declared.title,
             sections=declared.sections,
-            probes=declared.probes,
+            plan_specs=declared.plan_specs,
             template_root=template_root,
         )
         for name, declared, template_root in _enabled_plugin_declarations()

@@ -1,10 +1,11 @@
 """启动结算编排的单元测试
 
-- 判定纯实测：pip 包与资源逐项查盘，出补装计划
+- 判定纯实测：pip 包、资源与下载件逐项查盘，出补装计划
 - 计划为空即免结算，进度窗一次都不开
 - 补装只喂实测缺失项，只装不删
 - 在场范围按启用集与随包表定，没保存过选择的实例也含随包插件
 - 失败项命中哪个插件就禁用哪个，命中不了全禁，禁用不动已装库
+- 下载件失手同样按工具名禁用所属插件
 """
 
 import sys
@@ -22,26 +23,41 @@ set_profile("tg.000000")
 from finshin_sdk.contracts import (
     PluginDeclaration,
     PluginManifestDTO,
+    ToolSpec,
 )
 from services.env_setup import deps_startup
 from ui._guide import _startup
 
 
 def _manifest(
-    name: str, deps: tuple[str, ...] = (), assets: tuple[str, ...] = ()
+    name: str,
+    deps: tuple[str, ...] = (),
+    assets: tuple[str, ...] = (),
+    tools: tuple[ToolSpec, ...] = (),
 ) -> PluginManifestDTO:
     """造一份启动结算要读的加载记录"""
     return PluginManifestDTO(
         name=name,
         deps=deps,
-        declaration=PluginDeclaration(title=name, summary=name, assets=assets),
+        declaration=PluginDeclaration(
+            title=name, summary=name, assets=assets, tools=tools
+        ),
     )
 
 
+_FFMPEG = ToolSpec(
+    name="ffmpeg",
+    url="https://example.invalid/tools/ffmpeg.zip",
+    sha256="0" * 64,
+    archive="zip",
+    member="bin/ffmpeg",
+    exe="ffmpeg",
+)
 _WEB = _manifest(
     "webshot",
     ("markdown==3.10.2", "playwright==1.62.0"),
     ("playwright chromium-headless-shell",),
+    (_FFMPEG,),
 )
 _AI = _manifest("ai")
 
@@ -51,6 +67,8 @@ _PATCHED = {
         "is_asset_installed",
         "install_deps",
         "install_assets",
+        "install_tools",
+        "is_tool_installed",
         "dev_mode",
         "run_with_progress",
         "show_popup",
@@ -81,6 +99,8 @@ class _StartupBase(unittest.TestCase):
         self.m["dev_mode"].return_value = False
         self.m["is_pin_installed"].return_value = True
         self.m["is_asset_installed"].return_value = True
+        self.m["is_tool_installed"].return_value = True
+        self.m["install_tools"].return_value = []
 
 
 class TestCollectMissing(_StartupBase):
@@ -96,7 +116,7 @@ class TestCollectMissing(_StartupBase):
 
         plan = _startup._collect_missing("AAAA")
 
-        self.assertEqual(plan, [("webshot", ["playwright==1.62.0"], [])])
+        self.assertEqual(plan, [("webshot", ["playwright==1.62.0"], [], [])])
 
     def test_missing_asset_planned(self) -> None:
         """资源探活落空即列入计划"""
@@ -105,8 +125,16 @@ class TestCollectMissing(_StartupBase):
         plan = _startup._collect_missing("AAAA")
 
         self.assertEqual(
-            plan, [("webshot", [], ["playwright chromium-headless-shell"])]
+            plan, [("webshot", [], ["playwright chromium-headless-shell"], [])]
         )
+
+    def test_missing_tool_planned(self) -> None:
+        """下载件探活落空即列入计划"""
+        self.m["is_tool_installed"].side_effect = lambda spec: spec != _FFMPEG
+
+        plan = _startup._collect_missing("AAAA")
+
+        self.assertEqual(plan, [("webshot", [], [], [_FFMPEG])])
 
     def test_bundled_plugin_always_checked(self) -> None:
         """启用集为空也覆盖随包插件的缺失"""
@@ -117,7 +145,7 @@ class TestCollectMissing(_StartupBase):
 
         plan = _startup._collect_missing("AAAA")
 
-        self.assertEqual(plan, [("help", ["foo==1.0"], [])])
+        self.assertEqual(plan, [("help", ["foo==1.0"], [], [])])
 
     def test_never_saved_state_keeps_bundled(self) -> None:
         """实例从没保存过勾选，随包插件的缺失照样列入计划"""
@@ -128,7 +156,7 @@ class TestCollectMissing(_StartupBase):
 
         plan = _startup._collect_missing("AAAA")
 
-        self.assertEqual(plan, [("help", ["foo==1.0"], [])])
+        self.assertEqual(plan, [("help", ["foo==1.0"], [], [])])
 
 
 class TestSettleRuntime(_StartupBase):
@@ -179,25 +207,42 @@ class TestInstallMissing(_StartupBase):
 
     def test_installs_only_missing_items(self) -> None:
         """按计划逐插件补装，只喂缺失项"""
-        plan = [("webshot", ["playwright==1.62.0"], ["playwright chromium"])]
+        plan = [("webshot", ["playwright==1.62.0"], ["playwright chromium"], [_FFMPEG])]
         self.m["install_deps"].return_value = []
         self.m["install_assets"].return_value = []
+        self.m["install_tools"].return_value = []
 
         failed = _startup._install_missing(plan, None)
 
         self.assertEqual(failed, [])
         self.m["install_deps"].assert_called_once_with(["playwright==1.62.0"], None)
         self.m["install_assets"].assert_called_once_with(["playwright chromium"], None)
+        self.m["install_tools"].assert_called_once_with([_FFMPEG], None)
 
-    def test_collects_failed_items(self) -> None:
-        """两路失败项合并回传"""
-        plan = [("webshot", ["a==1.0"], ["playwright chromium"])]
-        self.m["install_deps"].return_value = ["a==1.0"]
-        self.m["install_assets"].return_value = ["playwright chromium"]
+    def test_tools_installed_after_assets(self) -> None:
+        """计划里的下载件交给安装器，排在资源之后"""
+        order: list[str] = []
+        self.m["install_deps"].return_value = []
+        self.m["install_assets"].side_effect = lambda *_: order.append("assets") or []
+        self.m["install_tools"].side_effect = lambda *_: order.append("tools") or []
+        plan = [("webshot", [], [], [_FFMPEG])]
 
         failed = _startup._install_missing(plan, None)
 
-        self.assertEqual(failed, ["a==1.0", "playwright chromium"])
+        self.assertEqual(failed, [])
+        self.assertEqual(order, ["assets", "tools"])
+        self.m["install_tools"].assert_called_once_with([_FFMPEG], None)
+
+    def test_collects_failed_items(self) -> None:
+        """两路失败项合并回传"""
+        plan = [("webshot", ["a==1.0"], ["playwright chromium"], [_FFMPEG])]
+        self.m["install_deps"].return_value = ["a==1.0"]
+        self.m["install_assets"].return_value = ["playwright chromium"]
+        self.m["install_tools"].return_value = ["ffmpeg"]
+
+        failed = _startup._install_missing(plan, None)
+
+        self.assertEqual(failed, ["a==1.0", "playwright chromium", "ffmpeg"])
 
 
 class TestDisableFailed(_StartupBase):
@@ -226,6 +271,12 @@ class TestDisableFailed(_StartupBase):
         dropped = deps_startup.disable_failed(
             "AAAA", ["playwright chromium-headless-shell"]
         )
+
+        self.assertEqual(dropped, ["webshot"])
+
+    def test_drops_plugin_matched_by_tool(self) -> None:
+        """失败项是下载件的工具名，同样命中所属插件"""
+        dropped = deps_startup.disable_failed("AAAA", ["ffmpeg"])
 
         self.assertEqual(dropped, ["webshot"])
 

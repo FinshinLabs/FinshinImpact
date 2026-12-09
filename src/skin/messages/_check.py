@@ -54,16 +54,16 @@ class CheckMessage:
         "Token 无效，无法启动\n请退出后重新打开程序\n在选择窗编辑该实例更换 Token"
     )
 
-    # 用：校验发起（reason 为 启动/保存/复验），debug 级，出窗即已说明在校验
+    # 用：校验发起（reason 为启动时/保存时/复验时），debug 级，出窗即已说明在校验
     VERIFY_START = "正在校验配置（{reason}）"
 
     # 用：免测轮的收尾句，未发探测包故不记用时（面板可见）
     LOCAL_ONLY = "本地校验完成"
 
     # 用：VERIFY_START 的三个触发原因
-    REASON_STARTUP = "启动"
-    REASON_SAVE = "保存"
-    REASON_RECHECK = "复验"
+    REASON_START = "启动时"
+    REASON_SAVE = "保存时"
+    REASON_RECHECK = "复验时"
 
     # 用：bot/_managers/_settings.py 与 utils/check/_diagnose.py 首轮全不通后的重测提示
     RETRY_HEAD = "首轮全部不通，正在自动重测一轮"

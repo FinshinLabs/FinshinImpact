@@ -1,6 +1,6 @@
 """检查登记表
 
-- 具名收集十四个分节的检查函数，赋予各自明确的消费者
+- 具名收集十五个分节的检查函数，赋予各自明确的消费者
 - run_checks 统一入口，屏蔽命名节需要额外导入图的签名差异
 - 非 py 载体只进对口的细则入口，py 专属分节一律按 py 文件取
 """
@@ -15,16 +15,17 @@ from ._s3_docstring import check as _check_docstring
 from ._s4_comment import check as _check_comment
 from ._s5_naming import check as _check_naming
 from ._s5d_access import check as _check_access
-from ._s5e_enum import check as _check_enum
 from ._s6_magic import check as _check_magic
-from ._s7_text import check as _check_text
-from ._s7b_changelog import check_changelog as _check_changelog
-from ._s8_messages import check as _check_messages
-from ._s8b_callback_param import check as _check_callback_param
-from ._s9_typing import check as _check_typing
-from ._s10_import_direction import check as _check_import_direction
-from ._s11_docs import check as _check_docs
-from ._s12_buttons import check as _check_buttons
+from ._s7_enum import check as _check_enum
+from ._s8_text import check as _check_text
+from ._s8b_changelog import check_changelog as _check_changelog
+from ._s9_messages import check as _check_messages
+from ._s10_callback_param import check as _check_callback_param
+from ._s11_typing import check as _check_typing
+from ._s12_import_direction import check as _check_import_direction
+from ._s13_docs import check as _check_docs
+from ._s14_buttons import check as _check_buttons
+from ._s15_repo_shape import check as _check_repo_shape
 
 if TYPE_CHECKING:
     from ._common import FileData, Finding, ImportGraph
@@ -35,14 +36,15 @@ _FILE_CHECKS = (
     _check_split,
     _check_docstring,
     _check_comment,
-    _check_enum,
     _check_magic,
+    _check_enum,
     _check_text,
     _check_messages,
     _check_callback_param,
     _check_typing,
     _check_import_direction,
     _check_buttons,
+    _check_repo_shape,
 )
 
 

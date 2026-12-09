@@ -22,6 +22,7 @@ from finshin_sdk import (
 from finshin_sdk.contracts import PluginDeclaration, PluginManifestDTO
 from finshin_sdk.domain import (
     PLUGIN_DECLARATION_FILE,
+    PLUGIN_ENTRY_MODULE,
     is_priority_allowed,
 )
 
@@ -29,7 +30,7 @@ from .distributions import requires_of
 from .module_mount import mount_package
 from .plugin_declaration import PluginDeclarationError, read_declaration_file
 from .plugin_rejections import note_rejection, reset_rejections
-from .plugin_roster import BUNDLED_PLUGINS, PLUGIN_CODE_MODULE
+from .plugin_roster import BUNDLED_PLUGINS
 from .profile_env import ROOT_DIR
 from .toml_read import read_toml
 from .tool_settings import declared_dependencies
@@ -158,7 +159,7 @@ def _installed_package_dir(dist: Distribution, package: str) -> Path | None:
     if rel is None:
         return None
     declaration = Path(str(dist.locate_file(rel)))
-    code = declaration.with_name(f"{PLUGIN_CODE_MODULE}.py")
+    code = declaration.with_name(f"{PLUGIN_ENTRY_MODULE}.py")
     if not declaration.is_file() or not code.is_file():
         return None
     return declaration.parent
@@ -211,7 +212,7 @@ def _read_source(repo_dir: Path, kind: str) -> PluginManifestDTO | None:
     if deps is None:
         return note_rejection(name, "依赖表读不出")
     code_dir = repo_dir / _SOURCE_CODE_DIR
-    if not (code_dir / f"{PLUGIN_CODE_MODULE}.py").is_file():
+    if not (code_dir / f"{PLUGIN_ENTRY_MODULE}.py").is_file():
         return note_rejection(name, "包内缺入口模块")
     declaration = _declaration_of(code_dir)
     if declaration is None:

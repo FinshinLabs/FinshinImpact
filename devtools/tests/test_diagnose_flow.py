@@ -21,7 +21,7 @@ set_profile("tg.000000")
 
 from adapter_presence import adapter_present
 
-from finshin_sdk.contracts import ProbeContext, ProbeResult
+from finshin_sdk.contracts import PlanContext, ProbeResult
 from finshin_sdk.domain.ids import SourceCode
 from skin.messages import CheckMessage
 from utils.check import _diagnose as diagnose_mod
@@ -78,7 +78,7 @@ def _stubbed_round(
         patch.object(verify_mod, "_RETRY_WARMUP", 0.0),
     ):
         plan = plan_mod.build_connection_plan(
-            ProbeContext(
+            PlanContext(
                 data=values,
                 source=SourceCode("adapter.tg"),
                 credential="123:abc",

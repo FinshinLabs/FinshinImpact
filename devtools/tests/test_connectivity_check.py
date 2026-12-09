@@ -29,7 +29,7 @@ from config_plan import (
     token_item,
 )
 
-from finshin_sdk.contracts import ProbeContext, ProbeResult, ProbeSpec
+from finshin_sdk.contracts import ConnectionPlanSpec, PlanContext, ProbeResult
 from finshin_sdk.domain.config import ConfigPath
 from finshin_sdk.domain.ids import SourceCode
 from finshin_sdk.exceptions import ProbeTimeoutError
@@ -43,7 +43,7 @@ _ADAPTER_LOADED = adapter_present()
 
 def _errors():
     """取已装适配器的异常族"""
-    from finshin_adapter_tg import _errors as mod
+    from finshin_adapter_tg._internal import errors as mod
 
     return mod
 
@@ -88,7 +88,7 @@ def _manager(get_token=lambda: "tok"):
             "tg",
             "Telegram",
             adapter_sections(),
-            probes=(ProbeSpec(_plan_mod().build_connection_plan, ()),),
+            plan_specs=(ConnectionPlanSpec(_plan_mod().build_connection_plan, ()),),
         ),
     )
     return manager
@@ -752,7 +752,7 @@ class TestOpeningRows(unittest.TestCase):
     def _plan(self, mode: str, cfg: str = "", sys_proxy: str | None = None):
         """按给定档位造一份计划"""
         return _plan_mod().build_connection_plan(
-            ProbeContext(
+            PlanContext(
                 data={"proxy": {"mode": mode, "url": cfg}},
                 source=TG_SOURCE,
                 credential="tok",

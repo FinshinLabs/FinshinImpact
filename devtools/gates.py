@@ -2,8 +2,8 @@
 
 - 目标由一次动态发现算出：本体三棵树加挂载子仓的源码与用例目录
 - 子仓认装载根下声明文件里 package-dir 那项改名映射，新增挂载不必改这里
-- 每步一行读数，任一步红即非零退出
-- 每步跑完立刻出读数，pytest 每跑完一个用例文件报一行条数，长步另按时间报到
+- 每步跑完立刻出一行读数，任一步红即非零退出
+- pytest 每跑完一个用例文件报一行条数，长步另按时间报到
 - 用法 `python devtools/gates.py [--only 步名]...`，缺省跑齐五步
 """
 
@@ -14,21 +14,18 @@ import os
 import re
 import sys
 import time
-import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 import gate_proc
-
-from finshin_sdk import PROJECT_MANIFEST_FILE
+from subrepos import subrepo_sources as _shared_sources
+from subrepos import subrepo_tests as _subrepo_tests
 
 _HERE = Path(__file__).resolve().parent
 _ROOT = _HERE.parent
 
 _MAIN_TARGETS = ("src", "packaging", "devtools")
-_MOUNT_ROOT = "finshin"
-_IGNORED_PARTS = frozenset({"build", "dist", "__pycache__", ".git", "egg-info"})
 
 _STEPS = ("ruff", "pyright", "imports", "style", "pytest")
 
@@ -44,15 +41,6 @@ _FAIL_TAIL_LINES = 30
 
 
 @dataclass(frozen=True)
-class _Subrepo:
-    """一只按改名声明发现的挂载子仓"""
-
-    rel: str
-    sources: tuple[str, ...]
-    tests: str | None
-
-
-@dataclass(frozen=True)
 class _StepResult:
     """单步读数，含是否绿、一行数字、红时供截尾的原始输出"""
 
@@ -61,38 +49,9 @@ class _StepResult:
     output: str
 
 
-def _discover_subrepos(root: Path) -> tuple[_Subrepo, ...]:
-    """装载根下逐份声明文件找子仓，带 package-dir 改名映射的才算"""
-    mounts = root / _MOUNT_ROOT
-    if not mounts.is_dir():
-        return ()
-    found: list[_Subrepo] = []
-    for cfg in sorted(mounts.rglob(PROJECT_MANIFEST_FILE)):
-        if _IGNORED_PARTS & set(cfg.relative_to(mounts).parts):
-            continue
-        dirs = _package_dirs(cfg)
-        if not dirs:
-            continue
-        rel = cfg.parent.relative_to(root).as_posix()
-        sources = tuple(sorted(f"{rel}/{d}" for d in dirs))
-        tests = f"{rel}/tests" if (cfg.parent / "tests").is_dir() else None
-        found.append(_Subrepo(rel, sources, tests))
-    return tuple(found)
-
-
-def _package_dirs(cfg: Path) -> tuple[str, ...]:
-    """读声明里的包名到目录映射，缺项或读不动回空表"""
-    try:
-        data = tomllib.loads(cfg.read_text(encoding="utf-8"))
-    except (OSError, tomllib.TOMLDecodeError):
-        return ()
-    mapping = data.get("tool", {}).get("setuptools", {}).get("package-dir") or {}
-    return tuple(sorted({str(v) for v in mapping.values() if str(v).strip("./")}))
-
-
 def _subrepo_sources(root: Path) -> tuple[str, ...]:
     """各发现到的子仓源码目录，没挂载时回空表"""
-    return tuple(sorted(d for sub in _discover_subrepos(root) for d in sub.sources))
+    return _shared_sources(root)
 
 
 def _source_targets(root: Path) -> tuple[str, ...]:
@@ -102,8 +61,7 @@ def _source_targets(root: Path) -> tuple[str, ...]:
 
 def _pytest_targets(root: Path) -> tuple[str, ...]:
     """用例目标，本体用例树加各带用例目录的子仓"""
-    extra = [sub.tests for sub in _discover_subrepos(root) if sub.tests]
-    return ("devtools/tests", *sorted(extra))
+    return ("devtools/tests", *_subrepo_tests(root))
 
 
 def _venv_tool(name: str) -> str:

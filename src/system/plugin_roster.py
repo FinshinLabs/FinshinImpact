@@ -1,7 +1,7 @@
 """本体插件名册
 
-- 随包短名表与包内固定模块名、属性名
-- 固定模块名与属性名由宿主与插件仓共用同值
+- 随包短名表与包内固定属性名
+- 固定属性名由宿主与插件仓共用同值
 - 在场判定与命令名抢占
 """
 
@@ -9,8 +9,7 @@ from collections.abc import Sequence
 
 from finshin_sdk.domain import CommandTaken, PluginClaim
 
-# 包内固定代码模块名与属性名，宿主按这几个字面导入入口类与读声明
-PLUGIN_CODE_MODULE = "plugin"
+# 包内固定属性名，宿主按这几个字面导入入口类与读声明
 PLUGIN_ENTRY_ATTR = "Plugin"
 PLUGIN_DECLARATION_ATTR = "DECLARATION"
 

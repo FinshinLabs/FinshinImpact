@@ -235,7 +235,7 @@ class TestReadIsolation(PluginDeclarationCase):
     def test_plugin_body_is_not_executed(self) -> None:
         """入口文件故意抛错也不影响代码声明读取"""
         path = _write_code(self.root / "demo")
-        (self.root / "demo" / "plugin.py").write_text(
+        (self.root / "demo" / "entry.py").write_text(
             "raise RuntimeError('不许执行')\n", encoding="utf-8"
         )
 

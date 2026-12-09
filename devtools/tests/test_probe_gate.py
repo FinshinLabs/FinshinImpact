@@ -27,13 +27,13 @@ from PySide6.QtWidgets import QApplication, QPushButton
 
 from finshin_sdk.contracts import (
     ConnectionPlan,
+    ConnectionPlanSpec,
     FieldErrors,
+    PlanRow,
     PlanVerdict,
     ProbeChannel,
     ProbeOutcome,
     ProbeResult,
-    ProbeRow,
-    ProbeSpec,
 )
 from finshin_sdk.domain.config import ConfigRef
 from skin.messages import DialogMessage
@@ -84,7 +84,7 @@ async def _never() -> ProbeResult:
 def _plan(reuse_key: object = "http://a") -> ConnectionPlan:
     """最小检测计划"""
     return ConnectionPlan(
-        rows=(ProbeRow(row_id="api", title="接口"),),
+        rows=(PlanRow(row_id="api", title="接口"),),
         channels=(ProbeChannel("api", "接口", 5.0, _never),),
         reuse_key=reuse_key,
         finish=lambda _outcome: PlanVerdict(notice="接口连通"),
@@ -679,7 +679,7 @@ class SettingsSourceValidationTest(unittest.IsolatedAsyncioTestCase):
         }
         manager = mod.SettingsManager(lambda: "token")
         manager.sources = (
-            SimpleNamespace(kind="plugin", code="ai", sections=(), probes=()),
+            SimpleNamespace(kind="plugin", code="ai", sections=(), plan_specs=()),
         )
         with (
             patch.object(mod, "get_schema", return_value=schema),
@@ -694,7 +694,7 @@ class SettingsSourceValidationTest(unittest.IsolatedAsyncioTestCase):
 
         manager = mod.SettingsManager(lambda: "token")
         manager.sources = (
-            SimpleNamespace(kind="plugin", code="ai", sections=(), probes=()),
+            SimpleNamespace(kind="plugin", code="ai", sections=(), plan_specs=()),
         )
         with (
             patch.object(mod, "get_schema", return_value=_schema()),
@@ -720,12 +720,12 @@ class SettingsSourceValidationTest(unittest.IsolatedAsyncioTestCase):
                 kind="plugin",
                 code="ai",
                 sections=(),
-                probes=(
-                    ProbeSpec(
+                plan_specs=(
+                    ConnectionPlanSpec(
                         lambda _context: _plan("url"),
                         (ConfigRef("api", "url"),),
                     ),
-                    ProbeSpec(
+                    ConnectionPlanSpec(
                         lambda _context: _plan("mode"),
                         (ConfigRef("basic", "mode"),),
                     ),

@@ -1,7 +1,7 @@
 """文件骨架分节检查
 
 - 首行必须是模块 docstring，不写路径注释
-- 模块 docstring 存在且首行为定位
+- 模块 docstring 必须存在
 - 禁止区块标题注释与装饰横线
 - 主入口 if __name__ 块位于文件末尾
 """
@@ -75,23 +75,10 @@ def _check_first_line(file: FileData) -> list[Finding]:
 
 
 def _check_module_docstring(file: FileData) -> list[Finding]:
-    """模块 docstring 检查"""
-    node = docstring_node(file.tree)
-    if node is None:
+    """模块 docstring 存在性检查"""
+    if docstring_node(file.tree) is None:
         return [_f(file, 1, "缺少模块 docstring", hard=False)]
-    findings: list[Finding] = []
-    seen_detail = False
-    for line in range(node.lineno + 1, (node.end_lineno or node.lineno) + 1):
-        raw = file.lines[line - 1].strip().strip('"').strip("'").strip()
-        if not raw or raw in ('"""', "'''"):
-            continue
-        if not seen_detail:
-            seen_detail = True
-        if not raw.startswith("-"):
-            findings.append(
-                _f(file, line, f"模块 docstring 详情行未以 `-` 起头：{raw}", hard=False)
-            )
-    return findings
+    return []
 
 
 def _check_section_titles(file: FileData) -> list[Finding]:

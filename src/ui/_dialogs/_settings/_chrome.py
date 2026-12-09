@@ -209,7 +209,7 @@ class ChromeBuilder:
         main_layout.setSpacing(SETTINGS_DIALOG.tab_spacing)
         rows: dict[ConfigPath, QWidget] = {}
         plan = current_plan()
-        root = plan.template_roots.get(tab_schema.source) if plan is not None else None
+        root = plan.template_root_for(tab_schema.source) if plan is not None else None
         for field in tab_schema.fields:
             if field.template:
                 row = ConfigFileRow(field)

@@ -35,7 +35,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from finshin_sdk.contracts import ProbeSpec
+from finshin_sdk.contracts import ConnectionPlanSpec
 from finshin_sdk.domain.config import ConfigRef
 from skin.theme import (
     NOTICE_DIALOG,
@@ -55,7 +55,13 @@ from ui._dialogs._settings._inputs import (
 )
 from ui._dialogs._settings._list_widget import ConfigListRow
 from ui._guide._form import _ProfileFormDialog
-from utils.config import FieldSchema, SectionTable, TabSchema
+from utils.config import (
+    FieldSchema,
+    SectionTable,
+    SourceEntry,
+    SourceKind,
+    TabSchema,
+)
 from utils.config._schema import _template_suffix
 from utils.config_state import SourceConfigView
 
@@ -595,8 +601,12 @@ class ConfigInputsTest(unittest.TestCase):
     def test_probe_plans_receives_source_section_values(self) -> None:
         item = ConfigRef("api", "url")
         seen: list[object] = []
-        spec = ProbeSpec(run=lambda ctx: seen.append(ctx) or "plan", covers=(item,))
-        plan = SectionTable((), {"plugin.ai": (spec,)})
+        spec = ConnectionPlanSpec(
+            run=lambda ctx: seen.append(ctx) or "plan", covers=(item,)
+        )
+        plan = SectionTable(
+            (SourceEntry(SourceKind.PLUGIN, "ai", "AI", (), plan_specs=(spec,)),)
+        )
         values = {"plugin.ai.api": {"url": "endpoint"}}
         tab = TabSchema("接口", "api", "plugin.ai", "AI", ())
         dialog = SimpleNamespace(_schema=(tab,), get_modified_config=lambda: values)

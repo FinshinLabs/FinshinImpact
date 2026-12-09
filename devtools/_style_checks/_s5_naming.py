@@ -1,10 +1,9 @@
 """命名与门面导出分节检查
 
-- 被其他模块导入的符号禁 `_` 前缀，无任何消费者建议加
+- 被其他模块导入的符号禁 `_` 前缀
 - 私有模块不得替公开符号当导入路径，消费方应改从来源模块直连
-- 模块级别名与函数、类同进候选集，样式归属见 _s5c_constants
-- 消费者只算 src 侧调用，devtools 直连内部实现不属业务消费，其引用不给公共名转正
-- 门面出口细则委托 _s5f_facade_exports
+- 消费者只算 src 侧调用，devtools 直连内部实现不属业务消费，其引用不给私有名转正
+- 门面出口细则委托 _s5e_facade_exports
 - 模块级常量细则委托 _s5c_constants
 - 命名风格细则委托 _s5b_naming_style
 """
@@ -17,9 +16,9 @@ from typing import TYPE_CHECKING
 
 from ._common import Finding, ImportGraph
 from ._s5b_naming_style import check_style
-from ._s5c_constants import check_constants, is_type_constructor, owns_style
-from ._s5f_facade_exports import check as check_facade_exports
-from ._shared import finding, is_main_guard
+from ._s5c_constants import check_constants
+from ._s5e_facade_exports import check as check_facade_exports
+from ._shared import finding
 
 if TYPE_CHECKING:
     from ._common import FileData
@@ -30,10 +29,9 @@ _f = partial(finding, "命名与门面导出")
 def check(files: list[FileData], graph: ImportGraph) -> list[Finding]:
     """扫描命名与门面导出违规"""
     findings: list[Finding] = []
-    by_module = {f.module: f for f in files if f.module}
     dynamic = _getattr_names(files)
     findings.extend(check_facade_exports(files, graph))
-    findings.extend(_check_symbol_prefix(files, graph, by_module, dynamic))
+    findings.extend(_check_symbol_prefix(files, graph))
     findings.extend(_check_private_reexport(files, graph))
     for file in files:
         if file.parse_error:
@@ -60,12 +58,7 @@ def _getattr_names(files: list[FileData]) -> set[str]:
     return names
 
 
-def _check_symbol_prefix(
-    files: list[FileData],
-    graph: ImportGraph,
-    by_module: dict[str, FileData],
-    dynamic: set[str],
-) -> list[Finding]:
+def _check_symbol_prefix(files: list[FileData], graph: ImportGraph) -> list[Finding]:
     """符号私有性一致检查"""
     findings: list[Finding] = []
     consumed: dict[str, dict[str, set[str]]] = {}
@@ -86,37 +79,18 @@ def _check_symbol_prefix(
             continue
         defs = _def_defs(file)
         usage = consumed.get(file.module, {})
-        entry_names = _main_entry_names(file)
         for name, line in sorted(defs.items(), key=lambda kv: kv[1]):
-            if name.startswith("__"):
-                continue
-            if name in entry_names:
+            if not name.startswith("_") or name.startswith("__"):
                 continue
             users = usage.get(name, set())
-            if name.startswith("_"):
-                if users:
-                    joined = ", ".join(sorted(users)[:3])
-                    findings.append(
-                        _f(
-                            file,
-                            line,
-                            f"被其他模块导入的符号 `{name}` 带 `_` 前缀（{joined}）",
-                            hard=True,
-                        ),
-                    )
-            elif not users:
-                if (
-                    name in dynamic
-                    or _has_registration_decorator(file, name)
-                    or _is_plugin_entry(file, name)
-                ):
-                    continue
+            if users:
+                joined = ", ".join(sorted(users)[:3])
                 findings.append(
                     _f(
                         file,
                         line,
-                        f"符号 `{name}` 无任何消费者，应加 `_` 前缀",
-                        hard=False,
+                        f"被其他模块导入的符号 `{name}` 带 `_` 前缀（{joined}）",
+                        hard=True,
                     ),
                 )
     return findings
@@ -157,75 +131,10 @@ def _imported_names(file: FileData) -> dict[str, int]:
     }
 
 
-def _is_plugin_entry(file: FileData, name: str) -> bool:
-    """插件入口类由加载器按继承关系在模块里发现，属动态消费方"""
-    bases = [
-        base.id if isinstance(base, ast.Name) else getattr(base, "attr", "")
-        for node in file.tree.body
-        if isinstance(node, ast.ClassDef) and node.name == name
-        for base in node.bases
-    ]
-    return "BasePlugin" in bases
-
-
-def _has_registration_decorator(file: FileData, name: str) -> bool:
-    """定义带注册型装饰器时，装饰器即运行期消费方"""
-    for node in file.tree.body:
-        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            continue
-        if node.name != name:
-            continue
-        return any(
-            isinstance(decorator, ast.Call) and bool(decorator.args)
-            for decorator in node.decorator_list
-        )
-    return False
-
-
 def _def_defs(file: FileData) -> dict[str, int]:
-    """模块级函数、类与别名的名字到行号"""
-    defs = {
+    """模块级函数与类的名字到行号"""
+    return {
         node.name: node.lineno
         for node in file.tree.body
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
     }
-    defs.update(_alias_defs(file))
-    return defs
-
-
-def _alias_defs(file: FileData) -> dict[str, int]:
-    """模块级别名的名字到行号
-
-    - 大写与小写蛇形两档由 _s5c_constants 认领，这里只收大写开头的别名
-    - 右侧是类型构造调用的不收，标识类型集中定义处按设计公开
-    """
-    defs: dict[str, int] = {}
-    for node in file.tree.body:
-        if isinstance(node, ast.Assign):
-            targets, value = node.targets, node.value
-        elif isinstance(node, ast.AnnAssign):
-            targets, value = [node.target], node.value
-        else:
-            continue
-        if value is None or is_type_constructor(value):
-            continue
-        for target in targets:
-            if not isinstance(target, ast.Name):
-                continue
-            name = target.id
-            if name.startswith("_") or not name[0].isupper() or owns_style(name):
-                continue
-            defs.setdefault(name, node.lineno)
-    return defs
-
-
-def _main_entry_names(file: FileData) -> set[str]:
-    """`if __name__ == "__main__"` 块内直接调用的函数名"""
-    names: set[str] = set()
-    for node in file.tree.body:
-        if not (isinstance(node, ast.If) and is_main_guard(node.test)):
-            continue
-        for call in ast.walk(node):
-            if isinstance(call, ast.Call) and isinstance(call.func, ast.Name):
-                names.add(call.func.id)
-    return names

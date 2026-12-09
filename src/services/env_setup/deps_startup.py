@@ -44,7 +44,7 @@ def target_manifests(code: str) -> list[PluginManifestDTO]:
 def disable_failed(code: str, failed: list[str]) -> list[str]:
     """把安装失败的启用插件移出启用集并落盘
 
-    - 失败项按顶层包名或资源声明命中哪个插件就禁哪个
+    - 失败项按顶层包名、资源声明或下载件名命中哪个插件就禁哪个
     - 命中不了具体插件（整轮异常）时启用集全禁
     - 落盘只写启用集与目录指纹，被禁插件名下的欠账只判死不删库
     """
@@ -65,7 +65,8 @@ def disable_failed(code: str, failed: list[str]) -> list[str]:
         ordered.append(name)
         deps = {top_package_name(pin) for pin in manifest.deps}
         assets = set(manifest.declaration.assets)
-        if deps & tops or assets & set(failed):
+        tools = {tool.name for tool in manifest.declaration.tools}
+        if deps & tops or assets & set(failed) or tools & set(failed):
             dropped.append(name)
     if not dropped:
         dropped = ordered

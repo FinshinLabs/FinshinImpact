@@ -69,7 +69,7 @@ def _write(
         ),
         encoding="utf-8",
     )
-    (code / "plugin.py").write_text(
+    (code / "entry.py").write_text(
         "from finshin_sdk.contracts import (\n"
         "    BasePlugin,\n"
         "    PluginContract,\n"

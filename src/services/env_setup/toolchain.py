@@ -41,6 +41,9 @@ UV_CACHE_DIR = RUNTIME_DIR / str(tool_setting("uv-cache-dir"))
 # wheel 存放目录，随包 runtime 下，装完的引擎库落进 site-packages
 WHEELS_DIR = RUNTIME_DIR / "wheels"
 
+# 下载件落位目录，随包 runtime 下，按声明名找可执行文件
+TOOLS_DIR = RUNTIME_DIR / "tools"
+
 
 def find_uv() -> Path | None:
     """定位可用 uv 可执行文件

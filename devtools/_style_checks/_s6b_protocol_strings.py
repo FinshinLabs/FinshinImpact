@@ -1,7 +1,7 @@
 """协议串分节细则
 
 - 跨文件重复短字面量提示单源收进命名空间类
-- 注解位字符串与 get_logger 域名实参不计入协议串
+- 注解位字符串与日志入口实参不计入协议串
 - 类命名空间、大写常量位不计
 """
 
@@ -120,11 +120,12 @@ def _mark_str(node: ast.expr, out: set[int]) -> None:
 def _is_logger_call(node: ast.Call) -> bool:
     """日志域名入口调用判定
 
+    - get_logger 与 Logger 结尾的构造器，实参是日志域名
     - 裸装饰器形态的同名属性访问取不到函数名，判 False
     """
     func = node.func
     name = func.id if isinstance(func, ast.Name) else getattr(func, "attr", "")
-    return name == _LOGGER_FUNC
+    return name == _LOGGER_FUNC or name.endswith("Logger")
 
 
 def _parent_container(file: FileData, node: ast.Constant) -> str:

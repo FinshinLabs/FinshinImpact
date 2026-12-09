@@ -6,11 +6,11 @@
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from pathlib import Path
 
-from finshin_sdk.contracts import FieldSpec, ProbeSpec, SectionSpec
+from finshin_sdk.contracts import ConnectionPlanSpec, FieldSpec, SectionSpec
 
 from ..logger import get_logger
 from ._models import AppConfigData, NotesBySection, dotted_section
@@ -42,7 +42,7 @@ class SourceEntry:
     code: str
     title: str
     sections: tuple[SectionSpec, ...]
-    probes: tuple[ProbeSpec, ...] = ()
+    plan_specs: tuple[ConnectionPlanSpec, ...] = ()
     template_root: Path | None = None
 
 
@@ -51,12 +51,29 @@ class SectionTable:
     """装配交出的来源表
 
     - 每行一只来源，交出顺序即面板页签顺序
-    - 探测计划与模板根按来源身份串索引
     """
 
     entries: tuple[SourceEntry, ...]
-    probes: dict[str, tuple[ProbeSpec, ...]] = field(default_factory=dict)
-    template_roots: dict[str, Path | None] = field(default_factory=dict)
+
+    def plan_specs_for(self, source: str) -> tuple[ConnectionPlanSpec, ...]:
+        """按来源身份码取那份来源的探测计划
+
+        - 找不到回空元组
+        """
+        for entry in self.entries:
+            if source_identity(entry.kind, entry.code) == source:
+                return entry.plan_specs
+        return ()
+
+    def template_root_for(self, source: str) -> Path | None:
+        """按来源身份码取那份来源的模板根
+
+        - 找不到回 None
+        """
+        for entry in self.entries:
+            if source_identity(entry.kind, entry.code) == source:
+                return entry.template_root
+        return None
 
     def defaults(self) -> AppConfigData:
         """交出默认值
@@ -97,8 +114,6 @@ def assemble(sources: Sequence[SourceEntry]) -> SectionTable:
     - 同一来源同一段里键重复时采纳先出现的一项，后出现的记录错误日志
     """
     entries: list[SourceEntry] = []
-    probes: dict[str, tuple[ProbeSpec, ...]] = {}
-    roots: dict[str, Path | None] = {}
     claims: dict[str, str] = {}
     for entry in sources:
         source = source_identity(entry.kind, entry.code)
@@ -110,15 +125,13 @@ def assemble(sources: Sequence[SourceEntry]) -> SectionTable:
             )
             continue
         claims[source] = names
-        probes[source] = entry.probes
-        roots[source] = entry.template_root
         entries.append(
             replace(
                 entry,
                 sections=tuple(_unique_fields(source, sec) for sec in entry.sections),
             )
         )
-    return SectionTable(tuple(entries), probes, roots)
+    return SectionTable(tuple(entries))
 
 
 def use_plan(plan: SectionTable) -> None:

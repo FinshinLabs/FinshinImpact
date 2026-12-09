@@ -1,25 +1,27 @@
 """启动结算
 
-- 插件依赖与资源的安装只发生在启动实例前，装完才起，不带错误启动
-- 判定纯实测：启用插件的 pip 包与内核逐项查盘，全齐即静默放行
+- 插件依赖、资源与下载件的安装只发生在启动实例前，装完才起，不带错误启动
+- 判定纯实测：启用插件的 pip 包、内核与下载件逐项查盘，全齐即静默放行
 - 启用集增删不触发结算，缺什么补什么只认实测缺失
 - 装失败即禁用相关插件并弹窗告知，降级为不含该插件的启动
 - 结算只装不删，删包走依赖同步
 - 包缓存清理走环境维护手动入口
 """
 
+from finshin_sdk.contracts import ToolSpec
 from services.env_setup.assets import install_assets, is_asset_installed
 from services.env_setup.deps_install import install_deps
 from services.env_setup.deps_startup import disable_failed, target_manifests
 from services.env_setup.subprocess_ops import ProgressCallback, emit, is_pin_installed
 from services.env_setup.toolchain import dev_mode
+from services.env_setup.tools import install_tools, is_tool_installed
 from skin.messages import PluginMessage
 
 from ._popup import show_popup
 from ._progress import run_with_progress
 
-# 补装计划条目：(插件名, 缺的 pip 包, 缺的资源)
-_Pending = tuple[str, list[str], list[str]]
+# 补装计划条目：(插件名, 缺的 pip 包, 缺的资源, 缺的下载件)
+_Pending = tuple[str, list[str], list[str], list[ToolSpec]]
 
 
 def _collect_missing(code: str) -> list[_Pending]:
@@ -35,8 +37,11 @@ def _collect_missing(code: str) -> list[_Pending]:
             for asset in manifest.declaration.assets
             if not is_asset_installed(asset)
         ]
-        if missing or assets:
-            plan.append((manifest.name, missing, assets))
+        tools = [
+            tool for tool in manifest.declaration.tools if not is_tool_installed(tool)
+        ]
+        if missing or assets or tools:
+            plan.append((manifest.name, missing, assets, tools))
     return plan
 
 
@@ -45,12 +50,13 @@ def _install_missing(
 ) -> list[str]:
     """按计划补装缺失依赖与资源"""
     failed: list[str] = []
-    for name, missing, assets in plan:
+    for name, missing, assets, tools in plan:
         emit(on_line, PluginMessage.STARTUP_INSTALL.format(name=name))
 
         # 重复装同一包会快速跳过，被删的内核借同一命令重新下载
         failed += install_deps(missing, on_line)
         failed += install_assets(assets, on_line)
+        failed += install_tools(tools, on_line)
     return failed
 
 

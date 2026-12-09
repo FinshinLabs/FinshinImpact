@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from ._common import FileData
 
 # 地址的家：本体一份、打包规格与构建原料各一份、文案示例一处。旧配置迁移与扫描器用例另计
-# 旧配置迁移补回 dev8 默认地址一处
+# 旧配置迁移要写回历史默认地址
 # 扫描器自己的判据串与用例夹具里的假地址同属合法写法
 _LINK_HOMES: tuple[str, ...] = (
     "system/links.py",

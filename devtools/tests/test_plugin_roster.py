@@ -1,7 +1,7 @@
 """本体插件名册的单元测试
 
 - 随包短名表三只恒在场
-- 包内固定模块名与属性名
+- 入口模块名与包内固定属性名
 - 表外插件抢随包命令名记冲突
 """
 
@@ -11,10 +11,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from finshin_sdk.domain import CommandTaken, PluginClaim
+from finshin_sdk.domain import PLUGIN_ENTRY_MODULE, CommandTaken, PluginClaim
 from system.plugin_roster import (
     BUNDLED_PLUGINS,
-    PLUGIN_CODE_MODULE,
     PLUGIN_DECLARATION_ATTR,
     PLUGIN_ENTRY_ATTR,
     is_plugin_enabled,
@@ -32,8 +31,8 @@ class TestBundledRoster(unittest.TestCase):
             self.assertTrue(is_plugin_enabled(name, None))
 
     def test_entry_markers_are_fixed(self) -> None:
-        """包内代码模块名与两个属性名按约定字面"""
-        self.assertEqual(PLUGIN_CODE_MODULE, "plugin")
+        """入口模块名与两个属性名按约定字面"""
+        self.assertEqual(PLUGIN_ENTRY_MODULE, "entry")
         self.assertEqual(PLUGIN_ENTRY_ATTR, "Plugin")
         self.assertEqual(PLUGIN_DECLARATION_ATTR, "DECLARATION")
 

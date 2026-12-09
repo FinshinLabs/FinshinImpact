@@ -3,7 +3,7 @@
 - 无人导入的大写常量应加 `_` 前缀
 - 模块级私有变量应加 `_` 前缀或收进命名空间类
 - getattr 动态消费名视同消费者
-- 大写与小写蛇形两档样式由本档认领，驼峰别名归 _s5_naming
+- 大写与小写蛇形两档样式由本档认领
 """
 
 from __future__ import annotations
@@ -28,15 +28,7 @@ _TYPE_CONSTRUCTORS = frozenset({"TypeVar", "NewType", "ParamSpec", "TypeAliasTyp
 _f = partial(finding, "命名与门面导出")
 
 
-def owns_style(name: str) -> bool:
-    """这个名字的样式是否归本档判
-
-    - 大写常量与小写蛇形两档在此认领
-    """
-    return bool(UPPER_CONST_RE.match(name) or _SNAKE_VAR_RE.match(name))
-
-
-def is_type_constructor(value: ast.expr | None) -> bool:
+def _is_type_constructor(value: ast.expr | None) -> bool:
     """赋值右侧是否为类型构造调用"""
     if not isinstance(value, ast.Call):
         return False
@@ -69,7 +61,7 @@ def check_constants(
             value = (
                 node.value if isinstance(node, (ast.Assign, ast.AnnAssign)) else None
             )
-            if is_type_constructor(value):
+            if _is_type_constructor(value):
                 continue
             if UPPER_CONST_RE.match(name):
                 if (

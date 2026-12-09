@@ -62,7 +62,7 @@ def _write_repo(
         f"{priority_line})\n",
         encoding="utf-8",
     )
-    (code / "plugin.py").write_text(
+    (code / "entry.py").write_text(
         plugin_body or '"""演示插件主体"""\n', encoding="utf-8"
     )
     return repo
@@ -177,7 +177,7 @@ class TestSourceRead(unittest.TestCase):
     def test_missing_entry_module_refused(self) -> None:
         """包内缺入口模块即整只拒"""
         repo = _write_repo(self.root, "plugin", "half")
-        (repo / "src" / "plugin.py").unlink()
+        (repo / "src" / "entry.py").unlink()
 
         self.assertEqual(plugin_manifest.load_plugin_manifests(), [])
 
@@ -329,7 +329,7 @@ class TestInstalledRead(unittest.TestCase):
                 'DECLARATION = PluginDeclaration(title="裸件", summary="", assets=())\n',
                 encoding="utf-8",
             )
-            (package_dir / "plugin.py").write_text('"""裸件入口"""\n', encoding="utf-8")
+            (package_dir / "entry.py").write_text('"""裸件入口"""\n', encoding="utf-8")
             dist_info = root / f"{package}-1.0.0.dist-info"
             dist_info.mkdir()
             (dist_info / "METADATA").write_text(
@@ -340,7 +340,7 @@ class TestInstalledRead(unittest.TestCase):
                 encoding="utf-8",
             )
             (dist_info / "RECORD").write_text(
-                f"{package}/declaration.py,,\n{package}/plugin.py,,\n",
+                f"{package}/declaration.py,,\n{package}/entry.py,,\n",
                 encoding="utf-8",
             )
             sys.path.insert(0, str(root))
@@ -370,7 +370,7 @@ class TestInstalledRead(unittest.TestCase):
                     f'DECLARATION = PluginDeclaration(title="{title}", summary="", assets=())\n',
                     encoding="utf-8",
                 )
-                (package_dir / "plugin.py").write_text('"""入口"""\n', encoding="utf-8")
+                (package_dir / "entry.py").write_text('"""入口"""\n', encoding="utf-8")
                 dist_info = where / "finshin_plugin_dup-1.0.0.dist-info"
                 dist_info.mkdir()
                 (dist_info / "METADATA").write_text(
@@ -382,7 +382,7 @@ class TestInstalledRead(unittest.TestCase):
                 )
                 (dist_info / "RECORD").write_text(
                     "finshin_plugin_dup/declaration.py,,\n"
-                    "finshin_plugin_dup/plugin.py,,\n",
+                    "finshin_plugin_dup/entry.py,,\n",
                     encoding="utf-8",
                 )
 

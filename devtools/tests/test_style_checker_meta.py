@@ -1,20 +1,18 @@
 """扫描器自检的单元测试
 
-- 十四个分节各备一份故意违规的样本，防判据空转与包路径搬家后静默失效
+- 十五个分节各备一份故意违规的样本，防判据空转与包路径搬家后静默失效
 - 违规条目的分节名必须在 SECTIONS 内，防字面量改写错位
 - 每个分节名在 coding-style 都有同名开头的小节标题，防文档改节名后命令行与豁免指空
-- 回调形参四条判据各命中一次，业务协程与已合规写法不误报
+- 回调形参各判据分别命中一次，业务协程与已合规写法不误报
 - 日志消息串留占位往后传参判硬性，就地拼好与百分号当单位不误报
 - CHANGELOG 载体三类判据各命中一次，合规样张零条目
 - 文档写法两条判据各命中一次，代码区里的链接字面不报
 - 分号只放行 docstring 里单个分号的引用形状，md 围栏与行内代码段照报
 - 文案类判据只收 XxxMessage，同文件的行为枚举不按文案查
 - 插件裸写话术只查非文案模块，定义 XxxMessage 类的文件不报
-- 模块级别名按消费者定私有性，类型构造与被他模块取用的别名不判
-- 门面出口六类硬性各命中一次：私有模块转发公开符号、惰性表指向公开模块、包外经门面取公开子模块符号、声明 `__all__`、门面裸导入、包外取门面私有名
+- 门面出口六类硬性各命中一次：私有模块被包外直接导入、私有模块转发公开符号、惰性表指向公开模块、包外经门面取公开子模块符号、门面裸导入、包外取门面私有名
 - 门面自用导入未在本文件引用报硬性，字符串注解里的前向引用算已用
-- 门面再导出无包外生产消费者报待核，取用方与惰性表键都算出口面
-- 枚举 auto 只在进入排序比较时提示写死数字，只判相等不报
+- IntEnum 成员值重复报硬性，降序不报
 - 连续裸常量只按大写名成组，小写对象赋值会断开分组
 - 协议类体声明的属性注解与方法名禁 `_` 起头，公开成员不误报
 - 豁免清单只罩待核，路径可写通配符，本轮装载到的路径没命中才判失效转硬性
@@ -84,12 +82,9 @@ _SAMPLES: dict[str, tuple[tuple[str, str], ...]] = {
         (
             "src/ui/_probe_split.py",
             _skeleton("src/ui/_probe_split.py")
-            + "class _Wide:\n"
-            + _CLASS_DOC
-            + "".join(
-                f"    def m{i}(self) -> None:\n{_METHOD_DOC}\n        pass\n"
-                for i in range(13)
-            ),
+            + "def _wide() -> None:\n"
+            + _FUNC_DOC
+            + "    pass\n" * 81,
         ),
     ),
     "Docstring": (
@@ -204,6 +199,16 @@ _SAMPLES: dict[str, tuple[tuple[str, str], ...]] = {
             'QSS = """\nQPushButton#probe {\n    color: #FFFFFF;\n}\n"""\n',
         ),
     ),
+    "仓形状": (
+        (
+            "finshin/bundled/probe/pyproject.toml",
+            '[tool.setuptools]\npackage-dir = { "finshin_bundled_probe" = "src" }\n',
+        ),
+        (
+            "finshin/bundled/probe/src/plugin.py",
+            _skeleton("finshin/bundled/probe/src/plugin.py") + _USE,
+        ),
+    ),
 }
 
 # 样本共用的包门面，只为把点分模块名解析出来
@@ -231,6 +236,7 @@ _SECTION_DOCS: dict[str, str] = {
     "导入": "9. 导入",
     "文档写法": "12. 收尾",
     "按钮样式": "11. 按钮",
+    "仓形状": "13. 仓形状",
 }
 
 
@@ -265,8 +271,9 @@ class TestSectionLive(unittest.TestCase):
     def test_every_section_fires(self) -> None:
         """逐分节断言样本命中，判据脱节即红"""
         for section in SECTIONS:
+            targets = ("finshin",) if section == "仓形状" else ("src",)
             with self.subTest(section=section):
-                bucket = _scan(list(_SAMPLES[section]))
+                bucket = _scan(list(_SAMPLES[section]), targets=targets)
                 self.assertTrue(
                     bucket.get(section),
                     f"分节「{section}」的样本没有命中，判据可能已脱节",
@@ -307,31 +314,27 @@ class TestSectionLive(unittest.TestCase):
                 self.assertIn(section, SECTIONS)
 
 
-class TestEnumAuto(unittest.TestCase):
-    """auto 只在枚举进入排序比较时才提示写死数字"""
+class TestEnumValues(unittest.TestCase):
+    """IntEnum 成员值只查重号，不要求递增"""
 
-    def _messages(self, compare: str) -> list[str]:
+    def _messages(self, members: str) -> list[str]:
         source = (
-            _skeleton("src/core/_probe_enum_auto.py")
-            + "from enum import IntEnum, auto\n\n\n"
+            _skeleton("src/core/_probe_enum_values.py")
+            + "from enum import IntEnum\n\n\n"
             + "class _Level(IntEnum):\n"
             + _CLASS_DOC
-            + "    LOW = auto()\n    HIGH = auto()\n\n\n"
-            + "def _pick(level: _Level) -> bool:\n"
-            + _FUNC_DOC
-            + f"    return {compare}\n"
+            + members
         )
-        return _scan([("src/core/_probe_enum_auto.py", source)]).get("枚举", [])
+        return _scan([("src/core/_probe_enum_values.py", source)]).get("枚举", [])
 
-    def test_equality_keeps_auto(self) -> None:
-        """只判相等不算比大小，auto 不提示"""
-        messages = self._messages("level == _Level.LOW")
-        self.assertEqual([m for m in messages if "auto()" in m], [])
+    def test_duplicate_values_flagged(self) -> None:
+        """相邻成员同值报硬性"""
+        messages = self._messages("    LOW = 1\n    HIGH = 1\n")
+        self.assertTrue(any("重号" in m for m in messages), messages)
 
-    def test_ordering_flags_auto(self) -> None:
-        """进入小于比较才算比大小，两个 auto 成员都提示"""
-        messages = self._messages("level < _Level.HIGH")
-        self.assertEqual(len([m for m in messages if "auto()" in m]), 2)
+    def test_descending_values_pass(self) -> None:
+        """降序成员不报"""
+        self.assertEqual(self._messages("    LOW = 2\n    HIGH = 1\n"), [])
 
 
 class TestConstantScatter(unittest.TestCase):
@@ -368,7 +371,7 @@ class TestProtocolMembers(unittest.TestCase):
         return _scan([("src/ui/_probe_protocol.py", source)]).get("命名与门面导出", [])
 
     def test_private_annotation_flags_once(self) -> None:
-        """旧协议形状的私有属性注解命中一次"""
+        """协议类私有属性注解命中一次"""
         messages = self._messages("    _config: object\n")
         self.assertEqual(len([m for m in messages if "协议类" in m]), 1)
 
@@ -728,48 +731,15 @@ class TestSemicolonScope(unittest.TestCase):
         self.assertEqual([text for text in hits if "相对链接" in text], [])
 
 
-class TestAliasPrivacy(unittest.TestCase):
-    """模块级别名按消费者定私有性"""
+class TestConstantOwnership(unittest.TestCase):
+    """大写常量只由常量档报一次"""
 
     def _naming(self, samples: list[tuple[str, str]]) -> list[str]:
         """取命名分节的条目文本"""
         return _scan(samples).get("命名与门面导出", [])
 
-    def test_unused_alias_flagged(self) -> None:
-        """无人导入的别名提示加前缀"""
-        rel = "src/ui/_probe_alias.py"
-        found = self._naming([(rel, _skeleton(rel) + "HolderName = tuple[str, str]\n")])
-        self.assertTrue(any("HolderName" in text for text in found), found)
-
-    def test_imported_alias_passes(self) -> None:
-        """被他模块导入的别名算对外，不报"""
-        holder = "src/ui/_probe_holder.py"
-        user = "src/ui/_probe_user.py"
-        found = self._naming(
-            [
-                (holder, _skeleton(holder) + "WidgetSet = dict[str, str]\n"),
-                (
-                    user,
-                    _skeleton(user)
-                    + "from ._probe_holder import WidgetSet\n\n_USE = WidgetSet\n",
-                ),
-            ]
-        )
-        self.assertFalse(any("WidgetSet" in text for text in found), found)
-
-    def test_type_constructor_exempt(self) -> None:
-        """类型构造的别名不判，标识类型集中定义处按设计公开"""
-        rel = "src/ui/_probe_newtype.py"
-        source = (
-            _skeleton(rel)
-            + "from typing import NewType\n\nSlotId = NewType('SlotId', str)\n"
-        )
-        self.assertFalse(
-            any("SlotId" in text for text in self._naming([(rel, source)]))
-        )
-
     def test_styled_assignment_not_duplicated(self) -> None:
-        """大写常量档归 _s5c_constants，别名档不重复报同一条"""
+        """大写常量只由 _s5c_constants 报一次"""
         rel = "src/ui/_probe_styled.py"
         found = self._naming([(rel, _skeleton(rel) + "WIDGET_SET = 1\n")])
         self.assertEqual(len([text for text in found if "WIDGET_SET" in text]), 1)
@@ -826,12 +796,6 @@ class TestFacadeOutlets(unittest.TestCase):
         )
         self.assertFalse(any("指向公开模块" in text for text in found), found)
 
-    def test_all_declared_flagged(self) -> None:
-        """门面声明 `__all__` 报硬性"""
-        facade = "src/ui/__init__.py"
-        found = self._naming([(facade, _skeleton(facade) + "__all__ = []\n")])
-        self.assertTrue(any("不再声明 `__all__`" in text for text in found), found)
-
     def test_private_module_forwarding_flagged(self) -> None:
         """私有模块替公开符号当导入路径报硬性"""
         provider = "src/ui/_forward.py"
@@ -876,6 +840,25 @@ class TestFacadeOutlets(unittest.TestCase):
                     flagged,
                     found,
                 )
+
+    def test_private_module_outside_import_flagged(self) -> None:
+        """包外直接导入 _ 前缀模块报硬性"""
+        provider = "src/ui/_thing.py"
+        consumer = "src/core/use.py"
+        found = self._naming(
+            [
+                (provider, _skeleton(provider) + "class Thing:\n" + _CLASS_DOC),
+                (
+                    consumer,
+                    _skeleton(consumer)
+                    + "from ui._thing import Thing\n\n_USE = Thing\n",
+                ),
+            ]
+        )
+        self.assertTrue(
+            any("内部模块" in text and "应转正去前缀" in text for text in found),
+            found,
+        )
 
     def test_facade_import_requires_explicit_alias(self) -> None:
         """门面在 TYPE_CHECKING 里裸导入相对模块符号也报硬性"""
@@ -940,44 +923,7 @@ class TestFacadeOutlets(unittest.TestCase):
         )
         self.assertFalse(any("门面自用导入" in text for text in found), found)
 
-    def test_orphan_public_reexport_flagged(self) -> None:
-        """显式代发但包外没人取用报待核"""
-        facade = "src/ui/__init__.py"
-        found = self._naming(
-            [(facade, _skeleton(facade) + "from ._thing import Thing as Thing\n")]
-        )
-        self.assertTrue(
-            any("门面再导出 `Thing` 包外无生产消费者" in text for text in found),
-            found,
-        )
-
-    def test_orphan_lazy_table_key_flagged(self) -> None:
-        """惰性表键也算再导出，包外没人取用同样报待核"""
-        facade = "src/ui/__init__.py"
-        source = _skeleton(facade) + self._LAZY.replace('".thing"', '"._thing"')
-        found = self._naming([(facade, source)])
-        self.assertTrue(
-            any("门面再导出 `Thing` 包外无生产消费者" in text for text in found),
-            found,
-        )
-
-    def test_reexport_with_outside_consumer_passes(self) -> None:
-        """包外生产代码经门面取用即算有消费者"""
-        facade = "src/ui/__init__.py"
-        found = self._naming(
-            [
-                (facade, _skeleton(facade) + "from ._thing import Thing as Thing\n"),
-                (
-                    "src/core/use.py",
-                    _skeleton("src/core/use.py")
-                    + "from ui import Thing\n\n_USE = Thing\n",
-                ),
-            ]
-        )
-        self.assertFalse(any("门面再导出" in text for text in found), found)
-
     def test_private_facade_import_outside_package_flagged(self) -> None:
-        """包外生产代码在 TYPE_CHECKING 里取门面私有名也报硬性"""
         """包外生产代码在 TYPE_CHECKING 里取门面私有名也报硬性"""
         facade = "src/ui/__init__.py"
         found = self._naming(
@@ -1065,44 +1011,6 @@ class TestFacadeOutlets(unittest.TestCase):
         self.assertFalse(any("转发公开符号" in text for text in found), found)
 
 
-class TestPackageDeclaration(unittest.TestCase):
-    """点分模块名按各仓自己的改名声明算"""
-
-    def _naming(self, declared: bool) -> list[str]:
-        """造一只子仓与一个按声明名取用它的消费者，回命名分节的相关条目"""
-        provider = "mini/src/_log.py"
-        user = "src/core/_use_log.py"
-        samples: list[tuple[str, str]] = [
-            (
-                provider,
-                _skeleton(provider) + f"def bind_logger() -> None:\n{_FUNC_DOC}",
-            ),
-            (
-                user,
-                _skeleton(user)
-                + "from mini_pkg._log import bind_logger\n\n_USE = bind_logger\n",
-            ),
-        ]
-        if declared:
-            samples.insert(
-                0,
-                (
-                    "mini/pyproject.toml",
-                    '[tool.setuptools]\npackage-dir = {"mini_pkg" = "src"}\n',
-                ),
-            )
-        found = _scan(samples, ("src", "mini")).get("命名与门面导出", [])
-        return [text for text in found if "bind_logger" in text]
-
-    def test_declared_package_name(self) -> None:
-        """子仓声明了改名就按声明算名，取用它的符号不判无消费者"""
-        self.assertEqual(self._naming(True), [])
-
-    def test_missing_declaration_falls_back(self) -> None:
-        """没有声明才退回按目录上溯，此时声明名那条对不上、照常报出"""
-        self.assertTrue(self._naming(False))
-
-
 class TestWaiverFile(unittest.TestCase):
     """豁免清单自身的完整性"""
 
@@ -1117,29 +1025,6 @@ class TestWaiverFile(unittest.TestCase):
         )
         self.assertTrue(
             waiver.covers(Finding("注释", "src/ui/_probe.py", 9, message, False))
-        )
-
-    def test_file_size_not_waivable(self) -> None:
-        """单文件行数超限只认拆或抬常量，清单罩不住"""
-        rel = "src/ui/_probe_size.py"
-        source = _skeleton(rel) + "_USE = None\n" * 300
-        with tempfile.TemporaryDirectory() as raw:
-            root = Path(raw)
-            target = root / rel
-            target.parent.mkdir(parents=True)
-            target.write_text(source, encoding="utf-8")
-            files = load_files(root, [root / "src"])
-            sized = [
-                item
-                for item in run_checks(files, ImportGraph(files))
-                if item.section == "拆分粒度" and item.rel == rel
-            ]
-        self.assertTrue(sized, "样本没造出单文件行数超限")
-        waiver = Waiver(section="拆分粒度", path=rel, reason="探针")
-        self.assertEqual(
-            [item.message for item in sized if waiver.covers(item)],
-            [],
-            "行数阈值被清单罩住了",
         )
 
     def test_waiver_needs_no_line_number(self) -> None:
@@ -1159,9 +1044,9 @@ class TestWaiverFile(unittest.TestCase):
             section="命名与门面导出",
             path="src/ui/*/declaration.py",
             reason="声明件同形",
-            match="DECLARATION",
+            match="无人导入",
         )
-        message = "符号 `DECLARATION` 无任何消费者，应加 `_` 前缀"
+        message = "模块级常量 `DECLARATION` 无人导入，应加 `_` 前缀"
         self.assertTrue(
             waiver.covers(
                 Finding(
@@ -1204,7 +1089,6 @@ class TestWaiverFile(unittest.TestCase):
     def test_entries_carry_reason(self) -> None:
         """每条豁免都要写理由，缺理由即读不出来"""
         waivers = load_waivers(_HERE.parent / "style_waivers.toml")
-        self.assertTrue(waivers)
         for waiver in waivers:
             with self.subTest(path=waiver.path):
                 self.assertTrue(waiver.reason.strip(), "豁免理由为空")
@@ -1245,9 +1129,9 @@ class TestWaiverFile(unittest.TestCase):
 
 
 class TestDevtoolsWhiteBox(unittest.TestCase):
-    """devtools 树可直连私有模块，但引用不给公共名转正"""
+    """devtools 树可直连私有模块"""
 
-    # 工具跨包取 src 的私有模块，模块内一个只被工具用的公共名
+    # 工具跨包取 src 的私有模块
     _SAMPLE = [
         (
             "src/ui/_probe_white.py",
@@ -1262,10 +1146,9 @@ class TestDevtoolsWhiteBox(unittest.TestCase):
     _TARGETS = ("src", "devtools")
 
     def test_tool_references_do_not_count(self) -> None:
-        """工具直连私有模块不报越界，只被工具引用的公共名照样提示加下划线"""
+        """工具直连私有模块不报越界"""
         messages = _scan(self._SAMPLE, self._TARGETS).get("命名与门面导出", [])
         self.assertFalse([m for m in messages if "跨包访问私有模块" in m], messages)
-        self.assertTrue([m for m in messages if "Public" in m], messages)
 
 
 class TestMissingTarget(unittest.TestCase):

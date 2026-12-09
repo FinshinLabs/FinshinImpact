@@ -14,7 +14,7 @@ from PySide6.QtWidgets import QWidget
 from finshin_sdk.contracts import (
     ConnectionPlan,
     FieldErrors,
-    ProbeContext,
+    PlanContext,
     covers_hit,
 )
 from finshin_sdk.domain.config import ConfigRef
@@ -282,7 +282,7 @@ class SettingsDialog(_BaseDialog):
             return ()
         tabs = tuple(tab for tab in self._schema if tab.source == source)
         values = self.get_modified_config() if data is None else data
-        context = ProbeContext(
+        context = PlanContext(
             data=source_values(tabs, values),
             source=SourceCode(source),
             credential=read_token(get_profile()),
@@ -290,7 +290,7 @@ class SettingsDialog(_BaseDialog):
         )
         return tuple(
             probe.run(context)
-            for probe in plan.probes.get(source, ())
+            for probe in plan.plan_specs_for(source)
             if covers_hit(probe.covers, changed)
         )
 

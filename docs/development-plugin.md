@@ -6,10 +6,15 @@
 
 ### 插件目录与基类
 
-- 建插件仓 `finshin/bundled/<短名>/` 或 `finshin/plugin/<短名>/`，仓根 `src/` 是包根，`src/__init__.py` 保持轻量。
-- `src/plugin.py` 写一只 `BasePlugin` 子类，模块末尾交 `Plugin`。`src/declaration.py` 交 `DECLARATION`。`_messages`、`_commands`、`_triggers`、`_config` 按需平铺在包根，单个职责模块用 `_` 加职责名，同一职责要多个文件才开 `services/` 或 `core/` 子包，不拿插件名当文件名。
+- 建插件仓 `finshin/bundled/<短名>/` 或 `finshin/plugin/<短名>/`，仓根 `src/` 是包根，`src/__init__.py` 只放 docstring，不导入、不导出。
+- `src/entry.py` 写一只 `BasePlugin` 子类，模块末尾交 `Plugin`。`src/declaration.py` 交 `DECLARATION`。
+- 包根固定 `__init__.py`、`entry.py`、`declaration.py`。`_routes.py` 有路由才建，`_config.py` 有配置才建，`_plan.py`、`_probe.py` 有连接计划或实际探测才建。
+- `_routes.py` 只放路由谓词与 `MessageRoute` 配对表，处理函数进 `_internal/<业务>/handlers.py`。用户可见文案放同组 `texts.py`，单模块业务把处理与文案都放 `_internal/<业务>.py`。
+- `_internal/` 可选，按业务分，一只模块或一个包对应一个业务，不把多个业务混进同一只。跨业务公共件只在两个以上业务组需要时建 `_internal/shared/`，`shared` 不引业务组。`_internal` 与每个子包都要有只放 docstring 的 `__init__.py`。
+- 包根不设按技术层拆的目录与模块，业务实现统一放 `_internal/`。
+- 有静态资源时放 `src/assets/`，扁平放数据，不放 `.py` 与 `__init__.py`。文件型配置的 `template` 按相对包根的路径引用。
+- 日志不建包级文件。模块顶建 `_logger = BaseLogger("<来源名>")`，两只以上每只都带来源后缀。
 - 随包插件与外部插件共用一套骨架。仓根放 `pyproject.toml`、README 等元数据，代码与声明都进 `src/`。`pyproject.toml` 写一行 `package-dir` 把包名映射到 `src`，包名由 `[project].name` 连字符换下划线推出。
-- 自带的模板等静态文件放包根里，包根即 `src/`。文件型配置的 `template` 写相对包根的路径。
 - 插件与适配器契约从 `finshin_sdk.contracts` 取，配置类型从 `finshin_sdk.domain.config` 取，标识类型从 `finshin_sdk.domain.ids` 取。
 - 入口类写一只 `contract()`，交一份 `PluginContract`：来源声明必交，路由、常驻循环、可排队动作与时机订阅都可以不交，不交即没有那一类能力，交出的清单按交出顺序生效。
 - `bind_config(view)` 在实例创建后与来源保存成功后接收当前视图。视图按 `ConfigRef` 读值，并交出 `source`、`owner_id`、`data_dir` 与文件型正文读写方法，`data_dir` 是本来源的运行数据目录。视图的 `owner_id` 属性给面板用，`finshin_sdk.owner_id()` 给处理函数用，读的是同一份主人档。
@@ -48,9 +53,10 @@ DECLARATION = PluginDeclaration(
 - 缺文件、`DECLARATION` 形状不合法或接口包区间不满足，整只插件不收。
 - 宿主实例化入口类后，把扫描好的 `PluginDeclaration` 赋给插件实例的 `declaration`。插件不 import 同包的 `declaration.py`，命令绑定用 `self.declaration`，帮助图由宿主按同一份声明生成。
 - 恒启用与加载档位由本体随包表决定，表里没有的按常规档，外部插件一律常规档，注册序列与帮助图自动消费声明。
-- 本插件独有顶层库写在仓根 `pyproject.toml` 的 `[project].dependencies` 里，按非破坏区间写 `>=当前,<下一大版`。
+- 本插件独有顶层库写在仓根 `pyproject.toml` 的 `[project].dependencies` 里，按非破坏区间写下界与上界，如 `httpx>=0.28.1,<0.29`、`packaging>=26.3,<27`，上界按该库的版本节奏抬一版。
 - `assets` 只收「模块名 资源名」两段式可安装资源，如 `("playwright chromium",)`，由启动结算逐条安装。
-- 模板等随代码目录的文件不走 `assets`，用 `FieldSpec.template` 按相对包根的路径引用。
+- 没有模块安装器的独立工具走 `PluginDeclaration.tools`，见 [下载件](#下载件)。
+- 模板等随包静态文件放 `src/assets/`，不走 `PluginDeclaration.assets`。`FieldSpec.template` 按相对包根的路径引用。
 - 插件 `[project].name` 按族写 `finshin-plugin-<短名>` 或 `finshin-bundled-<短名>`，短名即目录名。`dependencies` 必须写明 `finshin-sdk` 区间，缺声明、没写区间或本机不在区间即不加载。
 - 装机识别按发行件名，随包与外部插件同一套判定。
 - 命令可见性由 `SectionHelp.commands` 决定，未写贡献的命令按未知命令拦截。
@@ -76,15 +82,25 @@ DECLARATION = PluginDeclaration(
 ### 宿主注入件
 
 - 宿主注入件由一只整包 `HostServices` 交齐，经 `bind_host_services` 一次绑上，整包含日志、授权、启用清单、网络、任务队列、报错文案、断链与字体路径。插件装载前先绑一次，平台装配时再绑一次。插件不调，没绑就调用抛错。断链那两路只供宿主自用，插件拿不到。
-- 插件取用走 `finshin_sdk`：日志 `log`、名单判定 `is_admin`、启用清单 `plugin_catalog()`、网络 `network_client()`、任务队列 `task_queue()`、报错文案 `describe_error()`，全局字体路径取 `font_file()`。
+- 插件取用走 `finshin_sdk`：日志 `BaseLogger`、名单判定 `is_admin`、启用清单 `plugin_catalog()`、网络 `network_client()`、任务队列 `task_queue()`、报错文案 `describe_error()`，全局字体路径取 `font_file()`。
 - 任务排队项与队列协议从 `finshin_sdk.contracts` 取 `TaskItem` 与 `TaskQueue`。队列是宿主全局的，`pending_items(短名)` 与 `fail_dead(短名)` 只结算自己名下的账，插件不要拿它做自己的收尾。
 - 发言帧、文本原子写与主人占位填充是不绑定的纯件，直接从 `finshin_sdk` 取。主人为空时 `inject_owner` 原样交回 `{OWNER_ID}` 占位符。
 - 帮助图这类插件自己的成品文件按 `view.data_dir` 拼。字体是全局资源，不随实例复制。清单每次调用取一次宿主实现的结果，插件在导入期取的快照不随面板勾选刷新，要跟着变就订阅 `Moment.CONFIG_APPLIED` 重算。
 
 ### 装库链路
 
-- 插件库按 `[project].dependencies` 收集，资源取 `PluginDeclaration.assets`，选定实例后启动前统一结算，pip 包与资源逐个实测，缺哪补哪。
+- 插件库按 `[project].dependencies` 收集，资源取 `PluginDeclaration.assets`，下载件取 `PluginDeclaration.tools`，选定实例后启动前统一结算，pip 包、资源与下载件逐个实测，缺哪补哪。
 - 装完才放行启动，失败的启用插件移出启用集并弹窗，随包插件不在启用集里，失败时同样弹窗，实例未保存插件选择时仅随包插件参与结算与运行。
+
+### 下载件
+
+- 没有模块安装器的独立工具走 `PluginDeclaration.tools`，每件一条 `ToolSpec`，字段是工具名 `name`、直链 `url`、指纹 `sha256`、解包方式 `archive`、包内路径 `member` 与落位后的可执行名 `exe`。
+- `archive` 留空即单文件直下，填 `zip`、`tar.gz`、`tgz` 或 `tar` 即从压缩包里只取 `member` 那一份，其余成员不落盘。
+- 直链或指纹为空、`archive` 不在上述取值，判声明非法。填了 `archive` 时 `member` 为空或含反斜杠、绝对路径、上跳段，同样判非法。非法声明直接点名该件，不发起下载。
+- 取回的件先核 `sha256`，不符换下一镜像。
+- 核过的件落位到随包的 `runtime/tools`，Windows 按 `exe` 补 `.exe`，其余平台置为可执行。`exe` 留空时落位名取 `member` 的文件名或直链末段名。
+- 判定已装时先认 `runtime/tools` 里声明的可执行名，不在场再沿系统搜索路径找同名可执行文件。
+- 下载件取不回与资源装不上同办：失败项并入启动结算，命中的启用插件移出启用集并弹窗。
 
 ### 装卸纪律
 
@@ -92,7 +108,7 @@ DECLARATION = PluginDeclaration(
 
 ## 外部插件
 
-1. 建目录 `finshin/plugin/<短名>/`，骨架同上，`[project].name` 写 `finshin-plugin-<短名>`，仓根 `src/` 即包根，`plugin.py` 交类 `Plugin`，`declaration.py` 交 `DECLARATION`。
+1. 建目录 `finshin/plugin/<短名>/`，骨架同上，`[project].name` 写 `finshin-plugin-<短名>`，仓根 `src/` 即包根，`entry.py` 交类 `Plugin`，`declaration.py` 交 `DECLARATION`。
 2. 装载前扫描源码，引了本体整只拒装并写明第一处位置，同名随包插件优先，被顶掉的在加载记录末尾显示"重名"按钮，点开写明插件名被谁占用。
 3. 命令名被拿走的整只不装载，显示"冲突"按钮，点开逐条写明哪条命令被哪只插件占用，随包插件优先，两只外部插件同时勾选同命令则整组不装载。
 4. 勾选与取消当场重算，不用重启或再保存，路由整套装载，摘不掉单独一条命令。

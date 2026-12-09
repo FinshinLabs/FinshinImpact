@@ -10,8 +10,8 @@ from collections.abc import Callable
 from finshin_sdk.contracts import (
     ConnectionPlan,
     FieldErrors,
+    PlanContext,
     PlanVerdict,
-    ProbeContext,
     ProbeOutcome,
     covers_hit,
 )
@@ -92,20 +92,20 @@ class SettingsManager(BaseManager):
     ) -> tuple[ConnectionPlan, ...]:
         """造探测计划，给了改动项只造命中的"""
         source = source_identity(entry.kind, entry.code)
-        probes = entry.probes
+        plan_specs = entry.plan_specs
         if changed is not None:
-            probes = tuple(
-                probe for probe in probes if covers_hit(probe.covers, changed)
+            plan_specs = tuple(
+                spec for spec in plan_specs if covers_hit(spec.covers, changed)
             )
         tabs = tuple(tab for tab in config_manager.schema if tab.source == source)
         values = source_values(tabs, config_manager.get_all())
-        context = ProbeContext(
+        context = PlanContext(
             data=values,
             source=SourceCode(source),
             credential=self._get_token(),
             system_proxy=detect_system_proxy(),
         )
-        return tuple(probe.run(context) for probe in probes)
+        return tuple(spec.run(context) for spec in plan_specs)
 
     @staticmethod
     def _record_key(plans: tuple[ConnectionPlan, ...]) -> tuple[object, ...]:

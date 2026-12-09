@@ -15,6 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import gates
+from subrepos import discover_subrepos
 
 _DECL = """
 [project]
@@ -32,7 +33,7 @@ dependencies = []
 
 
 def _stage(root: Path) -> None:
-    """造一棵假仓根：一只带源码与用例的子仓、一只带声明缺用例目录的、一只空壳、一只插件"""
+    """造一棵假仓根：一只带源码与用例的子仓、一只带声明缺用例目录的、一只空壳、一只插件、一份构建产物里的副本"""
     tg = root / "finshin" / "adapter" / "tg"
     (tg / "src").mkdir(parents=True)
     (tg / "tests").mkdir()
@@ -70,7 +71,7 @@ class TestDiscoverSubrepos(unittest.TestCase):
 
     def test_only_declared_subrepos_are_found(self) -> None:
         """空壳与不带映射的声明都不进结果，构建副本不重算"""
-        found = gates._discover_subrepos(self.root)
+        found = discover_subrepos(self.root)
         self.assertEqual(
             [(s.rel, s.sources, s.tests) for s in found],
             [
@@ -91,7 +92,7 @@ class TestDiscoverSubrepos(unittest.TestCase):
             _DECL.format(name="finshin-adapter-fs", pkg="finshin_adapter_fs"),
             encoding="utf-8",
         )
-        found = gates._discover_subrepos(self.root)
+        found = discover_subrepos(self.root)
         self.assertEqual(len(found), 3)
         self.assertIn("finshin/adapter/fs/src", found[0].sources)
 
@@ -99,7 +100,7 @@ class TestDiscoverSubrepos(unittest.TestCase):
         """装载根没建时发现结果为空表，不报错"""
         holder = tempfile.TemporaryDirectory()
         self.addCleanup(holder.cleanup)
-        self.assertEqual(gates._discover_subrepos(Path(holder.name)), ())
+        self.assertEqual(discover_subrepos(Path(holder.name)), ())
 
 
 class TestGateTargets(unittest.TestCase):

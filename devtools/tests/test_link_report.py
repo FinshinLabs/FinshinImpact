@@ -275,7 +275,7 @@ class TestSessionLinkReporting(unittest.IsolatedAsyncioTestCase):
         from aiogram.exceptions import TelegramNetworkError
         from aiogram.methods import GetMe
 
-        from finshin_adapter_tg._session import SSLUnverifiedSession
+        from finshin_adapter_tg._internal.session import SSLUnverifiedSession
 
         session = SSLUnverifiedSession(proxy=None, report_link=report_link)
         bot = Bot(token="123:abc", session=session)

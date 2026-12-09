@@ -106,9 +106,8 @@ class SaveCoordinator:
         dialog.set_busy(True)
         host._verify.validating = True
         host._verify.pending_aborts = True
-        host.logger.debug(
-            CheckMessage.VERIFY_START.format(reason=CheckMessage.REASON_SAVE)
-        )
+        reason = CheckMessage.REASON_SAVE if dirty else CheckMessage.REASON_RECHECK
+        host.logger.debug(CheckMessage.VERIFY_START.format(reason=reason))
 
         try:
             plans = dialog.probe_plans(source, changed, source_candidate)

@@ -14,28 +14,41 @@ import re
 import tokenize
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from enum import StrEnum
 from pathlib import Path
 
 from ._doc_carriers import iter_md
 from ._package_alias import AliasCache, module_name
 
-# 扫描器基础配置
-SECTIONS: tuple[str, ...] = (
-    "文件骨架",
-    "拆分粒度",
-    "Docstring",
-    "注释",
-    "命名与门面导出",
-    "魔法数字与字符串",
-    "枚举",
-    "日志与文案",
-    "文案类",
-    "回调形参",
-    "类型注解",
-    "导入",
-    "文档写法",
-    "按钮样式",
-)
+
+class SectionScope(StrEnum):
+    """分节归属"""
+
+    GENERAL = "通用代码规范"
+    MIXED = "混合"
+    PROJECT = "本项目契约"
+
+
+# 扫描器基础配置，键序即输出序
+SECTION_SCOPES: dict[str, SectionScope] = {
+    "文件骨架": SectionScope.GENERAL,
+    "拆分粒度": SectionScope.GENERAL,
+    "Docstring": SectionScope.GENERAL,
+    "注释": SectionScope.GENERAL,
+    "命名与门面导出": SectionScope.MIXED,
+    "魔法数字与字符串": SectionScope.MIXED,
+    "枚举": SectionScope.MIXED,
+    "日志与文案": SectionScope.PROJECT,
+    "文案类": SectionScope.PROJECT,
+    "回调形参": SectionScope.PROJECT,
+    "类型注解": SectionScope.GENERAL,
+    "导入": SectionScope.GENERAL,
+    "文档写法": SectionScope.GENERAL,
+    "按钮样式": SectionScope.PROJECT,
+    "仓形状": SectionScope.PROJECT,
+}
+
+SECTIONS: tuple[str, ...] = tuple(SECTION_SCOPES)
 
 # 跳过名单：缓存与构建产物目录，末尾的 tests 是测试目录豁免
 # 测试越界取私有名、桩函数缺注解都属正常写法，不套生产口径

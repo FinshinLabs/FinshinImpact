@@ -8,7 +8,7 @@
 from collections.abc import Callable, Coroutine
 from typing import Any
 
-from finshin_sdk.contracts import AdapterParts, ConnectionPlan, ProbeContext
+from finshin_sdk.contracts import AdapterParts, ConnectionPlan, PlanContext
 from finshin_sdk.domain.ids import SourceCode
 from skin.messages import CheckMessage
 
@@ -48,8 +48,8 @@ def bind_diagnose(parts: AdapterParts) -> Callable[..., Coroutine[Any, Any, None
         source = source_identity(SourceKind.ADAPTER, str(PLATFORM))
         tabs = tuple(tab for tab in config_manager.schema if tab.source == source)
         values = source_values(tabs, config_manager.get_all())
-        plan = parts.source.probes[0].run(
-            ProbeContext(
+        plan = parts.source.plan_specs[0].run(
+            PlanContext(
                 data=values,
                 source=SourceCode(source),
                 credential=token,

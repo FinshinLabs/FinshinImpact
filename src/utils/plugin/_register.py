@@ -31,8 +31,13 @@ from finshin_sdk.contracts import (
     RouterBuilder,
     RouteSink,
 )
-from finshin_sdk.domain import CommandRole, PluginMark, is_own_action
-from system.plugin_roster import PLUGIN_CODE_MODULE, PLUGIN_ENTRY_ATTR
+from finshin_sdk.domain import (
+    PLUGIN_ENTRY_MODULE,
+    CommandRole,
+    PluginMark,
+    is_own_action,
+)
+from system.plugin_roster import PLUGIN_ENTRY_ATTR
 
 from ..config import SourceKind, source_identity
 from ..config_state import config_view
@@ -161,11 +166,11 @@ def _load_plugin(manifest: PluginManifestDTO) -> BasePlugin:
         # 平台框架只许适配器引
         extra_forbidden=("aiogram",),
     )
-    module = importlib.import_module(f"{manifest.entry}.{PLUGIN_CODE_MODULE}")
+    module = importlib.import_module(f"{manifest.entry}.{PLUGIN_ENTRY_MODULE}")
     entry = getattr(module, PLUGIN_ENTRY_ATTR, None)
     if not isinstance(entry, type) or not issubclass(entry, BasePlugin):
         raise PluginEntryError(
-            f"{manifest.name}：{PLUGIN_CODE_MODULE}.{PLUGIN_ENTRY_ATTR} 不是 BasePlugin 子类"
+            f"{manifest.name}：{PLUGIN_ENTRY_MODULE}.{PLUGIN_ENTRY_ATTR} 不是 BasePlugin 子类"
         )
     plugin = entry()
     plugin.declaration = manifest.declaration

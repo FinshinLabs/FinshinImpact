@@ -24,6 +24,7 @@
 - 挂载点：平台适配器 `finshin/adapter/<平台码>`，接口包 `finshin/sdk`，分发名与导入名由 `[project].name` 派生，连字符换下划线。
 - 适配器仓 [`FinshinAdapterTG`](https://github.com/FinshinLabs/FinshinAdapterTG)，接口包仓 [`FinshinSDK`](https://github.com/FinshinLabs/FinshinSDK)。
 - 适配器留空壳时装载侧跳过，接口包缺位时本体 import 失败。
+- 闸门由 `devtools/subrepos.py` 按 `package-dir` 动态发现挂载子仓，并把子仓源码目录一并交给规范扫描。
 
 1. 挂载：`git clone <子仓地址> <挂载点>`。
 2. 日常改动在挂载点提交，推送跑 `git -C <挂载点> push origin main`，只推子仓自己那笔。
@@ -34,9 +35,9 @@
 
 ## 新增规范扫描分节
 
-1. 先在 [coding-style.md](coding-style.md) 写条文，写明判据与后果。
-2. 在 `devtools/_style_checks/` 新建模块，只依赖 `_common`，单文件检查导出 `check(files)`，跨模块检查导出 `check(files, graph)`。
-3. 在 `_common.py` 的 `SECTIONS` 加同名项，单文件检查进 `_registry.py` 的 `_FILE_CHECKS`，导入图检查在 `run_checks` 里单独调用。
+1. 先在 [代码规范细则](coding-style-details.md) 写条文，写明判据与后果。总纲只补动手顺序与文档地图。
+2. 在 `devtools/_style_checks/` 新建模块，默认只依赖 `_common` 与 `_shared`。仓形状分节可另用 `devtools/subrepos.py` 与接口包领域常量。单文件检查导出 `check(files)`，跨模块检查导出 `check(files, graph)`。
+3. 在 `_common.py` 的 `SECTION_SCOPES` 加同名项并标归属，`SECTIONS` 由它派生，单文件检查进 `_registry.py` 的 `_FILE_CHECKS`，导入图检查在 `run_checks` 里单独调用。
 4. 在 `devtools/tests/test_style_checker_meta.py` 的 `_SAMPLES` 补样本，要求见 [加用例的判据](testing.md#加用例的判据)。
 5. 跑 `python devtools\check_coding_style.py devtools` 自查，再跑 `python -m pytest devtools/tests/test_style_checker_meta.py`。
 
@@ -58,3 +59,4 @@
 5. 接口包撤掉 `ContentDTO` 的 `file_token` 与 `origin_ref`、`AdapterFieldSpec.default`、`BoundCommand.value_of`、`PrincipalRepository.find_by_key`，用到哪改哪。
 6. 适配器声明从 `adapter.toml` 搬进 `pyproject.toml`，旧 TOML 插件标题、说明、资源与帮助搬进 `declaration.py`，依赖搬进同目录 `pyproject.toml`。
 7. 外部插件名从同目录 `pyproject.toml` 的 `[project].name` 读取，必须写成 `finshin-plugin-<目录名>`，`dependencies` 写明 `finshin-sdk` 区间，缺行或本机不在区间即不加载。
+8. 外部插件入口文件由 `plugin.py` 改名 `entry.py`，仍用 `plugin.py` 的插件不会装载。

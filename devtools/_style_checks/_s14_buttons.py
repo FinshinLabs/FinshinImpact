@@ -9,7 +9,7 @@ import re
 from functools import partial
 from typing import TYPE_CHECKING
 
-from ._common import SECTIONS, Finding
+from ._common import Finding
 from ._shared import finding
 
 if TYPE_CHECKING:
@@ -21,7 +21,7 @@ _BUTTON_FILE = "src/skin/qss/_buttons.py"
 
 _SELECTOR_RE = re.compile(r"\bQPushButton\b")
 
-_f = partial(finding, SECTIONS[-1])
+_f = partial(finding, "按钮样式")
 
 
 def check(files: list[FileData]) -> list[Finding]:

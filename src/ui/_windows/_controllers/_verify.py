@@ -196,6 +196,6 @@ class VerifyCoordinator:
         if busy is not None and busy.is_running:
             return
         self._host.logger.debug(
-            CheckMessage.VERIFY_START.format(reason=CheckMessage.REASON_STARTUP)
+            CheckMessage.VERIFY_START.format(reason=CheckMessage.REASON_START)
         )
         self.open_wait(aborts=False)

@@ -86,6 +86,18 @@ class PluginMessage:
     # 用：services.env_setup.assets 资源声明非法行
     ASSET_BAD = "资源声明非法，应为「模块名 资源名」两段：{asset}"
 
+    # 用：services.env_setup.tools 下载件声明非法行
+    TOOL_BAD = "下载件声明非法：{name}"
+
+    # 用：services.env_setup.tools 逐件下载开始行
+    TOOL_FETCH = "正在下载 {name}…"
+
+    # 用：services.env_setup.tools 下载件指纹不符换源行
+    TOOL_SHA = "下载件指纹不符，换下一源：{name}"
+
+    # 用：services.env_setup.tools 下载件全部源取不回的行
+    TOOL_FAIL = "下载件全部源取不回：{name}"
+
     # 用：services.env_setup.subprocess_ops 开发模式降级手动命令
     DEV_MANUAL = "开发模式请在虚拟环境下手动执行：\n{commands}"
     DEV_SYNC = "开发模式不支持同步依赖，请在虚拟环境手动操作"

@@ -219,7 +219,7 @@ def _write_repo(
         encoding="utf-8",
     )
     (code / "declaration.py").write_text(declaration, encoding="utf-8")
-    (code / "plugin.py").write_text(plugin, encoding="utf-8")
+    (code / "entry.py").write_text(plugin, encoding="utf-8")
     for file_name, body in (extra or {}).items():
         (code / file_name).write_text(body, encoding="utf-8")
     return repo
@@ -502,7 +502,7 @@ class TestExternalScope(SourceRepoCase):
         self.assertIsInstance(report[0][1], PluginImportError)
         self.assertIsNone(report[1][1])
         self.assertIn("utils.network", reason)
-        self.assertIn("plugin.py:3", reason)
+        self.assertIn("entry.py:3", reason)
 
     def test_body_import_inside_method_is_caught(self) -> None:
         """只在方法体里伸手本体一样拒装"""

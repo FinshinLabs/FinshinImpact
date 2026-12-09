@@ -1,11 +1,11 @@
 """编码规范扫描器
 
-- 按 docs/coding-style.md 十四个分节静态检查代码与入库 md
+- 按 docs/coding-style-details.md 条文静态检查代码与入库 md，分节与归属见 docs/style-checker.md
 - 输出违规清单供人工核实，不自动修改任何文件
 - 硬性=[H] 规则明确可判
 - 待核=[?] 启发式提示需人工确认
 - 已审过的待核登记在 devtools/style_waivers.toml，条目失效即转硬性报出
-- 用法 `python devtools/check_coding_style.py [目录...] [--section 分节] [--hard-only]`
+- 用法 `python devtools/check_coding_style.py [目录...] [--section 分节] [--scope 归属] [--hard-only]`
 """
 
 from __future__ import annotations
@@ -20,9 +20,11 @@ if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
 from _style_checks import (  # noqa: E402
+    SECTION_SCOPES,
     SECTIONS,
     Finding,
     ImportGraph,
+    SectionScope,
     Waiver,
     apply_waivers,
     load_files,
@@ -31,6 +33,13 @@ from _style_checks import (  # noqa: E402
 )
 
 _WAIVER_FILE = _HERE / "style_waivers.toml"
+
+# 命令行归属键到分节归属的映射
+_SCOPE_CHOICES: dict[str, SectionScope] = {
+    "general": SectionScope.GENERAL,
+    "mixed": SectionScope.MIXED,
+    "project": SectionScope.PROJECT,
+}
 
 
 def _run(
@@ -126,7 +135,7 @@ def _render(findings: list[Finding], sections: list[str]) -> str:
 def main(argv: list[str] | None = None) -> int:
     """命令行入口"""
     parser = argparse.ArgumentParser(
-        description="按 docs/coding-style.md 扫描编码规范违规"
+        description="按 docs/coding-style-details.md 扫描编码规范违规"
     )
     parser.add_argument(
         "targets", nargs="*", default=None, help="扫描目录或文件，默认 src"
@@ -137,6 +146,11 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         choices=list(SECTIONS),
         help="只输出指定分节，可多次",
+    )
+    parser.add_argument(
+        "--scope",
+        choices=list(_SCOPE_CHOICES),
+        help="只跑一类归属：general 通用规范、mixed 混合、project 本项目契约",
     )
     parser.add_argument("--hard-only", action="store_true", help="只输出硬性违规")
     args = parser.parse_args(argv)
@@ -153,6 +167,10 @@ def main(argv: list[str] | None = None) -> int:
         targets.append(path)
 
     sections = args.section or list(SECTIONS)
+    if args.scope:
+        scope = _SCOPE_CHOICES[args.scope]
+        sections = [s for s in sections if SECTION_SCOPES[s] == scope]
+        print(f"归属：{scope}，{len(sections)} 个分节")
     findings, waived = _run(targets, sections, args.hard_only)
     print(_render(findings, sections))
     hard = sum(1 for f in findings if f.hard)

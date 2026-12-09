@@ -4,15 +4,16 @@
 
 - 本文是总纲，只告诉你先做什么与去哪里查。
 - 条文回答该做什么，查法回答机器怎么判，文风回答人怎么读。
-- 先读总纲，再按十二步进细则，阈值与命名表只在细则查。
+- 先按第 0 步摆包根，再按十二步进细则，阈值与命名表只在细则查。
 - [代码规范细则](coding-style-details.md) 住全部可执行条文，代码规则与总纲冲突时以细则为准。
 - [规范扫描器](style-checker.md) 住跑法、判法与豁免，[写作规范](writing-style.md) 住人读文案与发布文案。
 
 ## 动手顺序
 
+0. 仓形状：先按 [13. 仓形状](coding-style-details.md#13-仓形状) 摆插件或适配器的包根。
 1. 骨架：先按 [1. 骨架](coding-style-details.md#1-骨架) 摆好文件分区。
 <a id="拆分粒度"></a>
-2. 拆分：文件、函数或类超线时按 [2. 拆分](coding-style-details.md#2-拆分) 拆。
+2. 拆分：函数体超 80 行时按 [2. 拆分](coding-style-details.md#2-拆分) 拆。
 3. 复用：写新东西前按 [3. 复用](coding-style-details.md#3-复用) 先找现成件。
 <a id="分层职责"></a>
 4. 分层：按 [4. 分层](coding-style-details.md#4-分层) 定职责与依赖方向。
@@ -42,7 +43,7 @@
 
 ## 文档地图
 
-- [代码规范细则](coding-style-details.md)：全部代码条文与注意事项。
+- [代码规范细则](coding-style-details.md)：全部代码条文与注意事项，包根形状见 [13. 仓形状](coding-style-details.md#13-仓形状)。
 - [规范扫描器](style-checker.md)：怎么跑、怎么判、怎么登记豁免。
 - [写作规范](writing-style.md)：人读文案、标点、链接、提交与发布文案。
 - [发布工作流](release-workflow.md)：提交、构建与发布步骤。

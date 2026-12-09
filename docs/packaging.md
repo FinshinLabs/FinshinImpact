@@ -74,7 +74,7 @@ uv build finshin/plugin/demo --wheel
 
 - 适配器产物名形如 `finshin_adapter_tg-<版本>-py3-none-any.whl`，构建只核 `pyproject.toml` 钉死的接口包版本能走镜像从 GitHub release 取到且指纹一致，不把 wheel 打进发布包。
 - 插件产物名形如 `finshin_plugin_demo-<版本>-py3-none-any.whl`，模板随包进 `assets/`，测试目录不进 wheel。
-- 插件 wheel 必须含 `<包名>/plugin.py` 与 `<包名>/declaration.py`，包名由项目名连字符换下划线推出，缺任一不发。内置件由发布构建逐只开包核这两项。
+- 插件 wheel 必须含 `<包名>/entry.py` 与 `<包名>/declaration.py`，包名由项目名连字符换下划线推出，缺任一不发。内置件由发布构建逐只开包核这两项。
 
 ## 在线目录
 

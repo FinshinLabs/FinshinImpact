@@ -35,6 +35,11 @@ from pack_spec import (
     sdk_wheel_name,
 )
 
+from finshin_sdk.domain import (
+    PLUGIN_DECLARATION_FILE,
+    PLUGIN_ENTRY_MODULE,
+)
+
 _PACKAGING_DIR = "packaging"
 
 # 内置插件源码仓根，构建按干净树就地打 wheel
@@ -246,9 +251,12 @@ def _git_clean(repo: Path) -> bool:
 
 
 def _check_wheel_payload(wheel: Path, name: str) -> None:
-    """核插件 wheel 内有固定模块与声明"""
+    """核插件 wheel 内有入口模块与声明"""
     package = name.replace("-", "_")
-    required = {f"{package}/plugin.py", f"{package}/declaration.py"}
+    required = {
+        f"{package}/{PLUGIN_ENTRY_MODULE}.py",
+        f"{package}/{PLUGIN_DECLARATION_FILE}",
+    }
     with zipfile.ZipFile(wheel) as archive:
         names = set(archive.namelist())
     missing = sorted(required - names)
