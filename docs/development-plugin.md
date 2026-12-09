@@ -48,7 +48,7 @@ DECLARATION = PluginDeclaration(
 - 缺文件、`DECLARATION` 形状不合法或接口包区间不满足，整只插件不收。
 - 宿主实例化入口类后，把扫描好的 `PluginDeclaration` 赋给插件实例的 `declaration`。插件不 import 同包的 `declaration.py`，命令绑定用 `self.declaration`，帮助图由宿主按同一份声明生成。
 - 恒启用与加载档位由本体随包表决定，表里没有的按常规档，外部插件一律常规档，注册序列与帮助图自动消费声明。
-- 本插件独有顶层库写在仓根 `pyproject.toml` 的 `[project].dependencies` 里并 pin 版本。
+- 本插件独有顶层库写在仓根 `pyproject.toml` 的 `[project].dependencies` 里，按非破坏区间写 `>=当前,<下一大版`。
 - `assets` 只收「模块名 资源名」两段式可安装资源，如 `("playwright chromium",)`，由启动结算逐条安装。
 - 模板等随代码目录的文件不走 `assets`，用 `FieldSpec.template` 按相对包根的路径引用。
 - 插件 `[project].name` 按族写 `finshin-plugin-<短名>` 或 `finshin-bundled-<短名>`，短名即目录名。`dependencies` 必须写明 `finshin-sdk` 区间，缺声明、没写区间或本机不在区间即不加载。
@@ -69,7 +69,7 @@ DECLARATION = PluginDeclaration(
 
 ### 权限与提示
 
-- 权限档写 `CommandHelp.role`，取 `CommandRole.OWNER` / `CommandRole.ADMIN` / `CommandRole.MEMBER`，不写即 `CommandRole.MEMBER`。处理函数用 `@require_role(档位, 拒绝文案)` 挂守卫，拒绝文案由插件传入，在包内 `_bot_messages.py` 定义。装配期比对声明档位与守卫档位，不符整份拒装。
+- 权限档写 `CommandHelp.role`，取 `CommandRole.OWNER` / `CommandRole.ADMIN` / `CommandRole.MEMBER`，不写即 `CommandRole.MEMBER`。处理函数用 `@require_role(档位)` 挂守卫，守卫只传档位，拒绝文案由 SDK 统一提供，插件不定义。装配期比对声明档位与守卫档位，不符整份拒装。
 - 名单判定走 `finshin_sdk` 的 `is_admin`。增删与列举收在随包 grant 插件，经宿主下发的随包注入件取用，不作为插件公开能力，外部插件拿不到。
 - 对话门槛仍写进判定函数读 `role_of`，命令声明不认，帮助图按档位自动追加（仅主人）/（需授权），`SectionHelp.note` 只写字段表达不了的规矩。
 

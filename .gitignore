@@ -31,9 +31,10 @@ uv.lock
 # --- 操作系统文件 ---
 Thumbs.db
 
-# --- 工具脚本，只放行 .py 与 .toml ---
+# --- 开发工具 ---
 devtools/*
 !devtools/*.py
 !devtools/*.toml
+!devtools/*.gitignore
 !devtools/tests/
 !devtools/_style_checks/
