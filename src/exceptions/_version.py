@@ -39,6 +39,6 @@ VERSION_MAP = {
     RemoteVersionError: "远程版本检查异常：{msg}",
     LocalVersionError: "本地版本检查异常：{msg}",
     NewVersionError: (
-        "新版本可用\nv{current_version} → v{new_version}\n重启本程序后按提示升级"
+        "新版本可用\n{current_version} → {new_version}\n重启本程序后按提示升级"
     ),
 }

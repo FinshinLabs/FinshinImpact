@@ -1,0 +1,17 @@
+# 源码遍历剪枝口径
+# 源码遍历与打包拷贝按块从这里取，工具自身排除各留配置
+
+[prune]
+build = ["build", "dist"]
+runtime = [".venv", "runtime", "instances"]
+cache = [
+    "__pycache__",
+    ".pytest_cache",
+    ".ruff_cache",
+    ".import_linter_cache",
+    ".grimp_cache",
+    "uv-cache",
+    ".git",
+    "node_modules",
+]
+suffixes = [".egg-info"]

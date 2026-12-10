@@ -1,20 +1,17 @@
 """旧布局整成当前形状
 
-- 顶层 proxy/model/ai/chore/data 搬进来源块，键名与值不改
-- core.data 搬进 plugin.AI.data，新位置已有值为准
+- 顶层 proxy/model/ai/chore/data 按原键名与值整段搬进来源块
+- core.data 搬进 plugin.AI.data
 - plugins.toml 的启用集与目录指纹搬进 profile.json 的 plugins 块
-- 新位置已有值为准，旧写法只补缺
-- 旧插件状态文件改名留底，不认识的内容原样保留
+- 新位置已有值为准，旧值只补缺
+- 旧插件状态文件改名留底，其余内容保持原样
 """
 
-import shutil
 import tomllib
 from pathlib import Path
 from typing import Any
 
-from ..plugin_state import PLUGINS_BLOCK_KEY, StateKeys, save_state
-from ..profile_env import INSTANCE_PROFILE_NAME, read_profile_file
-from ._runner import MigrationInstance
+from finshin_sdk.migration import MigrationInstance
 
 _AI_DATA = ("plugin.AI", "data")
 _CORE_DATA = ("core", "data")
@@ -30,9 +27,12 @@ _MAPPING: tuple[tuple[str, str, str], ...] = (
 
 _OLD_SECTIONS = tuple(old for old, _, _ in _MAPPING)
 
-# 旧插件状态文件与备份后缀
+# 旧插件状态文件与自描述文件里的历史字面量
 _OLD_STATE_NAME = "plugins.toml"
-_BACKUP_SUFFIX = ".bak"
+_PROFILE_NAME = "profile.json"
+_PLUGINS_BLOCK = "plugins"
+_ENABLED_KEY = "enabled"
+_CATALOG_KEY = "catalog"
 
 
 def matches(instance: MigrationInstance) -> bool:
@@ -49,19 +49,18 @@ def apply(instance: MigrationInstance) -> tuple[bool, list[str]]:
     notes: list[str] = []
     moved = _move_core_data(instance.document, notes)
     moved = _move_bare_sections(instance.document, notes) or moved
-    moved = _move_plugin_state(instance.root, notes) or moved
+    moved = _move_plugin_state(instance, notes) or moved
     return moved, notes
 
 
 def _has_bare_sections(document: dict[str, Any]) -> bool:
-    """顶层还留着旧段、且来源块位置没被占成别的形状"""
+    """顶层还留着旧段，且 source 缺省或已是表列表"""
     if "source" in document and not isinstance(document["source"], list):
         return False
     return any(isinstance(document.get(old), dict) for old in _OLD_SECTIONS)
 
 
 def _has_core_data(document: dict[str, Any]) -> bool:
-    """来源块里留着 core.data"""
     blocks = document.get("source")
     if not isinstance(blocks, list):
         return False
@@ -129,7 +128,6 @@ def _merge_section(
 
 
 def _find_block(blocks: list[Any], source: str) -> dict[str, Any] | None:
-    """按身份码找已有来源块"""
     for element in blocks:
         if isinstance(element, dict) and str(element.get("id", "")) == source:
             return element
@@ -152,22 +150,22 @@ def _merge_missing(
             notes.append(f"  {path}.{key} 新段已有值，旧值不采用")
 
 
-def _move_plugin_state(root: Path, notes: list[str]) -> bool:
+def _move_plugin_state(instance: MigrationInstance, notes: list[str]) -> bool:
     """把旧插件状态搬进自描述文件，交出是否动过
 
-    - 自描述文件读不出即两者都不动
-    - 写盘失败不动旧文件
+    - 自描述文件读不出时旧文件与内容保持原样
+    - 自描述文件已有状态块时旧文件改名留底
+    - 写盘失败时旧文件保持原样
     """
-    old = root / _OLD_STATE_NAME
+    old = instance.root / _OLD_STATE_NAME
     if not old.is_file():
         return False
-    profile = root / INSTANCE_PROFILE_NAME
-    data = read_profile_file(profile)
+    data = instance.read_profile()
     if not data:
-        notes.append(f"{INSTANCE_PROFILE_NAME} 读不出，插件状态未动")
+        notes.append(f"{_PROFILE_NAME} 读不出，插件状态未动")
         return False
 
-    if PLUGINS_BLOCK_KEY in data:
+    if _PLUGINS_BLOCK in data:
         notes.extend(_retired(old, "插件状态新位置已有值，旧文件改名留底"))
         return True
 
@@ -177,28 +175,23 @@ def _move_plugin_state(root: Path, notes: list[str]) -> bool:
         notes.append(f"{_OLD_STATE_NAME} 读不出，未动（{e}）")
         return False
 
-    raw = document.get(StateKeys.ENABLED, [])
+    raw = document.get(_ENABLED_KEY, [])
     enabled = [str(item) for item in raw] if isinstance(raw, list) else []
-    catalog = str(document.get(StateKeys.CATALOG, ""))
+    catalog = str(document.get(_CATALOG_KEY, ""))
 
-    backup = profile.with_name(profile.name + _BACKUP_SUFFIX)
     try:
-        if not backup.exists():
-            shutil.copyfile(profile, backup)
-        save_state(profile, enabled, catalog)
-    except OSError as e:
+        instance.write_plugin_state(enabled, catalog)
+    except (OSError, ValueError) as e:
         notes.append(f"插件状态未写盘（{e}）")
         return False
 
-    notes.extend(
-        _retired(old, f"插件状态已并进 {INSTANCE_PROFILE_NAME}，旧文件改名留底")
-    )
+    notes.extend(_retired(old, f"插件状态已并进 {_PROFILE_NAME}，旧文件改名留底"))
     return True
 
 
 def _retired(old: Path, done: str) -> list[str]:
-    """旧文件改名留底，改名失败时那句「改名留底」不写"""
-    target = old.with_name(old.name + _BACKUP_SUFFIX)
+    """旧文件改名留底，改名失败时交错误说明"""
+    target = old.with_name(old.name + ".bak")
     try:
         target.unlink(missing_ok=True)
         old.rename(target)

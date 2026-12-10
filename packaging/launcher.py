@@ -1,10 +1,10 @@
 """发布包启动器
 
 - 首次启动自动安装嵌入式 Python 与核心依赖，使用随包 uv
-- 启动时按包内清理清单卸载已删依赖的旧残留
+- 启动时按包内清理清单卸载旧依赖残留
 - 启动前比对在线版本页，确认后整包升级并保留用户资产
 - 升级后拉起新版启动器，新版取得引导锁后旧进程退出
-- 拉起主程序前按形状给 instances 下每份配置跑随包迁移脚本
+- 拉起主程序前给 instances 下每份实例跑随包迁移计划
 - 弹窗、控制台、运行环境、升级、换壳按域拆入 launch 子包
 """
 
@@ -47,20 +47,45 @@ def _root_dir() -> Path:
     return Path(sys.executable).resolve().parent
 
 
-def _migrate_instances(root: Path) -> None:
+def _migrate_instances(root: Path) -> bool:
     """扫 instances 下每份实例配置，交给迁移执行器
 
+    - 同名文件冲突走原生三键框
+    - 冲突按停或覆盖失败即停下启动，返回 False
     - 有迁移或失败说明才开控制台，等待由主流程统一收口
     """
-    from system.migrations import run_all
+    from system import MigrationAborted, run_all
 
     lines: list[str] = []
-    run_all(root / "instances", report=lines.append)
+    try:
+        run_all(
+            root / "instances",
+            report=lines.append,
+            resolve_conflict=_resolve_conflict,
+        )
+    except MigrationAborted as e:
+        dialogs.info(str(e))
+        return False
     if not lines:
-        return
+        return True
     console.open_console()
     for line in lines:
         print(line)
+    return True
+
+
+def _resolve_conflict(_name: str, _ledger: str, old: str, new: str) -> str:
+    """弹原生三键框问同名文件怎么处理"""
+    from skin.messages import MigrationMessage
+    from system import ConflictDecision
+
+    text = MigrationMessage.CONFLICT_BODY.format(old=old, new=new)
+    answer = dialogs.ask_yes_no_cancel(text)
+    if answer is dialogs.Answer.YES:
+        return ConflictDecision.OVERWRITE
+    if answer is dialogs.Answer.NO:
+        return ConflictDecision.KEEP_NEW
+    return ConflictDecision.ABORT
 
 
 def _launch(root: Path) -> None:
@@ -94,7 +119,8 @@ def main() -> None:
     shell.apply_shell_update(root)
     runtime.ensure_runtime(root)
     attach_runtime_site(root)
-    _migrate_instances(root)
+    if not _migrate_instances(root):
+        return
     if console.is_open():
         console.hold_console("以上为启动前的处理结果，按回车继续…")
     update.check_update(root)

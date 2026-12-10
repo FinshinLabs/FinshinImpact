@@ -16,7 +16,7 @@
 
 ## 🚀 快速开始<a id="快速开始"></a>
 
-1. **下载**：取最新的 `FinshinImpact-vX.Y.Z.zip`。[国内镜像 1](https://gh-proxy.com/https://github.com/FinshinLabs/FinshinImpact/releases) ｜ [国内镜像 2](https://ghproxy.net/https://github.com/FinshinLabs/FinshinImpact/releases)。
+1. **下载**：取最新的 `FinshinImpact-X.Y.Z.zip`。[国内镜像 1](https://gh-proxy.com/https://github.com/FinshinLabs/FinshinImpact/releases) ｜ [国内镜像 2](https://ghproxy.net/https://github.com/FinshinLabs/FinshinImpact/releases)。
 2. **解压**：任意可写目录，如 `D:\FinshinImpact`。
 3. **首启**：双击 `FinshinImpact\FinshinImpact.exe`，自动取接口包并装好运行环境，期间保持联网。
 4. **新建实例**：点"新建"，下拉"平台"菜单选择，根据提示填写平台所需配置。没装过平台的先点"管理平台组件"，按需安装。
@@ -68,26 +68,26 @@
 
 旧写法的配置段与 `plugins.toml` 的插件状态在启动时自动搬进新位置，搬之前留 `.bak`。下面只列要手动处理的事。
 
-### v1.0.0-alpha.7.dev9
+### 1.0.0-alpha.7.dev9
 
 - 接口包首启自动换到 0.3.0。到"环境维护"里的"管理平台组件"把 Telegram 适配器更新到 0.3.0，0.2.x 与这一版的接口件不兼容。
 - 自己写过外部插件的人才要动：同目录 `plugin.toml` 不再读取，标题、说明、资源与帮助搬进 `declaration.py`，名字、依赖与 `finshin-sdk` 区间写进 `pyproject.toml`。逐项改法见 [从 dev4 及更早的写法改过来](docs/development.md#从-dev4-及更早的写法改过来)。
 
-### v1.0.0-alpha.7.dev8 及更早
+### 1.0.0-alpha.7.dev8 及更早
 
 - dev6：仓库搬到组织 `FinshinLabs`，旧包里的版本页地址已取不到：手动下新包覆盖解压即可，配置、记录、库与日志都在 `instances\`，不受影响。
 - dev5：解压件不再自带平台适配器，首次建实例要先在平台下拉右侧"管理平台组件"里在线装一只，装的过程保持联网。已有实例的配置、记录与库都不动。
 - dev4：自己写过插件或适配器的人才要动：入口写法、取用来源和动作名都换了。
 - dev1 与 dev2：没改动过人设正文的实例自动跟新版模板，升级后第一条消息清空上下文与 `data\ai\records\` 记录，要留存先自行备份。
 
-### v1.0.0-alpha.6 及更早
+### 1.0.0-alpha.6 及更早
 
 - 实例目录分隔符统一成点号，`instances\tg-<id>` 要改成 `instances\tg.<id>`，不改名列不出该实例。
 - 库进 `db\`、记录进 `data\ai\records\`、帮助图进 `data\help\`，程序不动也不删旧的 `data\ai_records\`。要留记录就把 `data\ai_records\` 的 `.md` 挪进 `data\ai\records\`，之后自行删掉 `data\ai_records\`。
 - 记录改按窗口存，一群一份、一私聊一份。按人分的旧文件不再读写，要留自行合并。授权名单改按用户在本平台的 id 记，上一版存的名单不再命中，主人要重新 `/grant` 一遍。
 - 人设文件搬进 `persona\`，根目录旧的 `persona.md` 与 `.persona.base` 不再被读取，自定义正文要自己挪成 `persona\persona.md`。面板撤掉"超时（秒）"与"全局设置"整页，`config.toml` 里留下的 `[global]` 段不再被读取，下次保存配置即写掉。
 
-### v1.0.0-alpha.4 及更早
+### 1.0.0-alpha.4 及更早
 
 - 自动升级过来首次启动会刷一段 `uv pip uninstall` 报错并弹"依赖安装失败"，属旧启动器拿着作废的清理清单空跑，再双击一次即正常。
 - 更早的旧装机连不上自动升级链，只能手动整包：先备份根目录 `config.toml` 与 `instances\`，删旧目录再解压新包，缺的配置按 [快速开始](#快速开始) 里的"建实例"重填一遍。

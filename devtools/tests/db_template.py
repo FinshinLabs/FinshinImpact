@@ -9,7 +9,8 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from data import close_all, get_connection, run_migrations
+from data import apply_schema, close_all, get_connection
+from system import run_database
 
 _template: Path | None = None
 
@@ -30,7 +31,7 @@ async def _build_template() -> Path:
     backups.mkdir()
     db = root / "bot.db"
     conn = await get_connection(db)
-    await run_migrations(conn, db, backups)
+    await run_database(conn, db, backups, apply_schema)
     await conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     await close_all()
     wal = Path(f"{db}-wal")

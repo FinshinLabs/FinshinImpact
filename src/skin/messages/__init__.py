@@ -8,6 +8,7 @@ from ._check import CheckMessage as CheckMessage
 from ._config import ConfigMessage as ConfigMessage
 from ._dialog import DialogMessage as DialogMessage
 from ._engine import EngineMessage as EngineMessage
+from ._migration import MigrationMessage as MigrationMessage
 from ._misc import (
     MiscMessage as MiscMessage,
     ToolbarKey as ToolbarKey,

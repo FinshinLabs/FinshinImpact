@@ -61,6 +61,9 @@ class _NullPort(InteractionPort):
     async def probe_existence(self, target: MessageRefDTO) -> bool:
         return True
 
+    async def fetch_media(self, ref: MessageRefDTO) -> tuple[str, ...]:
+        return ()
+
 
 class _StubLedger:
     """记账路径用的占位账本，只留下调用序列"""

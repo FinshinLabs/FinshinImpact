@@ -38,7 +38,7 @@
 - 适配器与插件发版只在子仓，本体发布链不含它们的版本：
   - 插件 wheel 必须含 `<包名>/entry.py` 与 `<包名>/declaration.py`，包名由项目名连字符换下划线推出，缺任一不发。
   - release 附件只放 wheel，正文不写下载直链，直链与指纹取 GitHub 记在 wheel 附件上的值，release 建完即定稿，旧版附件不撤。
-  - 正文标题行写 `🐳 仓名-v版本号`，其下空一行直接铺条目，不带段名行，末条写"要求接口包 `finshin-sdk>=X1.Y1.Z1,<X2.Y2.Z2`。"，随版本只换数字。
+  - 正文标题行写 `🐳 仓名-版本号`，其下空一行直接铺条目，不带段名行，末条写"要求接口包 `finshin-sdk>=X1.Y1.Z1,<X2.Y2.Z2`。"，随版本只换数字。
 - 在线目录由本体 Pages 工作流按账号下各仓声明聚合，与版本页一起部署，子仓单独发版后最长等本体一次 push 或每日定时重建，"工作区干净"算本体与每只子仓。
 
 ## CHANGELOG
@@ -87,7 +87,7 @@
 
 ### scope 与分组
 
-- scope 用模块域小写，取它改的那块的名字，`docs`、`style`、`test`、`build` 可省，其余必带，一组提交为一个主题，不按文件凑数，同主题跨层合为一组，发布定稿单独一笔 `build(release): vX.Y.Z 发布定稿`，只含 CHANGELOG 归段与 pyproject 版本号。
+- scope 用模块域小写，取它改的那块的名字，`docs`、`style`、`test`、`build` 可省，其余必带，一组提交为一个主题，不按文件凑数，同主题跨层合为一组，发布定稿单独一笔 `build(release): X.Y.Z 发布定稿`，只含 CHANGELOG 归段与 pyproject 版本号。
 
 ## 构建 zip
 
@@ -98,13 +98,13 @@
 定稿提交上先附注 tag（不推），构建与实测通过后再推：
 
 ```powershell
-git tag -a vX.Y.Z -m "Release vX.Y.Z: 关键词一，关键词二，关键词三"
+git tag -a X.Y.Z -m "Release X.Y.Z: 关键词一，关键词二，关键词三"
 ```
 
 实测通过后推送：
 
 ```powershell
-git push origin main vX.Y.Z
+git push origin main X.Y.Z
 ```
 
 - 摘要用逗号分隔的功能关键词，3 个上下，打在发布定稿提交上，不追打历史提交，重写历史后按定稿笔标题重打全部 tag。
@@ -119,7 +119,7 @@ git push origin main vX.Y.Z
 | 有新功能 | minor（1.0.0 → 1.1.0） |
 | 破坏性行为变更 | major（1.0.0 → 2.0.0） |
 
-- 预发布阶段取 `alpha`、`beta`、`rc` 之一，写作 `X.Y.Z-<阶段>.N`，实录段再缀 `.devM`，写作 `X.Y.Z-<阶段>.N.devM`，三种串在 CHANGELOG 版本段、tag、产物名与 pyproject 版本号全程同形，只差 tag 与产物名前那个 `v`。
+- 预发布阶段取 `alpha`、`beta`、`rc` 之一，写作 `X.Y.Z-<阶段>.N`，实录段再缀 `.devM`，写作 `X.Y.Z-<阶段>.N.devM`，同一条版本串在 CHANGELOG 版本段、tag、产物名与 pyproject 版本号里逐字相同。
 
 ## Release
 
@@ -127,21 +127,21 @@ git push origin main vX.Y.Z
 
 发布在 GitHub 网页端操作，按序：
 
-- 进仓库 [Releases](https://github.com/FinshinLabs/FinshinImpact/releases)，Draft a new release，选推送上来的 tag `vX.Y.Z`。
+- 进仓库 [Releases](https://github.com/FinshinLabs/FinshinImpact/releases)，Draft a new release，选推送上来的 tag `X.Y.Z`。
 - 填正文，形状见 [首发正文](#首发正文发布日带-zip) 与 [旧版收敛](#旧版收敛不带-zip)，选上一版 tag 并点 **Generate release notes**，再 Publish。
 
 ### 正文与比较链接
 
-- 正文条目从 CHANGELOG 对应版本段提炼改写，段名行与下载直链行不带句号，比较链接由 Generate release notes 生成，形状 `**Full Changelog**: https://github.com/FinshinLabs/FinshinImpact/compare/v<上一版>...v<X.Y.Z>`。
+- 正文条目从 CHANGELOG 对应版本段提炼改写，段名行与下载直链行不带句号，比较链接由 Generate release notes 生成，形状 `**Full Changelog**: https://github.com/FinshinLabs/FinshinImpact/compare/<上一版>...<X.Y.Z>`。
 - 正式号取上一个**正式号**，覆盖整条预发布线，dev 取紧邻上一个号，只覆盖这一次增量，首版没有上一版 tag，比较链接那行写本版 tag 的提交链接。
 
 ### 首发正文（发布日，带 zip）
 
 ```text
-🐳 FinshinImpact-vX.Y.Z
+🐳 FinshinImpact-X.Y.Z
 
-- 国内加速1：https://gh-proxy.com/https://github.com/FinshinLabs/FinshinImpact/releases/download/vX.Y.Z/FinshinImpact-vX.Y.Z.zip
-- 国内加速2：https://ghproxy.net/https://github.com/FinshinLabs/FinshinImpact/releases/download/vX.Y.Z/FinshinImpact-vX.Y.Z.zip
+- 国内加速1：https://gh-proxy.com/https://github.com/FinshinLabs/FinshinImpact/releases/download/X.Y.Z/FinshinImpact-X.Y.Z.zip
+- 国内加速2：https://ghproxy.net/https://github.com/FinshinLabs/FinshinImpact/releases/download/X.Y.Z/FinshinImpact-X.Y.Z.zip
 
 变化
 - 条目一（用户视角，2~5 条）。
@@ -160,7 +160,7 @@ git push origin main vX.Y.Z
 被取代的旧版只删发布包、留条目，正文不写下载行，GitHub 每条 release 页自动挂 `Source code (zip)` 与 `Source code (tar.gz)`：
 
 ```text
-🐳 FinshinImpact-vX.Y.Z
+🐳 FinshinImpact-X.Y.Z
 
 变化
 - 条目一。
@@ -169,7 +169,7 @@ git push origin main vX.Y.Z
 注意
 - 条目一。
 
-**Full Changelog**: https://github.com/FinshinLabs/FinshinImpact/compare/v<上一版>...vX.Y.Z
+**Full Changelog**: https://github.com/FinshinLabs/FinshinImpact/compare/<上一版>...<X.Y.Z>
 ```
 
 ⚠️**删发布包不可逆**。

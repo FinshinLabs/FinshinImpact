@@ -24,9 +24,7 @@ from services.adapter_catalog import ReleaseRow
 from services.env_setup import _wheel_fetch as _rel_mod
 
 _WHEEL = "finshin_adapter_tg-9.9.9-py3-none-any.whl"
-_OFFICIAL = (
-    f"https://example.invalid/FinshinAdapterTG/releases/download/v9.9.9/{_WHEEL}"
-)
+_OFFICIAL = f"https://example.invalid/FinshinAdapterTG/releases/download/9.9.9/{_WHEEL}"
 _MIRROR = "https://gh-proxy.com/"
 _MIRROR2 = "https://ghproxy.net/"
 _BODIES = b"wheel bytes for tests"

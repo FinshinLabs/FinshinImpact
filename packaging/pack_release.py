@@ -33,15 +33,15 @@ def check_release() -> None:
 
     version = local_version(ROOT)
     tag_hit = subprocess.run(
-        ["git", "ls-remote", "--tags", "origin", f"v{version}"],
+        ["git", "ls-remote", "--tags", "origin", version],
         capture_output=True,
         text=True,
     ).stdout.strip()
-    zip_path = DIST / f"{APP_NAME}-v{version}.zip"
+    zip_path = DIST / f"{APP_NAME}-{version}.zip"
     local_size = zip_path.stat().st_size if zip_path.is_file() else 0
     local_digest = file_digest(zip_path) if local_size else ""
     checks = [
-        ("本地版本号", f"v{version}"),
+        ("本地版本号", version),
         ("git tag 远端", "已推送" if tag_hit else "缺失，先 push tag"),
         (
             "本地 zip",
@@ -61,7 +61,7 @@ def check_release() -> None:
 def refuse_tree_tag_mismatch(root: Path = ROOT) -> None:
     """构建前核工作树干净且 HEAD 树与版本 tag 的树相同"""
     version = local_version(root)
-    tag = f"v{version}"
+    tag = version
     status = subprocess.run(
         ["git", "status", "--porcelain"],
         cwd=root,

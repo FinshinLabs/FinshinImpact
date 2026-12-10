@@ -51,6 +51,9 @@ class _NullPort(InteractionPort):
     async def probe_existence(self, target: MessageRefDTO) -> bool:
         return True
 
+    async def fetch_media(self, ref: MessageRefDTO) -> tuple[str, ...]:
+        return ()
+
 
 def _ctx(
     user: str,

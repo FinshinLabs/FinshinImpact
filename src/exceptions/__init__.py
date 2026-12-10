@@ -32,6 +32,7 @@ from ._plugins import (
     PluginEntryError as PluginEntryError,
     PluginImportError as PluginImportError,
     PluginLoadError as PluginLoadError,
+    PluginMigrationError as PluginMigrationError,
     PluginMissingError as PluginMissingError,
     PluginRoleError as PluginRoleError,
     PluginsError as PluginsError,

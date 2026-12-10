@@ -140,6 +140,16 @@ class TestExternalImports(_TempPackage):
             )
         self.assertEqual(ctx.exception.target, "aiogram")
 
+    def test_host_migration_package_is_forbidden(self) -> None:
+        """外部件伸手宿主迁移包一样拦下"""
+        name = self._make(
+            "migration_tg",
+            {"__init__.py": "import migration\n"},
+        )
+        with self.assertRaises(AdapterImportError) as ctx:
+            check_external_imports("tg", name, AdapterImportError)
+        self.assertEqual(ctx.exception.target, "migration")
+
 
 class TestTestsDirIsSkipped(_TempPackage):
     """作者自己的用例不参与装载"""

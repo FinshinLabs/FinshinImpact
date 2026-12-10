@@ -5,7 +5,6 @@
 
 from ._repository import (
     GrantRepository as GrantRepository,
-    MediaRepository as MediaRepository,
     PrincipalRepository as PrincipalRepository,
     TaskRepository as TaskRepository,
 )

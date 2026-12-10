@@ -33,9 +33,9 @@ _BUNDLED_REPO = "FinshinLabs/FinshinBundledHelp"
 _SHA = "1" * 64
 _SDK_REQUIRES = ">=0.1.0,<0.2.0"
 _SDK_PIN = f"finshin-sdk{_SDK_REQUIRES}"
-_SDK_URL = f"https://example.invalid/{_SDK_REPO}/releases/download/v9.9.9/finshin_sdk-9.9.9-py3-none-any.whl"
-_TG_URL = f"https://example.invalid/{_TG_REPO}/releases/download/v9.9.9/finshin_adapter_tg-9.9.9-py3-none-any.whl"
-_PLUGIN_URL = f"https://example.invalid/{_PLUGIN_REPO}/releases/download/v9.9.9/finshin_plugin_demo-9.9.9-py3-none-any.whl"
+_SDK_URL = f"https://example.invalid/{_SDK_REPO}/releases/download/9.9.9/finshin_sdk-9.9.9-py3-none-any.whl"
+_TG_URL = f"https://example.invalid/{_TG_REPO}/releases/download/9.9.9/finshin_adapter_tg-9.9.9-py3-none-any.whl"
+_PLUGIN_URL = f"https://example.invalid/{_PLUGIN_REPO}/releases/download/9.9.9/finshin_plugin_demo-9.9.9-py3-none-any.whl"
 
 
 def _decl(
@@ -80,7 +80,7 @@ def _release(
 ) -> dict[str, Any]:
     """把一份最新 release 的附件表回结构"""
     return {
-        "tag_name": "v9.9.9",
+        "tag_name": "9.9.9",
         "assets": [_asset(distribution, "9.9.9", url, digest)],
     }
 
@@ -88,17 +88,17 @@ def _release(
 def _older(
     distribution: str, version: str, digest: str = f"sha256:{_SHA}"
 ) -> dict[str, Any]:
-    """一版旧 release，版本号只写在 wheel 文件名里"""
+    """一版旧 release，tag 与 wheel 文件名用同一版本串"""
     stem = distribution.replace("-", "_")
     name = f"{stem}-{version}-py3-none-any.whl"
 
     return {
-        "tag_name": f"v{version}",
+        "tag_name": version,
         "assets": [
             _asset(
                 distribution,
                 version,
-                f"https://example.invalid/releases/download/v{version}/{name}",
+                f"https://example.invalid/releases/download/{version}/{name}",
                 digest,
             )
         ],
@@ -213,16 +213,26 @@ class TestGenCatalog(unittest.TestCase):
             _older("finshin-adapter-tg", "7.7.7"),
         ]
         table = self._both(listed)
-        table[_decl_at(_TG_REPO, "v8.8.8")] = _decl(
+        table[_decl_at(_TG_REPO, "8.8.8")] = _decl(
             "finshin-adapter-tg", ("finshin-sdk>=0.0.9,<0.1.0",)
         )
-        table[_decl_at(_TG_REPO, "v7.7.7")] = _decl(
+        table[_decl_at(_TG_REPO, "7.7.7")] = _decl(
             "finshin-adapter-tg", ("finshin-sdk>=0.0.5,<0.0.9",)
         )
         text = self._build(table, self._two())
 
         self.assertEqual(text.count('sdk_requires = ">=0.0.9,<0.1.0"'), 1)
         self.assertEqual(text.count('sdk_requires = ">=0.0.5,<0.0.9"'), 1)
+
+    def test_older_version_comes_from_wheel_name(self) -> None:
+        """旧版版本号取 wheel 文件名，tag 名不参与"""
+        older = _older("finshin-adapter-tg", "8.8.8")
+        older["tag_name"] = "8.8.7"
+        table = self._both([_release("finshin-adapter-tg", _TG_URL), older])
+        text = self._build(table, self._two())
+
+        self.assertIn('version = "8.8.8"', text)
+        self.assertNotIn('version = "8.8.7"', text)
 
     def test_older_tag_without_declaration_keeps_version(self) -> None:
         """老 tag 的声明读不出即少一个键，这一版照进目录也不报错"""
@@ -231,7 +241,7 @@ class TestGenCatalog(unittest.TestCase):
             _older("finshin-adapter-tg", "0.1.0"),
         ]
         table = self._both(listed)
-        table[_decl_at(_TG_REPO, "v0.1.0")] = None
+        table[_decl_at(_TG_REPO, "0.1.0")] = None
         text = self._build(table, self._two())
 
         self.assertEqual(text.count("[[adapter.versions]]"), 2)
@@ -373,7 +383,7 @@ class TestGenCatalog(unittest.TestCase):
     def test_missing_wheel_raises(self) -> None:
         """发过版却取不到 wheel 即报错，不出半截目录"""
         table = self._both()
-        table[f"{_TG_REPO}/releases/latest"] = {"tag_name": "v9.9.9", "assets": []}
+        table[f"{_TG_REPO}/releases/latest"] = {"tag_name": "9.9.9", "assets": []}
         with self.assertRaises(RuntimeError) as caught:
             self._build(table, self._two())
 
@@ -401,7 +411,7 @@ class TestGenCatalog(unittest.TestCase):
         listed.append(_older("finshin-plugin-demo", "8.8.8"))
         table = self._both()
         table.update(self._plugin_table(listed))
-        table[_decl_at(_PLUGIN_REPO, "v8.8.8")] = _decl(
+        table[_decl_at(_PLUGIN_REPO, "8.8.8")] = _decl(
             "finshin-plugin-demo", ("finshin-sdk>=0.0.9,<0.1.0",)
         )
         text = self._build_plugins(table, [*self._two(), _repo(_PLUGIN_REPO)])

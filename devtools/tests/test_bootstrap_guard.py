@@ -6,6 +6,7 @@
 - 入口脚本那层兜底：主程序导入之前就炸也弹一句再退出
 - 身份码未落定时引导段各窗导入不碰实例路径
 - 同身份实例在跑时引导段按冲突退出，不迁移也不结算
+- 插件配置迁移按启用集跑在当前平台适配器之前，失败按档处理
 """
 
 import os
@@ -13,6 +14,7 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 SRC_DIR = Path(__file__).resolve().parents[2] / "src"
@@ -20,6 +22,7 @@ if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
 from bootstrap import _slot as slot
+from system import PluginMigrationFailure
 from system.native_dialog import describe
 from system.startup_guard import startup_guard
 
@@ -265,6 +268,90 @@ class SlotLockConflict(unittest.TestCase):
             calls,
             [("lock", ""), ("migrate", "tg.000001"), ("settle", "tg.000001")],
         )
+
+
+class PluginConfigMigrationEntry(unittest.TestCase):
+    """引导层插件配置迁移的调用顺序与失败档位"""
+
+    def test_calls_and_failure_tiers(self) -> None:
+        """配置迁移先按启用集跑插件，再跑当前平台适配器"""
+        instance = Path("inst")
+
+        def manifest(name: str, *, bundled: bool = False) -> SimpleNamespace:
+            return SimpleNamespace(
+                name=name, entry=f"finshin_bundled_{name}", bundled=bundled
+            )
+
+        def adapter() -> SimpleNamespace:
+            return SimpleNamespace(platform="tg", entry="finshin_adapter_tg")
+
+        def run(
+            manifests: list[SimpleNamespace],
+            with_adapter: bool,
+            failing: str,
+        ) -> tuple[list[tuple[str, Path, Path]], bool]:
+            calls: list[tuple[str, Path, Path]] = []
+
+            def fake_run(
+                short: str,
+                root: Path,
+                instance_root: Path,
+                resolve_conflict: object = None,
+            ) -> None:
+                calls.append((short, root, instance_root))
+                if failing == short:
+                    raise PluginMigrationFailure()
+
+            adapters = {"tg": adapter()} if with_adapter else {}
+            with (
+                patch.object(slot, "profile_dir", lambda code: instance),
+                patch(
+                    "services.env_setup.deps_startup.target_manifests",
+                    lambda code: manifests,
+                ),
+                patch(
+                    "services.adapter_manifest.load_adapter_manifests",
+                    lambda: adapters,
+                ),
+                patch("finshin_sdk.domain.platform_of_key", lambda key: "tg"),
+                patch.object(
+                    slot,
+                    "_package_dir",
+                    lambda entry: Path("pkg") / entry,
+                ),
+                patch("system.run_plugin_config", side_effect=fake_run),
+            ):
+                try:
+                    slot._migrate_plugin_configs("tg.000001", None)
+                except PluginMigrationFailure:
+                    return calls, True
+            return calls, False
+
+        with self.subTest(tier="order"):
+            calls, raised = run([manifest("probe")], True, "")
+            self.assertFalse(raised)
+            self.assertEqual(
+                calls,
+                [
+                    ("probe", Path("pkg/finshin_bundled_probe/migration"), instance),
+                    ("adapter.tg", Path("pkg/finshin_adapter_tg/migration"), instance),
+                ],
+            )
+
+        with self.subTest(tier="bundled"):
+            calls, raised = run([manifest("bundle", bundled=True)], False, "bundle")
+            self.assertTrue(raised)
+            self.assertEqual([call[0] for call in calls], ["bundle"])
+
+        with self.subTest(tier="external"):
+            calls, raised = run([manifest("probe")], True, "probe")
+            self.assertFalse(raised)
+            self.assertEqual([call[0] for call in calls], ["probe", "adapter.tg"])
+
+        with self.subTest(tier="adapter"):
+            calls, raised = run([], True, "adapter.tg")
+            self.assertTrue(raised)
+            self.assertEqual([call[0] for call in calls], ["adapter.tg"])
 
 
 class LaunchCardCleanup(unittest.TestCase):

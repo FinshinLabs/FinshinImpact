@@ -49,15 +49,15 @@ class BuildTreeGuardCase(unittest.TestCase):
         return done.stdout.strip()
 
     def test_clean_tree_matches_tag(self) -> None:
-        self._git("tag", f"v{_VERSION}")
+        self._git("tag", _VERSION)
         output = io.StringIO()
         with redirect_stdout(output):
             pack_release.refuse_tree_tag_mismatch(self.root)
-        self.assertIn(f"v{_VERSION}", output.getvalue())
+        self.assertIn(_VERSION, output.getvalue())
         self.assertIn("核对通过", output.getvalue())
 
     def test_dirty_tracked_file_stops_build(self) -> None:
-        self._git("tag", f"v{_VERSION}")
+        self._git("tag", _VERSION)
         self.tracked.write_text("VALUE = 2\n", encoding="utf-8")
         output = io.StringIO()
         with redirect_stdout(output), self.assertRaises(SystemExit) as ctx:
@@ -68,7 +68,7 @@ class BuildTreeGuardCase(unittest.TestCase):
     def test_missing_tag_stops_build(self) -> None:
         with self.assertRaises(SystemExit) as ctx:
             pack_release.refuse_tree_tag_mismatch(self.root)
-        self.assertIn(f"v{_VERSION}", str(ctx.exception))
+        self.assertIn(_VERSION, str(ctx.exception))
         self.assertIn("先 fetch 或先打 tag", str(ctx.exception))
 
 

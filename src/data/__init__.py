@@ -1,14 +1,13 @@
 """数据层门面
 
-- 代发迁移、连接与仓储装配
+- 代发建表、连接与仓储装配
 """
 
-from ._migrations import (
-    fail_dead_tasks as fail_dead_tasks,
-    run_migrations as run_migrations,
-)
+from ._dead_tasks import fail_dead_tasks as fail_dead_tasks
+from ._schema import apply_schema as apply_schema
 from ._sqlite import (
     Repositories as Repositories,
+    SqliteMessageStore as SqliteMessageStore,
     build_repositories as build_repositories,
     close_all as close_all,
     get_connection as get_connection,

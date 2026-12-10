@@ -69,10 +69,8 @@ class PackLayout:
 
 # 版本信息网页
 _PAGES_PYPROJECT_URL = f"{_PAGES_HOST}/{_MAIN_REPO}/{PROJECT_MANIFEST_FILE}"
-_RELEASE_API_URL = API_HOST + f"/repos/{_ACCOUNT}/{_MAIN_REPO}/releases/tags/v{{ver}}"
-_SDK_RELEASE_API_URL = (
-    API_HOST + f"/repos/{_ACCOUNT}/{_SDK_REPO}/releases/tags/v{{ver}}"
-)
+_RELEASE_API_URL = API_HOST + f"/repos/{_ACCOUNT}/{_MAIN_REPO}/releases/tags/{{ver}}"
+_SDK_RELEASE_API_URL = API_HOST + f"/repos/{_ACCOUNT}/{_SDK_REPO}/releases/tags/{{ver}}"
 _API_USER_AGENT = "Python-Script"  # GitHub API 认 UA，缺头即拒
 
 # 附件自报指纹的取法，算法名与十六进制值以冒号分隔
@@ -85,14 +83,14 @@ _DOWNLOAD_MARK = "releases/download/"
 # 发布包下载地址，build 自检与启动器升级共用
 RELEASE_ZIP_URL = (
     DOWNLOAD_HOST
-    + f"/{_ACCOUNT}/{_MAIN_REPO}/releases/download/v{{ver}}/{APP_NAME}-v{{ver}}.zip"
+    + f"/{_ACCOUNT}/{_MAIN_REPO}/releases/download/{{ver}}/{APP_NAME}-{{ver}}.zip"
 )
 
 # 接口包发行件名与直链，版本由配置表钉死
 _SDK_WHEEL_NAME = "finshin_sdk-{ver}-py3-none-any.whl"
 SDK_RELEASE_URL = (
     DOWNLOAD_HOST
-    + f"/{_ACCOUNT}/{_SDK_REPO}/releases/download/v{{ver}}/{_SDK_WHEEL_NAME}"
+    + f"/{_ACCOUNT}/{_SDK_REPO}/releases/download/{{ver}}/{_SDK_WHEEL_NAME}"
 )
 
 

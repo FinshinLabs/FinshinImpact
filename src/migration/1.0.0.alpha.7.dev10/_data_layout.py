@@ -1,16 +1,14 @@
 """插件数据区与旧文件搬家
 
-- 旧 records/ 下的文件搬到 data/ai/records
-- 实例根 ai_no_reasoning.json 搬到 data/ai/cache
-- 旧 help/help.png 与 help.digest 搬到 data/help
-- 复制后逐字节比对，一致才删旧件，空旧目录顺手移除
-- 新位置已有同名件：内容一致删旧重复件，内容不同保留旧件并记一句
+- records/、ai_no_reasoning.json 与 help/ 搬到 data 下
+- 比对内容后才删旧件，空旧目录顺手移除
+- 新位置同名不同内容时保留旧件并记一句
 """
 
 import shutil
 from pathlib import Path
 
-from ._runner import MigrationInstance
+from finshin_sdk.migration import MigrationInstance
 
 # 旧位置
 _OLD_RECORDS = "records"
@@ -79,7 +77,7 @@ def _movable(old: Path, target: Path) -> bool:
 
 
 def _move_tree(old_dir: Path, new_dir: Path, root: Path, notes: list[str]) -> bool:
-    """只搬这一层文件，子目录不动"""
+    """只搬这一层文件，子目录保持原位"""
     if not old_dir.is_dir():
         return False
     moved = False
@@ -127,7 +125,7 @@ def _same_bytes(first: Path, second: Path) -> bool:
 
 
 def _remove_empty(folder: Path) -> None:
-    """搬空后的旧目录顺手移除，删不掉只留着"""
+    """搬空后的旧目录顺手移除，删不掉时保留"""
     try:
         if folder.is_dir() and not any(folder.iterdir()):
             folder.rmdir()

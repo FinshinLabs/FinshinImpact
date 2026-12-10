@@ -41,6 +41,38 @@ def target_manifests(code: str) -> list[PluginManifestDTO]:
     ]
 
 
+def settle_migration_failure(code: str, manifest: PluginManifestDTO) -> None:
+    """插件库迁移失败的落账
+
+    - 外部插件移出启用集并判死该只任务
+    - 随包插件只记报告，跳过本只
+    """
+    if manifest.bundled:
+        return
+    disable_one(code, manifest.name)
+    settle_disabled([manifest.name])
+
+
+def disable_one(code: str, name: str) -> bool:
+    """把该只移出启用集并写目录指纹
+
+    - 只删该只，不走 disable_failed 的整轮兜底
+    - 该只本不在启用集即不动盘
+    """
+    manifests = load_manifests()
+    if not manifests:
+        return False
+    enabled = load_instance_enabled(state_path_of(code), StateKeys.ENABLED)
+    if not enabled or name not in enabled:
+        return False
+    ordered = [manifest.name for manifest in manifests if manifest.name in enabled]
+    if name not in ordered:
+        return False
+    keep = [item for item in ordered if item != name]
+    save_state(state_path_of(code), keep, catalog_digest(manifests))
+    return True
+
+
 def disable_failed(code: str, failed: list[str]) -> list[str]:
     """把安装失败的启用插件移出启用集并落盘
 

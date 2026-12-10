@@ -51,7 +51,7 @@ def check_update(root: Path) -> None:
     remote = remote_version()
     if remote is None or Version(remote) <= Version(local):
         return
-    new_msg = f"新版本可用 v{local} -> v{remote}"
+    new_msg = f"新版本可用 {local} -> {remote}"
     if not _ask_upgrade(new_msg, remote):
         return
     console.open_console()
@@ -65,8 +65,8 @@ def check_update(root: Path) -> None:
 
     # 依赖清单已随包更新：重走安装检查，仅补装变动部分
     runtime.ensure_runtime(root)
-    print(f"已升级到 v{remote}")
-    dialogs.info(f"已升级到 v{remote}")
+    print(f"已升级到 {remote}")
+    dialogs.info(f"已升级到 {remote}")
 
     # 新壳当场换入并拉起，主程序抢锁后旧壳退场，用户无需关闭再打开
     shell.apply_shell_update(root, handoff=True)
@@ -94,11 +94,11 @@ def _print_changes(version: str) -> None:
     """打印指定版本的版本变化正文"""
     notes = remote_release_notes(version)
     if not notes:
-        print(f"未取到 v{version} 的发布说明，详情见 GitHub Releases 页")
+        print(f"未取到 {version} 的发布说明，详情见 GitHub Releases 页")
         console.hold_console()
         return
     print(notes)
-    console.hold_console(f"以上为 v{version} 的变化内容，按回车继续…")
+    console.hold_console(f"以上为 {version} 的变化内容，按回车继续…")
 
 
 def _apply_update(root: Path, version: str) -> bool:
@@ -112,7 +112,7 @@ def _apply_update(root: Path, version: str) -> bool:
     stage = root / "_update"
     try:
         # 下载：逐个镜像源，zip 校验通过才继续
-        print(f"下载 v{version} 发布包…")
+        print(f"下载 {version} 发布包…")
         shutil.rmtree(stage, ignore_errors=True)
         stage.mkdir(parents=True)
         zip_url = RELEASE_ZIP_URL.format(ver=version)

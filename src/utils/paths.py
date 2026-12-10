@@ -26,13 +26,13 @@ PLATFORM = _platform
 CONFIG_DIR = PROFILE_DIR / "config"
 CONFIG_FILE = CONFIG_DIR / "config.toml"
 
-# 宿主只用它搬运旧会话行，插件内部按 data_dir 自拼同一条路径
-AI_SESSION_DB = PROFILE_DIR / "data/ai/db/sessions.db"
-
 # 库按实例分库，路径由装配层取走注入存储层
 DB_DIR = PROFILE_DIR / "db"
 DB_FILE = DB_DIR / "bot.db"
 DB_BACKUP_DIR = DB_DIR / "backups"
+
+# 媒体缓存按实例分开，取图时按内容摘要落盘
+MEDIA_DIR = PROFILE_DIR / "data/media"
 
 # 日志按实例拆分，共用目录会互相污染且 GUI 打不开对应实例的记录
 LOGS_DIR = PROFILE_DIR / "logs"

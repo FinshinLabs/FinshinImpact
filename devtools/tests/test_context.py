@@ -72,6 +72,9 @@ class _RecordingPort(InteractionPort):
     async def probe_existence(self, target: MessageRefDTO) -> bool:
         return True
 
+    async def fetch_media(self, ref: MessageRefDTO) -> tuple[str, ...]:
+        return ()
+
 
 class TestHandlerContext(unittest.IsolatedAsyncioTestCase):
     """上下文便捷方法"""

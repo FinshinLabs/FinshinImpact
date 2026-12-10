@@ -43,7 +43,7 @@ FinshinImpact\
 python -m PyInstaller --version
 python packaging\build.py
 ```
-成功标志：末行打印 `完成：dist\FinshinImpact-vX.Y.Z.zip`。
+成功标志：末行打印 `完成：dist\FinshinImpact-X.Y.Z.zip`。
 
 ### 构建步骤
 
@@ -73,8 +73,11 @@ uv build finshin/plugin/demo --wheel
 ```
 
 - 适配器产物名形如 `finshin_adapter_tg-<版本>-py3-none-any.whl`，构建只核 `pyproject.toml` 钉死的接口包版本能走镜像从 GitHub release 取到且指纹一致，不把 wheel 打进发布包。
+- 有 `src/migration/` 的适配器，`pyproject.toml` 的 `packages` 列出 `<包名>.migration`，点号版本目录按带引号的包数据键收进 wheel，装了要能看到 `<包名>/migration/<版本>/__init__.py`。
+- 宿主发布包按 `src` 整树拷贝，`src/migration/` 与执行器一并带上，不单独打 wheel。
 - 插件产物名形如 `finshin_plugin_demo-<版本>-py3-none-any.whl`，模板随包进 `assets/`，测试目录不进 wheel。
-- 插件 wheel 必须含 `<包名>/entry.py` 与 `<包名>/declaration.py`，包名由项目名连字符换下划线推出，缺任一不发。内置件由发布构建逐只开包核这两项。
+- 插件 wheel 必须含 `<包名>/entry.py` 与 `<包名>/declaration.py`，包名由项目名连字符换下划线推出，缺任一不发。内置件由发布构建逐只开包核入口与声明，有迁移目录时另核登记表与每个登记版本门面。
+- 有 `src/migration/` 的插件，wheel 还须含 `<包名>/migration/__init__.py` 与每个登记版本目录的 `__init__.py`，点号版本目录按包数据收进 wheel。
 
 ## 在线目录
 

@@ -22,6 +22,7 @@ _BODY_ROOTS = frozenset(
         "core",
         "data",
         "exceptions",
+        "migration",
         "services",
         "skin",
         "system",

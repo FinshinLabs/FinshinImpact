@@ -14,6 +14,7 @@ from exceptions import (
     PluginEntryError,
     PluginImportError,
     PluginLoadError,
+    PluginMigrationError,
     PluginMissingError,
     PluginRoleError,
     PluginsError,
@@ -37,6 +38,7 @@ from finshin_sdk.domain import (
     PluginMark,
     is_own_action,
 )
+from system import PluginMigrationFailure, run_plugin_database
 from system.plugin_roster import PLUGIN_ENTRY_ATTR
 
 from ..config import SourceKind, source_identity
@@ -52,6 +54,12 @@ _logger = get_logger("Plugin")
 _PluginReport = list[tuple[PluginManifestDTO, PluginsError | None]]
 
 _LOADED: dict[str, BasePlugin] = {}
+
+# 每只插件每进程只跑一次库迁移，True 成功、False 失败
+_MIGRATED: dict[str, bool] = {}
+
+# 失败那次的异常，供同进程再加载时还原原因
+_MIGRATION_FAILURES: dict[str, BaseException] = {}
 
 _bundled_tools: BundledTools | None = None
 
@@ -79,8 +87,9 @@ def register_plugins(
     - 交回逐项报告，以及全部插件交出的常驻循环、动作清单与时机订阅
     - 未启用的插件不进报告
     - 必装插件加载失败直接上抛，可选插件失败把异常记进报告
+    - 迁移失败只记该只，随包插件也不整场上抛
     - 一条加载记录都没有时交回空报告，不当成加载失败
-    - 有记录但全部失败整体上抛
+    - 有记录、全部失败且至少一条非迁移失败才整体上抛
     """
     report: _PluginReport = []
     backgrounds: list[BackgroundLoop] = []
@@ -125,6 +134,10 @@ def register_plugins(
                 raise
             report.append((manifest, error))
 
+        except PluginMigrationError as e:
+            # 迁移失败只记该只，不因随包而整场上抛
+            report.append((manifest, e))
+
         except (PluginEntryError, PluginImportError, PluginRoleError) as e:
             if bundled:
                 raise
@@ -135,7 +148,11 @@ def register_plugins(
                 raise
             report.append((manifest, PluginLoadError(type(e).__name__)))
 
-    if success_count == 0 and report:
+    blocking = any(
+        error is not None and not isinstance(error, PluginMigrationError)
+        for _, error in report
+    )
+    if success_count == 0 and blocking:
         raise PluginsMissingError() from None
     return report, tuple(backgrounds), tuple(handlers), tuple(subscriptions)
 
@@ -157,6 +174,7 @@ def _load_plugin(manifest: PluginManifestDTO) -> BasePlugin:
     """导入包内固定模块并取固定入口属性
 
     - 外部件伸手本体内部、界面库或平台框架当场报错
+    - 入口导入前先跑插件库迁移，失败只伤该只
     - 入口属性缺失或不是 BasePlugin 子类即报错
     """
     check_external_imports(
@@ -166,6 +184,7 @@ def _load_plugin(manifest: PluginManifestDTO) -> BasePlugin:
         # 平台框架只许适配器引
         extra_forbidden=("aiogram",),
     )
+    _run_migration(manifest)
     module = importlib.import_module(f"{manifest.entry}.{PLUGIN_ENTRY_MODULE}")
     entry = getattr(module, PLUGIN_ENTRY_ATTR, None)
     if not isinstance(entry, type) or not issubclass(entry, BasePlugin):
@@ -175,6 +194,50 @@ def _load_plugin(manifest: PluginManifestDTO) -> BasePlugin:
     plugin = entry()
     plugin.declaration = manifest.declaration
     return plugin
+
+
+def _run_migration(manifest: PluginManifestDTO) -> None:
+    """每只插件每进程最多跑一次库迁移
+
+    - 成功即记账，后续加载跳过
+    - 失败先记账再上抛，同进程再加载直接抛，不重跑也不放行
+    - 包目录定位不到或没有迁移目录即跳过
+    """
+    state = _MIGRATED.get(manifest.name)
+    if state is True:
+        return
+    if state is False:
+        error = _MIGRATION_FAILURES.get(manifest.name)
+        _logger.debug(f"插件 {manifest.name} 迁移失败：{_failure_detail(error)}")
+        if error is None:
+            raise PluginMigrationError()
+        raise PluginMigrationError() from error
+
+    code_dir = plugin_code_dir(manifest)
+    if code_dir is None or not (code_dir / "migration" / "__init__.py").is_file():
+        _MIGRATED[manifest.name] = True
+        return
+
+    source = source_identity(SourceKind.PLUGIN, manifest.name)
+    data_dir = config_view(source, code_dir).data_dir
+    try:
+        run_plugin_database(manifest.name, code_dir / "migration", data_dir)
+    except PluginMigrationFailure as e:
+        _MIGRATED[manifest.name] = False
+        _MIGRATION_FAILURES[manifest.name] = e
+        _logger.debug(f"插件 {manifest.name} 迁移失败：{_failure_detail(e)}")
+        raise PluginMigrationError() from e
+    _MIGRATED[manifest.name] = True
+
+
+def _failure_detail(error: BaseException | None) -> str:
+    """取异常链最深一层，写明类别与原因"""
+    if error is None:
+        return "无异常链"
+    while error.__cause__ is not None:
+        error = error.__cause__
+    text = str(error)
+    return f"{type(error).__name__}: {text}" if text else type(error).__name__
 
 
 def _log_receipt(

@@ -12,7 +12,7 @@
 4. 安装依赖与开发工具：`uv sync --all-packages`，镜像源可自行配置。
 5. 启动：`python -m bootstrap`，先弹"选择机器人"，选定或新建实例后出现管理面板。
 6. 首次运行点"新建"，平台下拉只列本机装着适配器包的平台，装新的走下拉右侧"管理平台组件"，按提示填凭证即生成 `instances/<身份码>/`，启动后按配置向导填写。
-7. 实例目录含 `config/`（`config.toml`、迁移前备份 `.bak`、文件型配置项目录与 `pending.json`）、`profile.json`（凭证、主人 id、插件启用集与目录指纹）、`data/<插件>/`、`db/`（`bot.db` 与 `backups/`）、`logs/`，整体不进版本库。
+7. 实例目录含 `config/`（`config.toml`、宿主迁移备份 `.bak`、插件配置备份 `backups/`、文件型配置项目录与 `pending.json`）、`profile.json`（凭证、主人 id、插件启用集与目录指纹）、`data/<插件>/`、`data/media/`（取图缓存）、`db/`（`bot.db` 与 `backups/`）、`logs/`，整体不进版本库。
 8. 凭证存 `profile.json`，不进配置面板，改凭证走选实例窗的编辑入口。
 9. 身份码经环境变量 `FINSHINIMPACT_PROFILE` 传递，选窗在任何业务模块 import 前写入，发布包手动运行 `runtime\python.exe main.py` 也会先弹选择窗。
 10. `config/config.toml` 由本体按来源与配置项身份读写。文件型配置项的主文件、生效存档与模板戳放在 `config/<来源.段.键>/`。旧实例位置由迁移脚本读取，运行期不回落旧位置。
@@ -32,6 +32,24 @@
 4. 面板与运行时读环境里那只包，不重跑这步，版本号与行为还是旧源码。
 5. 更新跑 `git -C <挂载点> pull`，主仓 pull 不带动子仓，摘掉时连目录删除。
 6. 主仓不记子仓提交号，版本对齐看各自声明的版本号。
+
+## 迁移
+
+宿主迁移树分两处：版本目录在 `src/migration/`，执行器、TOML 渲染与门面在 `src/system/_migration_runner/`。对外入口仍是 `system.run_all`、`run_instance`、`run_database`，另有插件配置与私有库的 `run_plugin_config`、`run_plugin_database`。适配器只走 `run_plugin_config`。
+
+- 插件与适配器各有自己的 `src/migration/` 登记表与版本目录，宿主不代写。配置迁移在宿主 `run_instance` 之后、装配之前按启用集跑，适配器只跑当前平台那一只。
+
+- `src/migration/__init__.py` 是登记表，只列 `VERSIONS` 元组，顺序即执行顺序，登记串与目录名逐字一致。
+- 点号目录不能按包名导入，加载器按文件路径把版本目录接成包（`spec_from_file_location` 带 `submodule_search_locations`），门面与相对导入照常。
+- 迁移形状从 `finshin_sdk.migration` 取。每个版本目录一个 `__init__.py` 门面，内部脚本按功能取名。门面交 `MIGRATIONS`（配置与文件计划）、`ROOT_FILE_MIGRATIONS`（复杂配置与根档案脚本）与 `DATABASE_MIGRATIONS`（只含删除声明的 `DbPlan`），缺省空元组。根档案脚本交 `matches(instance)` 与 `apply(instance)`，后者回「有没有动成」与逐条说明。
+- 计划条目是 `ConfigChange` 与 `PathChange`。`ConfigChange` 按 `before`／`after` 地址判改名、删除或补值。改名只许同级，目标已有键与段优先，说明子表随段整块走，目标已有说明子表时以目标为准。补值只碰缺值或空值，可按目标段的键加 `requires_present`／`requires_absent` 条件。`notes` 与 `id` 是保留名。复杂段合并与自定义逻辑仍写根档案脚本。
+- 执行顺序：计划 → 根档案脚本 → 配置写回，库结构另行。不设版本账本。
+- 文件搬移先整份预检，同名不同内容交 Windows 三键框：是＝备份后覆盖，否＝保留新件，取消或关窗＝停下启动。备份从 `.bak` 起按 `.bak.1` 顺延。路径只许实例内相对写法，绝对路径、盘符、反斜杠与 `..` 即整份停下。
+- 对象是实例目录、`config.toml` 与实例库。配置写回前留 `config/config.toml.bak`，已有则保留首次那份。库结构先探声明目标，一个都不在即不备份、不删，直接按最新建表语句补表。有则整库备份到 `db/backups/`，按版本顺序一版一个事务，失败回滚。收尾按最新建表语句补表，建表归主仓数据层，插件私有库另归插件开库脚本。
+- 宿主计划形状不合规只跳过该实例，插件配置计划形状不合规按该只失败处理。冲突按停或覆盖前备份失败即停启动。根档案脚本单支出错这份实例整份停下，不再写回 `config.toml`，已写出的 `profile.json` 与已搬文件不回滚。库结构出错即停，此前版本各自提交，启动随之中断。
+- 发布启动器用 `run_all` 扫全部实例。源码直跑由 `src/bootstrap/_slot.py` 抢到实例锁后补本实例。两处都注入原生三键询问回调，正文共用 `MigrationMessage`。
+- 插件与适配器的配置迁移只按版本里的 `MIGRATIONS` 计划改表、搬文件。插件库迁移只读 `DATABASE_MIGRATIONS` 删除声明，适配器只跑配置迁移。配置与库迁移各记一笔每进程成败，配置失败即拦住该只的库迁移。
+- 插件私有库与配置迁移的写法见 [开发手册（插件作者）](development-plugin.md#私有库与迁移)。
 
 ## 新增规范扫描分节
 

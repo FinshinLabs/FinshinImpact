@@ -1,6 +1,6 @@
 """SQLite 存储门面
 
-- 代发连接入口与仓储装配
+- 代发连接入口、消息库与仓储装配
 """
 
 from ._connection import (
@@ -11,3 +11,4 @@ from ._factory import (
     Repositories as Repositories,
     build_repositories as build_repositories,
 )
+from ._message import SqliteMessageStore as SqliteMessageStore

@@ -11,6 +11,7 @@ root_packages =
     skin
     ui
     system
+    migration
 include_external_packages = True
 
 # core 不许引任何第三方库
@@ -49,6 +50,24 @@ forbidden_modules =
     cv2
     numpy
 
+# 迁移包不许引任何第三方库
+[importlinter:contract:migration-zero-deps]
+name = migration zero external dependencies
+type = forbidden
+source_modules =
+    migration
+forbidden_modules =
+    aiogram
+    PySide6
+    aiosqlite
+    httpx
+    playwright
+    tenacity
+    markdown
+    PIL
+    cv2
+    numpy
+
 # 除 ui 之外各层不许直接引 PySide6
 [importlinter:contract:ui-only-qt]
 name = Qt confined to the view layer
@@ -64,6 +83,7 @@ source_modules =
     skin
     data
     system
+    migration
 forbidden_modules =
     PySide6
 allow_indirect_imports = True
@@ -92,6 +112,7 @@ source_modules =
     system
     ui
     utils
+    migration
 forbidden_modules =
     aiogram
 allow_indirect_imports = True
@@ -109,9 +130,11 @@ layers =
     finshin_sdk._network
     finshin_sdk._task_queue
     finshin_sdk._steps
+    finshin_sdk._message_store
     finshin_sdk.contracts
     finshin_sdk._log
     finshin_sdk._link
+    finshin_sdk._media_cache
     finshin_sdk._atomic_write
     finshin_sdk._speaker
     finshin_sdk._describe
@@ -134,6 +157,7 @@ layers =
     core
     skin
     system
+    migration
     finshin_sdk
 
 # 引导窗那一段不许直接引 utils 与其他界面层

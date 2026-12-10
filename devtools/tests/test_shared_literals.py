@@ -183,7 +183,7 @@ class TestEndpoints(unittest.TestCase):
         wheel = f"finshin_sdk-{version}-py3-none-any.whl"
         official = (
             "https://github.com/FinshinLabs/FinshinSDK/releases/download/"
-            f"v{version}/{wheel}"
+            f"{version}/{wheel}"
         )
         self.assertEqual(pack_spec.SDK_RELEASE_URL.format(ver=version), official)
         mirrors = pack_spec.release_mirrors()

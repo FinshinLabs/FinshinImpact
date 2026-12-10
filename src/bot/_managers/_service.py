@@ -10,7 +10,7 @@ import asyncio
 from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING
 
-from exceptions import describe_error
+from exceptions import PluginMigrationError, describe_error
 from finshin_sdk import PlatformAssembly
 from finshin_sdk.contracts import (
     CapabilityCall,
@@ -78,6 +78,7 @@ class ServiceManager(BaseManager):
 
         self.logger.debug(EngineMessage.CREATING)
         parts, self._subscriptions = self._create_components()
+        await self._settle_migration_failures(parts.report)
         self._log_plugin_report(parts.report)
         configure_task_service(
             parts.queued_actions,
@@ -125,6 +126,28 @@ class ServiceManager(BaseManager):
         """按配置装配本实例平台的适配器、插件清单与时机订阅"""
         _, proxy = self._get_config()
         return assemble_platform(PLATFORM, proxy)
+
+    async def _settle_migration_failures(
+        self, report: Sequence[tuple[PluginManifestDTO, Exception | None]]
+    ) -> None:
+        """把迁移失败的插件落账
+
+        - 外部插件移出启用集并判死该只任务，随包插件只记报告
+        - 同步落账放线程里跑，避开运行中的事件循环
+        """
+        settled = [
+            (manifest, error)
+            for manifest, error in report
+            if isinstance(error, PluginMigrationError)
+        ]
+        if not settled:
+            return
+        from services.env_setup.deps_startup import settle_migration_failure
+        from system.profile_env import get_profile
+
+        code = get_profile()
+        for manifest, _ in settled:
+            await asyncio.to_thread(settle_migration_failure, code, manifest)
 
     def _log_plugin_report(
         self, report: Sequence[tuple[PluginManifestDTO, Exception | None]]

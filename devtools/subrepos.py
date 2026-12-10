@@ -10,20 +10,11 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
+from source_tree import is_pruned
+
 from finshin_sdk import PROJECT_MANIFEST_FILE
 
 _MOUNT_ROOT = "finshin"
-
-# 构建产物与缓存目录里的声明文件不参与发现
-_IGNORED_PARTS = frozenset({"build", "dist", "__pycache__", ".git"})
-_IGNORED_SUFFIXES = (".egg-info",)
-
-
-def _ignored(parts: tuple[str, ...]) -> bool:
-    """路径里带构建目录或 egg-info 副本即跳过"""
-    return bool(_IGNORED_PARTS & set(parts)) or any(
-        part.endswith(_IGNORED_SUFFIXES) for part in parts
-    )
 
 
 @dataclass(frozen=True)
@@ -42,7 +33,7 @@ def discover_subrepos(root: Path) -> tuple[_Subrepo, ...]:
         return ()
     found: list[_Subrepo] = []
     for cfg in sorted(mounts.rglob(PROJECT_MANIFEST_FILE)):
-        if _ignored(cfg.relative_to(mounts).parts):
+        if is_pruned(cfg.relative_to(mounts).parts):
             continue
         dirs = _package_dirs(cfg)
         if not dirs:

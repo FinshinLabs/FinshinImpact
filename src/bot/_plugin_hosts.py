@@ -9,6 +9,7 @@ from utils.network import BaseClient, link_report
 from utils.plugin import instance_enabled_manifests, set_bundled_tools
 
 from ._access_host import grant_repository, owner_of
+from ._message_host import message_store
 from ._task_queue_host import HostTaskQueue
 
 
@@ -26,6 +27,7 @@ def bind_plugin_hosts() -> None:
             catalog=instance_enabled_manifests,
             network=BaseClient(),
             task_queue=HostTaskQueue(),
+            message_store=message_store(),
             describe=describe_error,
             on_link_failure=link_report.failed,
             on_link_recovery=link_report.recovered,

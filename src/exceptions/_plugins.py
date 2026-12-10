@@ -65,6 +65,10 @@ class PluginRoleError(PluginsError):
         super().__init__()
 
 
+class PluginMigrationError(PluginsError):
+    """插件迁移失败"""
+
+
 PLUGINS_MAP = {
     PluginEntryError: "插件入口不对：{detail}",
     PluginMissingError: "未找到（检查目录结构）",
@@ -72,5 +76,6 @@ PLUGINS_MAP = {
     PluginLoadError: "加载失败：{kind}",
     PluginRoleError: "命令权限说明与实际拦截对不上：{cmd}",
     PluginImportError: "外部插件 {plugin} 不许引本体内部、界面库或平台框架：{target}（{where}）",
+    PluginMigrationError: "迁移失败",
     PluginsMissingError: "一只插件都没装上，程序无法运行",
 }

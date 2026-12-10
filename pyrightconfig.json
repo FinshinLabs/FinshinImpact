@@ -1,11 +1,23 @@
 {
-  "exclude": ["devtools/tests", "runtime", "finshin/plugin", "**/build", "**/dist"],
+  "exclude": ["devtools/tests", "runtime", "**/build", "**/dist"],
   "executionEnvironments": [
     {
       "root": "devtools/tests",
       "extraPaths": ["src", "devtools"],
       "reportArgumentType": "none",
       "reportAttributeAccessIssue": "none"
+    },
+    {
+      "root": "src/migration",
+      "reportMissingImports": "none"
+    },
+    {
+      "root": "finshin/bundled/ai/src/migration",
+      "reportMissingImports": "none"
+    },
+    {
+      "root": "finshin/adapter/tg/src/migration",
+      "reportMissingImports": "none"
     }
   ]
 }

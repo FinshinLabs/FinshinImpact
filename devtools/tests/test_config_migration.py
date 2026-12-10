@@ -6,9 +6,11 @@
 - 已是来源块的配置不写盘
 - 旧插件状态并进实例自描述文件，旧文件改名留底
 - 新位置已有值或读不出时不动旧文件
-- 迁移目录里只许执行器、包入口与四位编号的脚本
+- 旧主人从新旧两种来源名搬进 profile.json.owner 后删旧键
+- 迁移目录按版本分目录，版本内脚本按功能名起
 """
 
+import ast
 import json
 import re
 import sys
@@ -17,27 +19,53 @@ import tomllib
 import unittest
 from pathlib import Path
 
+from packaging.version import Version
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from system.migrations import run_all
-from system.migrations._0001_old_layout import apply, matches
-from system.migrations._0002_ai_layout import apply as apply_current
-from system.migrations._0002_ai_layout import matches as matches_current
-from system.migrations._0003_data_layout import apply as apply_data
-from system.migrations._0003_data_layout import matches as matches_data
-from system.migrations._runner import MigrationInstance
+from system._migration_runner import run_all
+from system._migration_runner._runner import _Instance, load_versions
+
+(_DEV10,) = load_versions()
+_old_layout, _owner, _data_layout = _DEV10.ROOT_FILE_MIGRATIONS
+apply = _old_layout.apply
+matches = _old_layout.matches
+apply_owner = _owner.apply
+matches_owner = _owner.matches
+apply_data = _data_layout.apply
+matches_data = _data_layout.matches
 
 _ROOT = Path("tg.000000")
-_MIGRATIONS_DIR = (
-    Path(__file__).resolve().parent.parent.parent / "src/system/migrations"
+_SYSTEM_MIGRATIONS_DIR = (
+    Path(__file__).resolve().parent.parent.parent / "src/system/_migration_runner"
 )
+_MIGRATION_DIR = Path(__file__).resolve().parent.parent.parent / "src/migration"
 _INFRA_NAMES = {"__init__.py", "_runner.py", "_toml.py"}
-_SCRIPT_NAME = re.compile(r"_(\d{4})_[a-z0-9_]+")
+_FUNCTIONAL_NAME = re.compile(r"_[a-z0-9_]+")
+_NUMBERED_PREFIX = re.compile(r"_\d{4}_")
+_SAFE_VERSION = re.compile(r"[0-9A-Za-z._-]+")
 
 
-def _instance(document: dict[str, object]) -> MigrationInstance:
+def _registry_versions() -> tuple[str, ...]:
+    """从登记表读版本串"""
+    tree = ast.parse((_MIGRATION_DIR / "__init__.py").read_text(encoding="utf-8"))
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and target.id == "VERSIONS":
+                    return tuple(ast.literal_eval(node.value))
+        if (
+            isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and node.target.id == "VERSIONS"
+        ):
+            return tuple(ast.literal_eval(node.value))
+    return ()
+
+
+def _instance(document: dict[str, object]) -> _Instance:
     """把一份配置表挂到固定实例目录上"""
-    return MigrationInstance(root=_ROOT, document=document)
+    return _Instance(root=_ROOT, document=document)
 
 
 _OLD = """[proxy]
@@ -158,7 +186,7 @@ class TestRunner(unittest.TestCase):
             )
             self.assertEqual(
                 [block["id"] for block in migrated["source"]],
-                ["adapter.tg", "plugin.ai"],
+                ["adapter.tg", "plugin.AI"],
             )
             self.assertTrue((instance / "config" / "config.toml.bak").is_file())
             self.assertFalse((instance / "config.toml").exists())
@@ -177,11 +205,11 @@ class TestRunner(unittest.TestCase):
                 (instance / "config" / "config.toml").read_text(encoding="utf-8")
             )
             self.assertEqual(
-                [block["id"] for block in migrated["source"]], ["plugin.ai"]
+                [block["id"] for block in migrated["source"]], ["plugin.AI"]
             )
             self.assertEqual(
                 migrated["source"][0]["data"],
-                {"record_keep": 12.0, "check_interval": 2.0},
+                {"record_keep": 12.0, "waiting": 2.0},
             )
             self.assertEqual(
                 (instance / "config" / "config.toml.bak").read_text(encoding="utf-8"),
@@ -225,7 +253,7 @@ class TestRunner(unittest.TestCase):
             )
             self.assertEqual(
                 [block["id"] for block in migrated["source"]][:2],
-                ["adapter.tg", "plugin.ai"],
+                ["adapter.tg", "plugin.AI"],
             )
             self.assertFalse((instance / "plugins.toml").exists())
             self.assertTrue(any("插件状态" in line for line in lines))
@@ -311,66 +339,18 @@ class TestPluginState(unittest.TestCase):
             self.assertTrue(any("读不出" in line for line in lines))
 
 
-class TestCurrentLayout(unittest.TestCase):
-    """0.4.0 配置与文件型人设迁移"""
+class TestOwner(unittest.TestCase):
+    """旧主人搬进自描述文件"""
 
-    def test_renames_ai_and_moves_owner(self) -> None:
-        """旧来源、段与键改齐，主人搬进实例身份"""
+    def test_moves_owner_and_drops_old_keys(self) -> None:
+        """旧来源的主人写进 profile.json，并从配置与说明删除"""
         document = tomllib.loads(
             """[[source]]
 id = "plugin.AI"
-
-[source.model]
-base_url = "https://example.test/v1"
-api_key = "sk-old"
-context_k = "custom"
-context_custom_k = 24.0
 
 [source.chore]
 owner = "123"
 triggers = ["bot"]
-
-[source.data]
-waiting = 1.5
-"""
-        )
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            profile = root / "profile.json"
-            profile.write_text(_PROFILE, encoding="utf-8")
-
-            changed, _ = apply_current(MigrationInstance(root=root, document=document))
-
-            self.assertTrue(changed)
-            self.assertEqual(
-                [block["id"] for block in document["source"]], ["plugin.ai"]
-            )
-            block = document["source"][0]
-            self.assertNotIn("model", block)
-            self.assertNotIn("chore", block)
-            self.assertEqual(block["api"]["context"], "custom")
-            self.assertEqual(block["api"]["context_custom"], 24.0)
-            self.assertEqual(block["api"]["url"], "https://example.test/v1")
-            self.assertEqual(block["api"]["key"], "sk-old")
-            self.assertNotIn("owner", block["chat"])
-            self.assertEqual(block["data"]["check_interval"], 1.5)
-            self.assertEqual(
-                json.loads(profile.read_text(encoding="utf-8"))["owner"], "123"
-            )
-            self.assertTrue((root / "profile.json.bak").is_file())
-
-    def test_dev8_defaults_fill_the_gap(self) -> None:
-        """dev8 只有密钥与温度时补回接口地址与模型名"""
-        document = tomllib.loads(
-            """[[source]]
-id = "plugin.AI"
-
-[source.model]
-api_key = "sk-dev8"
-temperature = 0.7
-
-[source.chore]
-owner = "123"
 
 [source.chore.notes]
 owner = "旧主人说明"
@@ -378,70 +358,83 @@ owner = "旧主人说明"
         )
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / "profile.json").write_text(_PROFILE, encoding="utf-8")
+            profile = root / "profile.json"
+            profile.write_text(_PROFILE, encoding="utf-8")
 
-            apply_current(MigrationInstance(root=root, document=document))
+            changed, _ = apply_owner(_Instance(root=root, document=document))
 
-        api = document["source"][0]["api"]
-        self.assertEqual(api["url"], "https://maas.qianwenaiapi.com/compatible-mode/v1")
-        self.assertEqual(api["model"], "qwen3.7-flash")
-        self.assertNotIn("temperature", api)
-        chat = document["source"][0]["chat"]
-        self.assertNotIn("owner", chat)
-        self.assertNotIn("owner", chat.get("notes", {}))
-        self.assertFalse(matches_current(_instance(document)))
+            self.assertTrue(changed)
+            self.assertEqual(
+                json.loads(profile.read_text(encoding="utf-8"))["owner"], "123"
+            )
+            chat = document["source"][0]["chore"]
+            self.assertNotIn("owner", chat)
+            self.assertNotIn("notes", chat)
+            self.assertFalse(matches_owner(_Instance(root=root, document=document)))
+            self.assertTrue((root / "profile.json.bak").is_file())
 
-    def test_dev8_defaults_leave_existing_values(self) -> None:
-        """新来源已有接口地址时不覆盖，只补缺的那项"""
+    def test_new_source_owner_is_recognized(self) -> None:
+        """新来源名下的主人同样搬走"""
         document = tomllib.loads(
             """[[source]]
-id = "plugin.AI"
-
-[source.model]
-api_key = "sk-dev8"
-
-[[source]]
 id = "plugin.ai"
 
-[source.api]
-url = "https://custom.test/v1"
+[source.chat]
+owner = "456"
 """
         )
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "profile.json").write_text(_PROFILE, encoding="utf-8")
 
-            apply_current(MigrationInstance(root=root, document=document))
+            changed, _ = apply_owner(_Instance(root=root, document=document))
 
-        api = document["source"][0]["api"]
-        self.assertEqual(api["url"], "https://custom.test/v1")
-        self.assertEqual(api["model"], "qwen3.7-flash")
+            self.assertTrue(changed)
+            self.assertEqual(
+                json.loads((root / "profile.json").read_text(encoding="utf-8"))[
+                    "owner"
+                ],
+                "456",
+            )
+            self.assertNotIn("owner", document["source"][0]["chat"])
 
-    def test_new_values_win(self) -> None:
-        """新来源已有段与键时保留新值"""
+    def test_new_source_name_wins_when_both_present(self) -> None:
+        """新旧来源都有主人时取新名那份，两处旧键都删"""
         document = tomllib.loads(
             """[[source]]
 id = "plugin.AI"
 
-[source.model]
-model = "old"
+[source.chore]
+owner = "123"
 
 [[source]]
 id = "plugin.ai"
 
-[source.api]
-model = "new"
+[source.chat]
+owner = "456"
 """
         )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "profile.json").write_text(_PROFILE, encoding="utf-8")
 
-        changed, _ = apply_current(_instance(document))
+            changed, _ = apply_owner(_Instance(root=root, document=document))
 
-        self.assertTrue(changed)
-        self.assertEqual(document["source"][0]["api"]["model"], "new")
-        self.assertEqual(len(document["source"]), 1)
+            self.assertTrue(changed)
+            self.assertEqual(
+                json.loads((root / "profile.json").read_text(encoding="utf-8"))[
+                    "owner"
+                ],
+                "456",
+            )
+            for block in document["source"]:
+                for section in ("chore", "chat"):
+                    values = block.get(section)
+                    if isinstance(values, dict):
+                        self.assertNotIn("owner", values)
 
-    def test_missing_profile_keeps_owner(self) -> None:
-        """自描述文件缺失时不删旧主人"""
+    def test_existing_owner_wins(self) -> None:
+        """自描述文件已有主人时保留新值，旧键照样删除"""
         document = tomllib.loads(
             """[[source]]
 id = "plugin.AI"
@@ -451,161 +444,39 @@ owner = "123"
 """
         )
         with tempfile.TemporaryDirectory() as tmp:
-            instance = MigrationInstance(root=Path(tmp), document=document)
-            apply_current(instance)
-
-        self.assertEqual(document["source"][0]["chat"]["owner"], "123")
-        self.assertTrue(matches_current(instance))
-
-    def test_moves_persona_files(self) -> None:
-        """旧人设三件搬进配置项目录，主文件内容不变"""
-        with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            old_dir = root / "persona"
-            old_dir.mkdir()
-            (old_dir / "persona.md").write_text("{OWNER_ID} 原文", encoding="utf-8")
-            (old_dir / "applied.cache").write_text("{OWNER_ID} 原文", encoding="utf-8")
-            (old_dir / "template.sha256").write_text("digest", encoding="utf-8")
+            (root / "profile.json").write_text('{"owner": "999"}', encoding="utf-8")
 
-            changed, _ = apply_current(MigrationInstance(root=root, document={}))
+            changed, notes = apply_owner(_Instance(root=root, document=document))
 
-            target = root / "config" / "plugin.ai.chat.persona"
             self.assertTrue(changed)
-            self.assertFalse(old_dir.exists())
             self.assertEqual(
-                (target / "main.md").read_text(encoding="utf-8"), "{OWNER_ID} 原文"
+                json.loads((root / "profile.json").read_text(encoding="utf-8"))[
+                    "owner"
+                ],
+                "999",
             )
-            self.assertEqual(
-                (target / "cache").read_text(encoding="utf-8"),
-                "{OWNER_ID} 原文",
-            )
-            self.assertEqual((target / "sha").read_text(encoding="utf-8"), "digest")
+            self.assertNotIn("owner", document["source"][0]["chore"])
+            self.assertTrue(any("已有值" in line for line in notes))
 
-    def test_merge_renames_notes_from_old_source(self) -> None:
-        """旧来源段的说明子表键跟着字段键改名"""
+    def test_missing_profile_keeps_owner(self) -> None:
+        """自描述文件读不出时不动旧主人"""
         document = tomllib.loads(
             """[[source]]
 id = "plugin.AI"
 
-[source.model]
-base_url = "https://example.test/v1"
-
-[source.model.notes]
-base_url = "旧说明"
+[source.chore]
+owner = "123"
 """
         )
-
-        changed, _ = apply_current(_instance(document))
-
-        self.assertTrue(changed)
-        api = document["source"][0]["api"]
-        self.assertEqual(api["url"], "https://example.test/v1")
-        self.assertEqual(api["notes"], {"url": "旧说明"})
-        self.assertNotIn("base_url", api["notes"])
-
-    def test_renames_notes_of_proxy(self) -> None:
-        """代理说明子表的键跟着两键改名"""
-        document = tomllib.loads(
-            """[[source]]
-id = "adapter.tg"
-
-[source.proxy]
-proxy_mode = "cfg"
-
-[source.proxy.notes]
-proxy_mode = "模式说明"
-"""
-        )
-
-        changed, _ = apply_current(_instance(document))
-
-        self.assertTrue(changed)
-        values = document["source"][0]["proxy"]
-        self.assertEqual(values["mode"], "cfg")
-        self.assertEqual(values["notes"], {"mode": "模式说明"})
-        self.assertFalse(matches_current(_instance(document)))
-
-    def test_renames_proxy_keys(self) -> None:
-        """代理两键在来源块里按新名落定"""
-        document = tomllib.loads(
-            """[[source]]
-id = "adapter.tg"
-
-[source.proxy]
-proxy_mode = "cfg"
-proxy = "http://proxy.test:1080"
-"""
-        )
-
-        changed, _ = apply_current(_instance(document))
-
-        self.assertTrue(changed)
-        values = document["source"][0]["proxy"]
-        self.assertEqual(values["mode"], "cfg")
-        self.assertEqual(values["url"], "http://proxy.test:1080")
-        self.assertNotIn("proxy_mode", values)
-        self.assertNotIn("proxy", values)
-        self.assertFalse(matches_current(_instance(document)))
-
-    def test_proxy_new_values_win(self) -> None:
-        """新键已有值时保留新值，旧键删除"""
-        document = tomllib.loads(
-            """[[source]]
-id = "adapter.tg"
-
-[source.proxy]
-mode = "direct"
-proxy_mode = "auto"
-url = "http://new.test"
-proxy = "http://old.test"
-"""
-        )
-
-        changed, _ = apply_current(_instance(document))
-
-        self.assertTrue(changed)
-        values = document["source"][0]["proxy"]
-        self.assertEqual(values["mode"], "direct")
-        self.assertEqual(values["url"], "http://new.test")
-        self.assertNotIn("proxy_mode", values)
-        self.assertNotIn("proxy", values)
-
-    def test_proxy_keys_left_on_other_sources(self) -> None:
-        """别的来源块里的同名键不动"""
-        document = tomllib.loads(
-            """[[source]]
-id = "plugin.ai"
-
-[source.network]
-proxy_mode = "auto"
-"""
-        )
-
-        changed, _ = apply_current(_instance(document))
+        with tempfile.TemporaryDirectory() as tmp:
+            instance = _Instance(root=Path(tmp), document=document)
+            changed, notes = apply_owner(instance)
 
         self.assertFalse(changed)
-        self.assertEqual(document["source"][0]["network"]["proxy_mode"], "auto")
-
-    def test_conflicting_persona_files_do_not_repeat_migration(self) -> None:
-        """新位置已有文件时保留两边，下次启动不再反复命中"""
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            old_dir = root / "persona"
-            target = root / "config" / "plugin.ai.chat.persona"
-            old_dir.mkdir()
-            target.mkdir(parents=True)
-            (old_dir / "persona.md").write_text("旧正文", encoding="utf-8")
-            (target / "main.md").write_text("新正文", encoding="utf-8")
-            instance = MigrationInstance(root=root, document={})
-
-            changed, _ = apply_current(instance)
-
-            self.assertFalse(changed)
-            self.assertFalse(matches_current(instance))
-            self.assertEqual(
-                (old_dir / "persona.md").read_text(encoding="utf-8"), "旧正文"
-            )
-            self.assertEqual((target / "main.md").read_text(encoding="utf-8"), "新正文")
+        self.assertEqual(document["source"][0]["chore"]["owner"], "123")
+        self.assertTrue(matches_owner(instance))
+        self.assertTrue(any("读不出" in line for line in notes))
 
 
 class TestDataLayout(unittest.TestCase):
@@ -629,7 +500,7 @@ class TestDataLayout(unittest.TestCase):
             cache = root / "data" / "ai" / "cache"
             cache.mkdir(parents=True)
             (cache / "ai_no_reasoning.json").write_bytes(b'{"no_reasoning_effort": []}')
-            instance = MigrationInstance(root=root, document={})
+            instance = _Instance(root=root, document={})
 
             self.assertTrue(matches_data(instance))
             changed, notes = apply_data(instance)
@@ -677,7 +548,7 @@ class TestDataLayout(unittest.TestCase):
             target = root / "data" / "ai" / "records" / "g1.md"
             target.parent.mkdir(parents=True)
             target.write_bytes("新记录".encode())
-            instance = MigrationInstance(root=root, document={})
+            instance = _Instance(root=root, document={})
 
             changed, notes = apply_data(instance)
 
@@ -698,7 +569,7 @@ class TestDataLayout(unittest.TestCase):
             target = root / "data" / "ai" / "cache" / "ai_no_reasoning.json"
             target.parent.mkdir(parents=True)
             target.write_bytes(b"{}")
-            instance = MigrationInstance(root=root, document={})
+            instance = _Instance(root=root, document={})
 
             self.assertTrue(matches_data(instance))
             changed, _ = apply_data(instance)
@@ -710,26 +581,59 @@ class TestDataLayout(unittest.TestCase):
 
 
 class TestScriptNames(unittest.TestCase):
-    """迁移脚本文件名形状
+    """迁移目录形状
 
-    - 只许执行器、包入口与四位编号的脚本
-    - 编号不重复，缺号不补
+    - 基建目录顶层只放执行器、TOML 渲染与本包入口
+    - 迁移根顶层只放登记表与版本目录
+    - 版本目录名过安全字符判据，脚本按功能名起
     """
 
-    def test_only_numbered_scripts(self) -> None:
-        """往目录扔一支没编号的脚本应当红"""
-        numbered: list[str] = []
-        bad: list[str] = []
-        for path in _MIGRATIONS_DIR.glob("*.py"):
-            if path.name in _INFRA_NAMES:
-                continue
-            found = _SCRIPT_NAME.fullmatch(path.stem)
-            if found is None:
-                bad.append(path.name)
-            else:
-                numbered.append(found.group(1))
+    def test_top_level_is_infrastructure_only(self) -> None:
+        """顶层混进脚本即红"""
+        bad = [
+            entry.name
+            for entry in _SYSTEM_MIGRATIONS_DIR.iterdir()
+            if entry.is_file()
+            and entry.suffix == ".py"
+            and entry.name not in _INFRA_NAMES
+        ]
         self.assertEqual(bad, [])
-        self.assertEqual(len(numbered), len(set(numbered)))
+
+    def test_migration_root_holds_registry_and_versions(self) -> None:
+        """迁移根顶层只有登记表与版本目录"""
+        files = [entry.name for entry in _MIGRATION_DIR.iterdir() if entry.is_file()]
+        self.assertEqual(files, ["__init__.py"])
+        self.assertTrue(any(entry.is_dir() for entry in _MIGRATION_DIR.iterdir()))
+
+    def test_registered_versions_have_dirs_in_order(self) -> None:
+        """登记版本都有目录，且版本序非降"""
+        versions = _registry_versions()
+        self.assertTrue(versions)
+        self.assertEqual(len(set(versions)), len(versions))
+        order = [Version(version) for version in versions]
+        self.assertEqual(order, sorted(order))
+        dirs = {entry.name for entry in _MIGRATION_DIR.iterdir() if entry.is_dir()}
+        for version in versions:
+            self.assertIn(version, dirs)
+
+    def test_version_dirs_hold_functional_scripts(self) -> None:
+        """每个版本目录名安全、脚本名不带编号"""
+        version_dirs = [
+            entry
+            for entry in _MIGRATION_DIR.iterdir()
+            if entry.is_dir() and not entry.name.startswith(("_", "."))
+        ]
+        self.assertTrue(version_dirs)
+        for folder in version_dirs:
+            self.assertIsNotNone(_SAFE_VERSION.fullmatch(folder.name), folder.name)
+            self.assertNotIn(folder.name, (".", ".."))
+            scripts = [
+                path for path in folder.glob("*.py") if path.name != "__init__.py"
+            ]
+            self.assertTrue(scripts, folder.name)
+            for path in scripts:
+                self.assertIsNotNone(_FUNCTIONAL_NAME.fullmatch(path.stem), path.name)
+                self.assertIsNone(_NUMBERED_PREFIX.match(path.stem), path.name)
 
 
 if __name__ == "__main__":

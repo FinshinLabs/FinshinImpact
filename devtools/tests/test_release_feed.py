@@ -23,7 +23,7 @@ from services import release_feed as mod
 
 _URL = (
     "https://github.com/FinshinLabs/finshin-adapter-tg/releases/download/"
-    "v0.2.0/finshin_adapter_tg-0.2.0-py3-none-any.whl"
+    "0.2.0/finshin_adapter_tg-0.2.0-py3-none-any.whl"
 )
 
 
@@ -52,8 +52,8 @@ class TestRepoOf(unittest.TestCase):
     def test_bad_release_urls_rejected(self) -> None:
         """别的站点与同仓非 release 路径都读不出仓名"""
         for url in (
-            "https://example.invalid/a/b/releases/download/v1/x.whl",
-            "https://github.com/a/b/archive/v1.zip",
+            "https://example.invalid/a/b/releases/download/1/x.whl",
+            "https://github.com/a/b/archive/1.zip",
         ):
             with self.subTest(url=url):
                 with self.assertRaises(RemoteVersionError):
@@ -66,7 +66,7 @@ class TestPagination(unittest.IsolatedAsyncioTestCase):
     async def test_short_page_stops(self) -> None:
         """取满一页接着取，短页即到底"""
         fetcher = AsyncMock(
-            side_effect=[[_row("v0.3.0"), _row("v0.2.0")], [_row("v0.1.0")]]
+            side_effect=[[_row("0.3.0"), _row("0.2.0")], [_row("0.1.0")]]
         )
         with (
             patch.object(mod, "_RELEASE_PAGE_SIZE", 2),
@@ -74,7 +74,7 @@ class TestPagination(unittest.IsolatedAsyncioTestCase):
         ):
             notes = await mod._repo_notes(mod._Repo("a", "b"), formal_only=False)
 
-        self.assertEqual([note.tag for note in notes], ["v0.3.0", "v0.2.0", "v0.1.0"])
+        self.assertEqual([note.tag for note in notes], ["0.3.0", "0.2.0", "0.1.0"])
         self.assertEqual(fetcher.await_count, 2)
         self.assertTrue(str(fetcher.call_args_list[0].args[0]).endswith("page=1"))
         self.assertTrue(str(fetcher.call_args_list[1].args[0]).endswith("page=2"))
@@ -82,15 +82,15 @@ class TestPagination(unittest.IsolatedAsyncioTestCase):
     async def test_prerelease_is_filtered(self) -> None:
         """组件版本窗只收正式 release"""
         rows = [
-            {"tag_name": "v0.3.0", "body": "", "prerelease": False},
-            {"tag_name": "v0.2.0", "body": "", "prerelease": True},
-            {"tag_name": "v0.1.0", "body": "", "draft": True},
-            _row("v0.1.0"),
+            {"tag_name": "0.3.0", "body": "", "prerelease": False},
+            {"tag_name": "0.2.0", "body": "", "prerelease": True},
+            {"tag_name": "0.1.0", "body": "", "draft": True},
+            _row("0.1.0"),
         ]
         with patch.object(mod.GitClient, "get_api", AsyncMock(return_value=rows)):
             notes = await mod._repo_notes(mod._Repo("a", "b"), formal_only=True)
 
-        self.assertEqual([note.tag for note in notes], ["v0.3.0", "v0.1.0"])
+        self.assertEqual([note.tag for note in notes], ["0.3.0", "0.1.0"])
 
 
 class TestNoteBody(unittest.TestCase):
@@ -99,12 +99,12 @@ class TestNoteBody(unittest.TestCase):
     def test_body_cleaning(self) -> None:
         """发布包直链行不留在正文，其余裸链接补成尖括号"""
         cases = (
-            ("正文\nhttps://github.com/a/b/releases/download/v0.1.0/x.whl", "正文"),
+            ("正文\nhttps://github.com/a/b/releases/download/0.1.0/x.whl", "正文"),
             ("见 https://example.com/a", "见 <https://example.com/a>"),
         )
         for body, want in cases:
             with self.subTest(want=want):
-                note = mod._to_note({"tag_name": "v0.1.0", "body": body})
+                note = mod._to_note({"tag_name": "0.1.0", "body": body})
 
                 self.assertEqual(note.body, want)
 
@@ -133,7 +133,7 @@ class TestCache(unittest.IsolatedAsyncioTestCase):
 
     async def test_same_day_hits_cache(self) -> None:
         """同一天第二次直接读缓存，不再发请求"""
-        fetcher = AsyncMock(return_value=(mod.ReleaseNote("v0.2.0", "正文"),))
+        fetcher = AsyncMock(return_value=(mod.ReleaseNote("0.2.0", "正文"),))
         first = await self._component_notes("2026-11-23", fetcher)
         second = await self._component_notes("2026-11-23", fetcher)
 
@@ -146,7 +146,7 @@ class TestCache(unittest.IsolatedAsyncioTestCase):
 
     async def test_next_day_refetches(self) -> None:
         """隔天整份重取"""
-        fetcher = AsyncMock(return_value=(mod.ReleaseNote("v0.2.0", "正文"),))
+        fetcher = AsyncMock(return_value=(mod.ReleaseNote("0.2.0", "正文"),))
         await self._component_notes("2026-11-23", fetcher)
         await self._component_notes("2026-11-24", fetcher)
 
@@ -160,11 +160,11 @@ class TestCache(unittest.IsolatedAsyncioTestCase):
         """缓存文件读不出即按没有缓存处理"""
         self._cache_file().parent.mkdir(parents=True)
         self._cache_file().write_text("{不是 JSON", encoding="utf-8")
-        fetcher = AsyncMock(return_value=(mod.ReleaseNote("v0.2.0", "正文"),))
+        fetcher = AsyncMock(return_value=(mod.ReleaseNote("0.2.0", "正文"),))
 
         notes = await self._component_notes("2026-11-23", fetcher)
 
-        self.assertEqual([note.tag for note in notes], ["v0.2.0"])
+        self.assertEqual([note.tag for note in notes], ["0.2.0"])
         self.assertEqual(fetcher.await_count, 1)
 
 

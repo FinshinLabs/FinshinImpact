@@ -1,6 +1,6 @@
 """入站事件夹具
 
-- 用例按消息记录拼归一事件，字段形状取自接口包，不碰平台协议
+- 用例按消息记录拼归一事件，字段形状取自接口包，与平台协议无关
 - 命令切分是形状桩，语法判据归适配层那侧的用例守
 - 作用域与种类的对应表按平台无关的那套值
 """
@@ -138,11 +138,10 @@ def _entries(messages: list[Msg], container: str) -> tuple[MediaEntryDTO, ...]:
         MediaEntryDTO(
             kind=_KINDS.get(item.content_type, ContentKind.UNKNOWN),
             local_path="",
-            slot=slot,
             message_id=MessageId(str(item.id)),
             caption=item.caption,
         )
-        for slot, item in enumerate(messages)
+        for item in messages
     )
 
 
@@ -194,5 +193,4 @@ def _event(
         if quoted is not None
         else ContentKind.TEXT,
         is_mention_bot=head.mentions_bot,
-        created_at=head.date.timestamp(),
     )

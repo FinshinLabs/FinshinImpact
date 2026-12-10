@@ -5,10 +5,11 @@
 - 插件来源重绑后派发配置应用，适配器来源留到关面板前重启
 """
 
+import asyncio
 from typing import TYPE_CHECKING
 
-from exceptions import ConfigOutputError
-from finshin_sdk.contracts import FieldErrors
+from exceptions import ConfigOutputError, PluginMigrationError
+from finshin_sdk.contracts import FieldErrors, PluginManifestDTO
 from finshin_sdk.domain.config import ConfigPath
 from finshin_sdk.domain.ids import SourceCode
 from skin.messages import CheckMessage
@@ -179,7 +180,12 @@ class ConfigApplier:
                 manifest = next(
                     item for item in instance_enabled_manifests() if item.name == name
                 )
-                bind_plugin_config(manifest)
+                try:
+                    bind_plugin_config(manifest)
+                except PluginMigrationError:
+                    await self._settle_migration_failure(manifest)
+                    gui_bridge.config_source_done.emit(source, False, {}, record)
+                    return
                 if not await self._flow.replay_now(pending, previous, changed):
                     host._logger.error(
                         f"来源 {source} 的配置应用失败，待关闭面板时重试"
@@ -192,6 +198,12 @@ class ConfigApplier:
         except Exception:
             gui_bridge.config_source_done.emit(source, False, {}, None)
             raise
+
+    async def _settle_migration_failure(self, manifest: PluginManifestDTO) -> None:
+        """迁移失败落账，放线程里跑避开运行中的事件循环"""
+        from services.env_setup.deps_startup import settle_migration_failure
+
+        await asyncio.to_thread(settle_migration_failure, get_profile(), manifest)
 
     async def _write_source(
         self,

@@ -31,7 +31,7 @@
 - `src/` 包根只放门面、入口与统一职责实现。`__init__.py` 只写 docstring，入口固定 `entry.py`，入口只交 `parts()`。
 - 根上除 `__init__.py`、`entry.py` 外的实现件文件名带 `_`。这些文件仍只由入口与兄弟模块使用，不对外承诺。
 - 统一职责件固定八个：`_adapter.py`、`_event.py`、`_normalize.py`、`_interaction.py`、`_router_bridge.py`、`_config.py`、`_plan.py`、`_probe.py`。每只适配器都要交，即使某项只有本平台需要。
-- 支撑件放 `_internal/`，内部普通命名、不设门面：`fields.py`、`errors.py`、`messages.py`、`media.py`，需要时加 `session.py`。相册缓冲这类只有部分平台才有的件按平台建，例如 TG 的 `album.py`。缺某项能力就不建对应文件，不放空件。
+- 支撑件放 `_internal/`，内部普通命名、不设门面：`fields.py`、`errors.py`、`messages.py`、`media.py`，需要时加 `session.py`。相册缓冲这类只有部分平台才有的件按平台建，例如 TG 的 `album.py`、`media_fetch.py` 与 `media_marks.py`。缺某项能力就不建对应文件，不放空件。
 - 日志不建包级文件。各模块在模块顶建 `_logger = BaseLogger("<来源名>")`，一个模块只用一只就叫 `_logger`，两只以上每只都带来源后缀，如 `_logger_media`、`_logger_client`。`BaseLogger` 是 SDK 的唯一日志调用面，模块直接实例化，不派生适配器自己的 logger。它复用宿主 `get_logger` 的只初始化一次路径，不搬 handler。
 - 平台独有机制放 `_internal/<能力>.py` 或 `_internal/<能力>/`。相册缓冲归这里，`_normalize.py` 只引用。
 - `_internal` 与其下每个子包都要有只写 docstring 的 `__init__.py`，并同步写进 `[tool.setuptools].packages`，否则不会进 wheel。
@@ -54,4 +54,4 @@
 ### 分层与运行时
 
 - 分层与导入方向见 [分层职责](coding-style.md#分层职责)，安装见 [环境搭建](development.md#环境搭建)，挂载见 [挂载子仓](development.md#挂载子仓)，wheel 构建见 [子仓构建](packaging.md#子仓构建)。
-- 入口模块交出一份 `AdapterParts`：来源声明（标题、配置段表与探测计划）、运行时装配、引擎预热与凭证声明。运行时实例交出交互端口、插件路由挂载口与路由清单编译器，日志中间件由装载侧交来，插件按启用序列注册。
+- 入口模块交出一份 `AdapterParts`：来源声明（标题、配置段表与探测计划）、运行时装配、引擎预热与凭证声明。运行时实例交出交互端口、插件路由挂载口与路由清单编译器，消息与日志中间件由装载侧交来，插件按启用序列注册。

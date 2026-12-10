@@ -8,7 +8,7 @@
 
 - 建插件仓 `finshin/bundled/<短名>/` 或 `finshin/plugin/<短名>/`，仓根 `src/` 是包根，`src/__init__.py` 只放 docstring，不导入、不导出。
 - `src/entry.py` 写一只 `BasePlugin` 子类，模块末尾交 `Plugin`。`src/declaration.py` 交 `DECLARATION`。
-- 包根固定 `__init__.py`、`entry.py`、`declaration.py`。`_routes.py` 有路由才建，`_config.py` 有配置才建，`_plan.py`、`_probe.py` 有连接计划或实际探测才建。
+- 包根固定 `__init__.py`、`entry.py`、`declaration.py`。`_routes.py` 有路由才建，`_config.py` 有配置才建，`_plan.py`、`_probe.py` 有连接计划或实际探测才建，`migration/` 要加迁移才建。
 - `_routes.py` 只放路由谓词与 `MessageRoute` 配对表，处理函数进 `_internal/<业务>/handlers.py`。用户可见文案放同组 `texts.py`，单模块业务把处理与文案都放 `_internal/<业务>.py`。
 - `_internal/` 可选，按业务分，一只模块或一个包对应一个业务，不把多个业务混进同一只。跨业务公共件只在两个以上业务组需要时建 `_internal/shared/`，`shared` 不引业务组。`_internal` 与每个子包都要有只放 docstring 的 `__init__.py`。
 - 包根不设按技术层拆的目录与模块，业务实现统一放 `_internal/`。
@@ -81,11 +81,27 @@ DECLARATION = PluginDeclaration(
 
 ### 宿主注入件
 
-- 宿主注入件由一只整包 `HostServices` 交齐，经 `bind_host_services` 一次绑上，整包含日志、授权、启用清单、网络、任务队列、报错文案、断链与字体路径。插件装载前先绑一次，平台装配时再绑一次。插件不调，没绑就调用抛错。断链那两路只供宿主自用，插件拿不到。
-- 插件取用走 `finshin_sdk`：日志 `BaseLogger`、名单判定 `is_admin`、启用清单 `plugin_catalog()`、网络 `network_client()`、任务队列 `task_queue()`、报错文案 `describe_error()`，全局字体路径取 `font_file()`。
+- 宿主注入件由一只整包 `HostServices` 交齐，经 `bind_host_services` 一次绑上，整包含日志、主人、授权、启用清单、网络、任务队列、消息库、报错文案、断链与字体路径。插件装载前先绑一次，平台装配时再绑一次。插件不调，没绑就调用抛错。断链那两路只供宿主自用，插件拿不到。
+- 插件取用走 `finshin_sdk`：日志 `BaseLogger`、名单判定 `is_admin`、启用清单 `plugin_catalog()`、网络 `network_client()`、任务队列 `task_queue()`、消息库 `message_store()`、报错文案 `describe_error()`，全局字体路径取 `font_file()`。
 - 任务排队项与队列协议从 `finshin_sdk.contracts` 取 `TaskItem` 与 `TaskQueue`。队列是宿主全局的，`pending_items(短名)` 与 `fail_dead(短名)` 只结算自己名下的账，插件不要拿它做自己的收尾。
-- 发言帧、文本原子写与主人占位填充是不绑定的纯件，直接从 `finshin_sdk` 取。主人为空时 `inject_owner` 原样交回 `{OWNER_ID}` 占位符。
+- 发言帧、文本原子写、媒体缓存落盘与主人占位填充是不绑定的纯件，直接从 `finshin_sdk` 取。主人为空时 `inject_owner` 原样交回 `{OWNER_ID}` 占位符。
 - 帮助图这类插件自己的成品文件按 `view.data_dir` 拼。字体是全局资源，不随实例复制。清单每次调用取一次宿主实现的结果，插件在导入期取的快照不随面板勾选刷新，要跟着变就订阅 `Moment.CONFIG_APPLIED` 重算。
+
+### 私有库与迁移
+
+- 插件要存长期数据时在 `view.data_dir` 下自建库与目录，宿主不建库、不读库、不代管结构，清理也归插件。
+- 首版不建迁移，建表语句按最新形状写。之后哪版改表或改配置形状，就在插件包的 `src/migration/<版本>/` 加一个版本目录，目录名就是版本号、全用点号，如 0.1.1 写 `0.1.1`。
+- `src/migration/__init__.py` 是登记表，列 `VERSIONS` 元组，顺序即执行顺序。有库迁移时另写 `DATABASE`，只交相对 `view.data_dir` 的库名，没有库迁移就不写。
+- 每个版本目录一个 `__init__.py` 门面，交 `MIGRATIONS`（配置与文件计划）与 `DATABASE_MIGRATIONS`（只含删除声明的 `DbPlan`），缺省空元组。内部脚本按功能取名，插件不自带 runner。
+- 点号目录不能按包名导入，宿主按文件路径接包（`spec_from_file_location` 带 `submodule_search_locations`），门面里的相对导入照常可用。
+- 配置计划用 `ConfigChange` 与 `PathChange`，从 `finshin_sdk.migration` 取。`ConfigChange` 按 `before`／`after` 地址判改名、删除或补值，不新建来源块。改名只在已有来源块里换段名、键名或来源名，目标已有同名键时以目标为准，说明子表随段整块走、目标已有说明子表时以目标为准。`PathChange` 整件搬移或删除，路径只许实例内相对写法。`notes` 与 `id` 是保留名。
+- 插件配置改交 `MIGRATIONS` 计划，由宿主改表、搬文件并负责备份与原子写回。同名不同内容的三键问人窗口与宿主实例共用同一份正文。
+- 库结构只交删除声明：每条是 `DbChange(DbTarget(...))`，`kind` 只取 `table`、`column`、`index`，列目标另带表名。建表与补索引归插件自己的开库建表脚本，不写进迁移。
+- 宿主在装配前按启用集跑配置迁移，导入插件入口前再按登记顺序跑库迁移。库文件不在即跳过，由插件首次开库时建最新形状。先探声明目标，一个都不在即不备份不动。有则整库备份到 `data_dir/backups/`，按版本顺序一版一个事务，失败回滚。不建版本账本。
+- 配置有变动才写回，写回先留 `config/backups/config-<时间戳>.bak`，留最近三份。配置迁移失败即拦住该只的库迁移：随包插件当场中断启动，外部插件记账后在该只加载时抛出，并由装载侧移出启用集。
+- 迁移源码只许引标准库、`finshin_sdk` 与同版本目录内一级相对导入，宿主导入、跨层相对导入与登记表相对导入在加载前被拒。
+- 配置文件与私有库各记一笔每进程成败。库迁移失败只记录该只并跳过：外部插件移出启用集并判死该只任务，随包插件只记报告，同进程再加载直接拦住，重启进程后才会重试。
+- 适配器也走同一套配置迁移，登记表写 `VERSIONS`，门面写 `MIGRATIONS`，由引导层在实例配置迁完后按当前平台跑一次，迁移失败即中断启动。
 
 ### 装库链路
 

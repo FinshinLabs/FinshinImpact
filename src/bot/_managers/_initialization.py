@@ -8,21 +8,21 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from data import (
+    apply_schema,
     close_all,
     get_connection,
-    run_migrations,
 )
 from finshin_sdk.domain.config import ConfigRef
 from skin.messages import DialogMessage
+from system import run_database
 from system.digest import text_digest
 from utils.config import SourceEntry, read_template_stamp, source_identity
 from utils.config_state import SourceConfigView, config_view
 from utils.init_files import init_project_files
 from utils.lifecycle import register_lifecycle
-from utils.paths import AI_SESSION_DB, DB_BACKUP_DIR, DB_FILE
+from utils.paths import DB_BACKUP_DIR, DB_FILE
 
 from ._base import BaseManager
-from ._session_carry import carry_sessions
 
 
 @dataclass(frozen=True)
@@ -138,11 +138,7 @@ class InitializationManager(BaseManager):
         return tuple(updates), tuple(reviews)
 
     async def _migrate_database(self) -> None:
-        """补做迁移、补齐最新形状并把旧库会话行搬进 AI 会话库"""
+        """补做迁移并补齐最新形状"""
         conn = await get_connection(DB_FILE)
         register_lifecycle(close_all, "SQLite 库连接", "hook_async")
-        await run_migrations(conn, DB_FILE, DB_BACKUP_DIR)
-        try:
-            await carry_sessions(conn, AI_SESSION_DB)
-        except Exception as e:
-            self.logger.error(f"AI 会话库搬运失败，下次启动重试: {e}")
+        await run_database(conn, DB_FILE, DB_BACKUP_DIR, apply_schema)

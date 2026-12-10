@@ -126,6 +126,19 @@ class TestViolations(unittest.TestCase):
         hits = _shape_findings(self.root, ("finshin",))
         self.assertTrue(any("白名单外条目 core" in hit for hit in hits), hits)
 
+    def test_plugin_migration_dir_allowed(self) -> None:
+        """插件根上的迁移目录在白名单内"""
+        repo = "finshin/bundled/probe"
+        _write(
+            self.root,
+            f"{repo}/pyproject.toml",
+            _DECL.format(pkg="finshin_bundled_probe"),
+        )
+        _write(self.root, f"{repo}/src/__init__.py", _INIT)
+        _write(self.root, f"{repo}/src/migration/__init__.py", _INIT)
+        hits = _shape_findings(self.root, ("finshin",))
+        self.assertFalse(any("migration" in hit for hit in hits), hits)
+
     def test_init_with_code_rejected(self) -> None:
         """包根 __init__.py 写导入即命中"""
         repo = "finshin/bundled/probe"

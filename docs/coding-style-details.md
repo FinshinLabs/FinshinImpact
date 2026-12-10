@@ -170,8 +170,8 @@
 
 ## 13. 仓形状
 
-- 插件包根只放 `__init__.py`、`entry.py`、`declaration.py`、`_routes.py`、有配置时的 `_config.py`、有探测时的 `_plan.py`／`_probe.py`、`_internal/` 与可选的 `assets/`。
-- 适配器包根只放 `__init__.py`、`entry.py`、`_adapter.py`、`_event.py`、`_normalize.py`、`_interaction.py`、`_router_bridge.py`、`_config.py`、`_plan.py`、`_probe.py`、`_internal/` 与可选的 `assets/`。
+- 插件包根只放 `__init__.py`、`entry.py`、`declaration.py`、`_routes.py`、有配置时的 `_config.py`、有探测时的 `_plan.py`／`_probe.py`、有迁移时的 `migration/`、`_internal/` 与可选的 `assets/`。
+- 适配器包根只放 `__init__.py`、`entry.py`、`_adapter.py`、`_event.py`、`_normalize.py`、`_interaction.py`、`_router_bridge.py`、`_config.py`、`_plan.py`、`_probe.py`、有迁移时的 `migration/`、`_internal/` 与可选的 `assets/`。
 - 根上不设 `features/`、`core/`、`services/`、`commands.py`、`messages.py`，入口只认 `entry.py`。
 - 包根 `__init__.py` 只放 docstring。
 - `_internal/` 内条目一律普通名（`__init__.py` 除外），每个子目录带 `__init__.py`。

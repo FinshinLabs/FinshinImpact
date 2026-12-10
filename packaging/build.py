@@ -6,10 +6,12 @@
 """
 
 import argparse
+import ast
 import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 import zipfile
 from pathlib import Path
 
@@ -51,8 +53,23 @@ _ICON = ROOT / "assets" / PackLayout.ICON
 # 发布 zip 白名单：只装运行必需与用户文档，devtools（含测试）、docs、packaging 不在名单天然排除
 _COPY_DIRS = ("src", "assets")
 
-# 拷贝时一并跳过的名字：`.git` 进包等于把本机路径发出去
-_COPY_IGNORE = ("__pycache__", ".pytest_cache", "*.egg-info", ".git")
+# 拷贝跳过名取自统一剪枝表，`.git` 进包等于把本机路径发出去
+_SCAN_PATHS = ROOT / "devtools" / "scan_paths.toml"
+
+
+def _copy_ignore() -> tuple[str, ...]:
+    """按剪枝表拼拷贝忽略模式"""
+    with _SCAN_PATHS.open("rb") as file:
+        prune = tomllib.load(file).get("prune", {})
+    names = [
+        str(name)
+        for block in ("build", "runtime", "cache")
+        for name in prune.get(block, ())
+    ]
+    return (*names, *(f"*{suffix}" for suffix in prune.get("suffixes", ())))
+
+
+_COPY_IGNORE = _copy_ignore()
 _COPY_FILES = (
     PROJECT_MANIFEST_FILE,
     "README.md",
@@ -222,14 +239,14 @@ def _place_sdk_wheel(seed: Path) -> Path:
     version = sdk_version(ROOT)
     digest = remote_sdk_digest(version)
     if not digest:
-        raise SystemExit(f"取不到接口包 v{version} 的附件指纹，检查 GitHub release")
+        raise SystemExit(f"取不到接口包 {version} 的附件指纹，检查 GitHub release")
     name = sdk_wheel_name(version)
     urls = mirror_sources(SDK_RELEASE_URL.format(ver=version), release_mirrors())
-    print(f"核验接口包 v{version}…")
+    print(f"核验接口包 {version}…")
     try:
         net_channel.download_verified(urls, seed / name, digest)
     except RuntimeError as e:
-        raise SystemExit(f"接口包 v{version} 核验失败：{e}") from e
+        raise SystemExit(f"接口包 {version} 核验失败：{e}") from e
     return seed / name
 
 
@@ -250,13 +267,36 @@ def _git_clean(repo: Path) -> bool:
     return not out.strip()
 
 
-def _check_wheel_payload(wheel: Path, name: str) -> None:
-    """核插件 wheel 内有入口模块与声明"""
+def _registered_versions(init: Path) -> tuple[str, ...]:
+    """从登记表读版本串"""
+    tree = ast.parse(init.read_text(encoding="utf-8"))
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and target.id == "VERSIONS":
+                    return tuple(ast.literal_eval(node.value))
+        if (
+            isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and node.target.id == "VERSIONS"
+            and node.value is not None
+        ):
+            return tuple(ast.literal_eval(node.value))
+    return ()
+
+
+def _check_wheel_payload(wheel: Path, name: str, repo: Path) -> None:
+    """核插件 wheel 内有入口模块、声明与迁移登记"""
     package = name.replace("-", "_")
     required = {
         f"{package}/{PLUGIN_ENTRY_MODULE}.py",
         f"{package}/{PLUGIN_DECLARATION_FILE}",
     }
+    init = repo / "src" / "migration" / "__init__.py"
+    if init.is_file():
+        required.add(f"{package}/migration/__init__.py")
+        for version in _registered_versions(init):
+            required.add(f"{package}/migration/{version}/__init__.py")
     with zipfile.ZipFile(wheel) as archive:
         names = set(archive.namelist())
     missing = sorted(required - names)
@@ -270,6 +310,7 @@ def _build_bundled_wheels(seed: Path) -> list[Path]:
     - 子仓树不净即中止，产物会混进未定稿代码
     - 产出的 wheel 文件名对不上声明里的项目名与版本即中止
     - wheel 内缺包内固定模块或声明即中止
+    - 有迁移目录的 wheel 缺登记表或登记版本门面即中止
     """
     repos = sorted(p for p in _BUNDLED_ROOT.iterdir() if p.is_dir())
     if not repos:
@@ -289,7 +330,7 @@ def _build_bundled_wheels(seed: Path) -> list[Path]:
         wheel = seed / f"{name.replace('-', '_')}-{version}-py3-none-any.whl"
         if not wheel.is_file():
             raise SystemExit(f"内置插件 {name} 构建产出缺 {wheel.name}")
-        _check_wheel_payload(wheel, name)
+        _check_wheel_payload(wheel, name, repo)
         built.append(wheel)
 
     # uv 在输出目录放一只忽略 wheel 的 .gitignore，随包发出去没有意义
@@ -325,7 +366,7 @@ def _assemble(launcher_dir: Path) -> Path:
     _refuse_leftovers(STAGE)
     _write_runtime_seed(launcher_dir)
     _precompile_stage()
-    zip_name = DIST / f"{APP_NAME}-v{version}.zip"
+    zip_name = DIST / f"{APP_NAME}-{version}.zip"
     if zip_name.exists():
         zip_name.unlink()
     with zipfile.ZipFile(zip_name, "w", zipfile.ZIP_DEFLATED) as zf:

@@ -15,14 +15,14 @@ if TYPE_CHECKING:
     from ._common import FileData
 
 # 地址的家：本体一份、打包规格与构建原料各一份、文案示例一处。旧配置迁移与扫描器用例另计
-# 旧配置迁移要写回历史默认地址
+# 迁移目录要写回历史默认地址，条目带斜杠只放行该目录本身
 # 扫描器自己的判据串与用例夹具里的假地址同属合法写法
 _LINK_HOMES: tuple[str, ...] = (
     "system/links.py",
     "pack_spec.py",
     "pack_fetch.py",
     "skin/messages",
-    "system/migrations",
+    "migration/",
     "_style_checks",
     "tests",
 )

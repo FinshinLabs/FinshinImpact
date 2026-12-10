@@ -19,36 +19,26 @@ _TABLES: tuple[str, ...] = (
     """,
     "CREATE INDEX IF NOT EXISTS idx_principal_platform ON principal(platform)",
     """
-    CREATE TABLE IF NOT EXISTS session(
-        key TEXT PRIMARY KEY
+    CREATE TABLE IF NOT EXISTS message(
+        platform          TEXT NOT NULL,
+        container         TEXT NOT NULL,
+        message_id        TEXT NOT NULL,
+        sender_id         TEXT NOT NULL DEFAULT '',
+        sender_name       TEXT NOT NULL DEFAULT '',
+        created_at        REAL NOT NULL,
+        text              TEXT NOT NULL DEFAULT '',
+        media             TEXT NOT NULL DEFAULT '[]',
+        reply_sender_id   TEXT NOT NULL DEFAULT '',
+        reply_sender_name TEXT NOT NULL DEFAULT '',
+        reply_text        TEXT NOT NULL DEFAULT '',
+        reply_kind        TEXT NOT NULL DEFAULT 'text',
+        reply_to_bot      INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (platform, container, message_id)
     )
     """,
-    """
-    CREATE TABLE IF NOT EXISTS session_message(
-        id          INTEGER PRIMARY KEY AUTOINCREMENT,
-        session_key TEXT NOT NULL REFERENCES session(key) ON DELETE CASCADE,
-        seq         INTEGER NOT NULL,
-        role        TEXT NOT NULL,
-        sender_id   TEXT NOT NULL DEFAULT '',
-        sender_name TEXT NOT NULL DEFAULT '',
-        content     TEXT NOT NULL,
-        created_at  REAL NOT NULL
-    )
-    """,
-    "CREATE UNIQUE INDEX IF NOT EXISTS idx_message_seq ON session_message(session_key, seq)",
-    """
-    CREATE TABLE IF NOT EXISTS group_message(
-        id          INTEGER PRIMARY KEY AUTOINCREMENT,
-        session_key TEXT NOT NULL REFERENCES session(key) ON DELETE CASCADE,
-        message_id  TEXT NOT NULL,
-        sender_id   TEXT NOT NULL,
-        sender_name TEXT NOT NULL DEFAULT '',
-        content     TEXT NOT NULL,
-        created_at  REAL NOT NULL
-    )
-    """,
-    "CREATE UNIQUE INDEX IF NOT EXISTS idx_groupmsg_msg ON group_message(session_key, message_id)",
-    "CREATE INDEX IF NOT EXISTS idx_groupmsg_time ON group_message(session_key, created_at)",
+    "CREATE INDEX IF NOT EXISTS idx_message_time ON message(created_at)",
+    "CREATE INDEX IF NOT EXISTS idx_message_container_time"
+    " ON message(platform, container, created_at)",
     """
     CREATE TABLE IF NOT EXISTS task(
         id         TEXT PRIMARY KEY,
@@ -63,21 +53,6 @@ _TABLES: tuple[str, ...] = (
     "CREATE INDEX IF NOT EXISTS idx_task_pending ON task(principal, status, sequence)",
     "CREATE INDEX IF NOT EXISTS idx_task_unfinish ON task(status)",
     """
-    CREATE TABLE IF NOT EXISTS media_asset(
-        platform   TEXT NOT NULL,
-        container  TEXT NOT NULL,
-        message_id TEXT NOT NULL,
-        kind       TEXT NOT NULL,
-        slot       INTEGER NOT NULL DEFAULT 0,
-        local_path TEXT NOT NULL,
-        size_bytes INTEGER NOT NULL DEFAULT 0,
-        meta       TEXT NOT NULL DEFAULT '{}',
-        created_at REAL NOT NULL,
-        PRIMARY KEY (platform, container, message_id, kind, slot)
-    )
-    """,
-    "CREATE INDEX IF NOT EXISTS idx_media_container ON media_asset(platform, container)",
-    """
     CREATE TABLE IF NOT EXISTS grant(
         user_key   TEXT PRIMARY KEY,
         granted_by TEXT NOT NULL,
@@ -88,7 +63,7 @@ _TABLES: tuple[str, ...] = (
 )
 
 
-async def apply(conn: aiosqlite.Connection) -> None:
+async def apply_schema(conn: aiosqlite.Connection) -> None:
     """补齐最新形状的表与索引"""
     for ddl in _TABLES:
         await conn.execute(ddl)

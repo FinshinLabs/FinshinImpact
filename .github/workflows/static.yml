@@ -43,7 +43,7 @@ jobs:
         run: |
           version=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['tool']['finshin-impact']['sdk-version'])")
           python3 -m venv "$RUNNER_TEMP/sdk"
-          "$RUNNER_TEMP/sdk/bin/pip" install --quiet "https://github.com/FinshinLabs/FinshinSDK/releases/download/v${version}/finshin_sdk-${version}-py3-none-any.whl"
+          "$RUNNER_TEMP/sdk/bin/pip" install --quiet "https://github.com/FinshinLabs/FinshinSDK/releases/download/${version}/finshin_sdk-${version}-py3-none-any.whl"
           mkdir site
           cp pyproject.toml site/pyproject.toml
           "$RUNNER_TEMP/sdk/bin/python" packaging/gen_catalog.py site/adapters.toml site/plugins.toml

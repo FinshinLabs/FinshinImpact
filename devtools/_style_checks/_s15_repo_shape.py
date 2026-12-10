@@ -11,6 +11,7 @@ import ast
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from source_tree import skip_names
 from subrepos import discover_subrepos
 
 from finshin_sdk import ADAPTER_KIND, BUNDLED_KIND, PLUGIN_KIND
@@ -34,6 +35,7 @@ _PLUGIN_ROOT = frozenset(
         "_config.py",
         "_plan.py",
         "_probe.py",
+        "migration",
         "_internal",
         "assets",
     }
@@ -53,6 +55,7 @@ _ADAPTER_ROOT = frozenset(
         "_plan.py",
         "_probe.py",
         "_internal",
+        "migration",
         "assets",
     }
 )
@@ -64,7 +67,7 @@ _KIND_ROOTS = {
     ADAPTER_KIND: _ADAPTER_ROOT,
 }
 
-_SKIP_NAMES = frozenset({"__pycache__"})
+_SKIP_NAMES = skip_names(("cache",))
 
 
 def check(files: list[FileData]) -> list[Finding]:

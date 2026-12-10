@@ -17,6 +17,8 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 
+from source_tree import skip_names, skip_suffixes
+
 from ._doc_carriers import iter_md
 from ._package_alias import AliasCache, module_name
 
@@ -50,22 +52,10 @@ SECTION_SCOPES: dict[str, SectionScope] = {
 
 SECTIONS: tuple[str, ...] = tuple(SECTION_SCOPES)
 
-# 跳过名单：缓存与构建产物目录，末尾的 tests 是测试目录豁免
+# 跳过名单：统一剪枝口径加末尾的 tests 测试目录豁免
 # 测试越界取私有名、桩函数缺注解都属正常写法，不套生产口径
-_EXCLUDE_DIRS: frozenset[str] = frozenset(
-    {
-        "__pycache__",
-        ".venv",
-        ".git",
-        ".pytest_cache",
-        ".ruff_cache",
-        "build",
-        "dist",
-        "node_modules",
-        "tests",
-    }
-)
-_EXCLUDE_SUFFIXES: tuple[str, ...] = (".egg-info",)
+_EXCLUDE_DIRS: frozenset[str] = skip_names() | frozenset({"tests"})
+_EXCLUDE_SUFFIXES: tuple[str, ...] = skip_suffixes()
 
 # 开发者工具整树可直连私有模块，其引用也不给公共名转正
 DEVTOOLS_PREFIX = "devtools/"

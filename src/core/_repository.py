@@ -1,14 +1,12 @@
 """仓库契约
 
-- 定义主体、任务、媒体、命令授权的存取接口
+- 定义主体、任务、命令授权的存取接口
 """
 
 from abc import ABC, abstractmethod
 
 from finshin_sdk.domain.ids import PrincipalKey, TaskKey, UserId
 from finshin_sdk.dto import (
-    MediaEntryDTO,
-    MessageRefDTO,
     PrincipalDTO,
     TaskDTO,
     TaskPatchDTO,
@@ -49,22 +47,6 @@ class TaskRepository(ABC):
         - short 即插件短名，与 kind 首段相同
         - 按主体键与入队序升序
         """
-
-
-class MediaRepository(ABC):
-    """媒体索引仓储"""
-
-    @abstractmethod
-    async def register(self, ref: MessageRefDTO, entry: MediaEntryDTO) -> None:
-        """登记一条媒体索引"""
-
-    @abstractmethod
-    async def locate(self, ref: MessageRefDTO) -> tuple[MediaEntryDTO, ...]:
-        """按三元组定位媒体"""
-
-    @abstractmethod
-    async def delete_by_principal(self, key: PrincipalKey) -> int:
-        """清除主体全部媒体索引"""
 
 
 class GrantRepository(ABC):

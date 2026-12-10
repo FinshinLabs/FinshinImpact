@@ -8,7 +8,8 @@
 - 缺件那句取映射文案，带平台标识
 - 启动取件被拒与未知异常都弹窗，正文不带异常原文
 - 清单表空着也进得了配置管理器
-- 入口模块的装配只交运行时，挂日志与注册插件归装载侧
+- 入口模块的装配只交运行时，挂消息与日志中间件、注册插件归装载侧
+- 消息中间件先落库，清空命令按权限清容器，取图后回写本地路径
 """
 
 import importlib
@@ -17,7 +18,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 SRC_DIR = Path(__file__).resolve().parents[2] / "src"
 if str(SRC_DIR) not in sys.path:
@@ -29,6 +30,7 @@ set_profile("tg.000000")
 
 from bot import _main as main_mod
 from bot._adapter_host import _assembly as assembly_mod
+from bot._adapter_host import _message_middleware as message_mod
 from bot._adapter_host import _parts as parts_mod
 from bot._managers import _settings as settings_mod
 from bot.error_guard import error_guard
@@ -52,14 +54,29 @@ from finshin_sdk.contracts import (
     BaseAdapter,
     CredentialField,
     CredentialSpec,
+    HandlerContext,
     PluginDeclaration,
     PluginManifestDTO,
     SourceDeclaration,
 )
-from finshin_sdk.domain.ids import PlatformCode
-from finshin_sdk.dto import AdapterManifestDTO
+from finshin_sdk.domain import ChatScope, CommandRole
+from finshin_sdk.domain.ids import (
+    ContainerCode,
+    MessageId,
+    PlatformCode,
+    UserId,
+)
+from finshin_sdk.dto import (
+    AdapterManifestDTO,
+    CommandDTO,
+    ContentDTO,
+    InboundEventDTO,
+    MessageRefDTO,
+    PrincipalDTO,
+)
 from services import adapter_manifest as manifest_mod
 from ui import gui_bridge
+from utils.paths import MEDIA_DIR
 
 _PARTS_KEYS = ("assemble", "engine_preload")
 
@@ -132,6 +149,87 @@ class _FakeMiddleware:
     """假日志中间件，只用来认出装载侧交来的那一只"""
 
 
+class _FakeMessageMiddleware:
+    """假消息中间件，只用来认出装载侧交来的那一只"""
+
+    def __init__(self, store: object) -> None:
+        self.store = store
+
+
+class _FakeStore:
+    """假消息库，记下落库、清容器与回写"""
+
+    def __init__(self) -> None:
+        self.recorded: list[InboundEventDTO] = []
+        self.cleared: list[tuple[str, str]] = []
+        self.written: list[tuple[MessageRefDTO, tuple[str, ...]]] = []
+
+    def record(self, event: InboundEventDTO) -> None:
+        """记下入站事件"""
+        self.recorded.append(event)
+
+    def clear_container(self, platform: str, container: str) -> int:
+        """记下清容器"""
+        self.cleared.append((platform, container))
+        return 1
+
+    def remember_media_paths(self, ref: MessageRefDTO, paths: tuple[str, ...]) -> None:
+        """记下路径回写"""
+        self.written.append((ref, paths))
+
+
+class _FakeInteraction:
+    """假交互端口，取图回固定路径并记下转发"""
+
+    def __init__(self, paths: tuple[str, ...]) -> None:
+        self.paths = paths
+        self.sent: list[tuple[PrincipalDTO, object, MessageRefDTO | None]] = []
+        self.probed: list[MessageRefDTO] = []
+
+    async def send_message(
+        self,
+        principal: PrincipalDTO,
+        content: object,
+        *,
+        reply_ref: MessageRefDTO | None = None,
+    ) -> MessageRefDTO | None:
+        """记下发送"""
+        self.sent.append((principal, content, reply_ref))
+        return None
+
+    async def probe_existence(self, target: MessageRefDTO) -> bool:
+        """记下探测"""
+        self.probed.append(target)
+        return True
+
+    async def fetch_media(self, ref: MessageRefDTO) -> tuple[str, ...]:
+        """回固定路径"""
+        return self.paths
+
+
+_REF = MessageRefDTO(
+    platform=PlatformCode("tg"),
+    container=ContainerCode("g100123"),
+    message_id=MessageId("789"),
+)
+_PRINCIPAL = PrincipalDTO(
+    platform=PlatformCode("tg"),
+    container=ContainerCode("g100123"),
+    user=UserId("456"),
+)
+
+
+def _inbound(command: CommandDTO | None = None) -> InboundEventDTO:
+    """构造一条入站事件"""
+    return InboundEventDTO(
+        ref=_REF,
+        principal=_PRINCIPAL,
+        content=ContentDTO(),
+        scope=ChatScope.PRIVATE,
+        command=command or CommandDTO(),
+    )
+
+
 class _FakeAdapter(BaseAdapter):
     """记下装载侧交来的中间件，其余成员按基类要求补齐"""
 
@@ -161,7 +259,7 @@ class _FakeAdapter(BaseAdapter):
         return self.builder
 
     def attach_middleware(self, middleware: object) -> None:
-        """收下装载侧交来的日志中间件"""
+        """收下装载侧交来的中间件"""
         self.attached.append(middleware)
 
     async def start(self) -> None:
@@ -615,9 +713,16 @@ class TestAdapterHost(unittest.TestCase):
         - 装配结果由装载侧拼齐
         """
         adapter = _FakeAdapter()
+        seen_media: list[object] = []
+
+        def assemble(view: object, platform: object, media_dir: object) -> object:
+            """记下装载侧交来的媒体目录"""
+            seen_media.append(media_dir)
+            return adapter
+
         parts = AdapterParts(
             source=SourceDeclaration(title="Fake 平台", sections=()),
-            assemble=lambda view, platform, media_dir: adapter,
+            assemble=assemble,
             engine_preload=None,  # type: ignore[arg-type]
             credential=CredentialSpec(
                 section="credential",
@@ -647,6 +752,7 @@ class TestAdapterHost(unittest.TestCase):
         with (
             patch.object(assembly_mod, "parts_for", lambda platform: parts),
             patch.object(assembly_mod, "register_plugins", register),
+            patch.object(assembly_mod, "MessageMiddleware", _FakeMessageMiddleware),
             patch.object(assembly_mod, "LoggingMiddleware", _FakeMiddleware),
         ):
             assembly, subscriptions = assembly_mod.assemble_platform(
@@ -654,8 +760,11 @@ class TestAdapterHost(unittest.TestCase):
             )
 
         self.assertIsInstance(assembly, PlatformAssembly)
-        self.assertEqual(len(adapter.attached), 1)
-        self.assertIsInstance(adapter.attached[0], _FakeMiddleware)
+        self.assertEqual(seen_media, [MEDIA_DIR])
+        self.assertEqual(len(adapter.attached), 2)
+        self.assertIsInstance(adapter.attached[0], _FakeMessageMiddleware)
+        self.assertIsInstance(adapter.attached[1], _FakeMiddleware)
+        self.assertEqual(assembly.background_loops, (assembly_mod.run_retention,))
         self.assertEqual(seen["sink"], adapter.sink)
         self.assertEqual(seen["builder"], adapter.builder)
         self.assertEqual(assembly.report, [(row, None)])
@@ -665,6 +774,102 @@ class TestAdapterHost(unittest.TestCase):
         self.assertTrue(callable(network_client().post_json))
         self.assertTrue(callable(task_queue().enqueue))
         self.assertIsInstance(describe_error(RuntimeError("x")), str)
+
+
+class TestMessageMiddleware(unittest.IsolatedAsyncioTestCase):
+    """消息落库、清空权限与取图回写"""
+
+    def setUp(self) -> None:
+        self.store = _FakeStore()
+        self.inner = _FakeInteraction(("cache/a", "cache/b"))
+        self.middleware = message_mod.MessageMiddleware(self.store)
+
+    async def _run(self, event: InboundEventDTO) -> HandlerContext:
+        """过一遍中间件，回换上的上下文"""
+
+        async def handler(_event: object, _data: object) -> str:
+            return "handled"
+
+        data: dict = {"ctx": HandlerContext(event, self.inner)}
+        self.assertEqual(await self.middleware(handler, object(), data), "handled")
+        return data["ctx"]
+
+    async def test_every_event_is_recorded(self) -> None:
+        """每条事件都落库，交互端口换成带回写的转调件"""
+        event = _inbound()
+
+        ctx = await self._run(event)
+
+        self.assertEqual(self.store.recorded, [event])
+        self.assertIsNot(ctx.interaction, self.inner)
+
+    async def test_record_failure_does_not_block(self) -> None:
+        """落库失败只记日志，处理链照走"""
+        with (
+            patch.object(self.store, "record", side_effect=RuntimeError("库锁了")),
+            self.assertLogs("Bot.Middleware", level="ERROR") as logs,
+        ):
+            ctx = await self._run(_inbound())
+
+        self.assertEqual(ctx.event, _inbound())
+        self.assertIn("消息落库失败", logs.output[0])
+
+    async def test_clear_runs_only_for_admin(self) -> None:
+        """清空命令在管理员及以上清本容器，普通用户不动"""
+        clear = CommandDTO(matched=True, head="clear")
+
+        with patch.object(
+            message_mod, "role_of", AsyncMock(return_value=CommandRole.ADMIN)
+        ):
+            await self._run(_inbound(clear))
+        self.assertEqual(
+            self.store.cleared, [(PlatformCode("tg"), ContainerCode("g100123"))]
+        )
+
+        self.store.cleared.clear()
+        with patch.object(
+            message_mod, "role_of", AsyncMock(return_value=CommandRole.MEMBER)
+        ):
+            await self._run(_inbound(clear))
+        self.assertEqual(self.store.cleared, [])
+
+    async def test_other_commands_skip_role_check(self) -> None:
+        """非清空命令不查权限也不清容器"""
+        role = AsyncMock(return_value=CommandRole.OWNER)
+
+        with patch.object(message_mod, "role_of", role):
+            await self._run(_inbound(CommandDTO(matched=True, head="grant")))
+
+        role.assert_not_awaited()
+        self.assertEqual(self.store.cleared, [])
+
+    async def test_fetch_media_writes_paths_back(self) -> None:
+        """取图后按定位回写路径，其余转调原端口"""
+        ctx = await self._run(_inbound())
+
+        paths = await ctx.interaction.fetch_media(_REF)
+        await ctx.interaction.send_message(_PRINCIPAL, ContentDTO())
+        probed = await ctx.interaction.probe_existence(_REF)
+
+        self.assertEqual(paths, ("cache/a", "cache/b"))
+        self.assertEqual(self.store.written, [(_REF, paths)])
+        self.assertEqual(len(self.inner.sent), 1)
+        self.assertTrue(probed)
+
+    async def test_fetch_media_keeps_paths_when_write_back_fails(self) -> None:
+        """回写失败只记日志，路径照样交出"""
+        ctx = await self._run(_inbound())
+
+        with (
+            patch.object(
+                self.store, "remember_media_paths", side_effect=RuntimeError("库锁了")
+            ),
+            self.assertLogs("Bot.Middleware", level="ERROR") as logs,
+        ):
+            paths = await ctx.interaction.fetch_media(_REF)
+
+        self.assertEqual(paths, ("cache/a", "cache/b"))
+        self.assertIn("媒体路径回写失败", logs.output[0])
 
 
 class TestInstalledSource(unittest.TestCase):

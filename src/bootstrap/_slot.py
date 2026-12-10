@@ -7,10 +7,14 @@
 """
 
 import importlib
+import importlib.util
 import threading
 import time
+from collections.abc import Callable
 from enum import IntEnum, auto
+from pathlib import Path
 
+from system import ConflictDecision, MigrationAborted
 from system.instance_lock import (
     acquire_bootstrap_lock,
     acquire_instance_lock,
@@ -48,10 +52,92 @@ def _migrate_config(code: str) -> None:
     """按形状升级这一份实例配置
 
     - 启动器已扫过全部实例，此处兜住源码直跑
+    - 宿主配置迁完后按启用集跑插件与当前平台适配器的配置迁移
     """
-    from system.migrations import run_instance
+    from system import run_instance
 
-    run_instance(profile_dir(code))
+    run_instance(profile_dir(code), resolve_conflict=_resolve_conflict)
+    _migrate_plugin_configs(code, _resolve_conflict)
+
+
+def _resolve_conflict(_name: str, _ledger: str, old: str, new: str) -> ConflictDecision:
+    """弹原生三键框问同名文件怎么处理
+
+    - 是＝备份后覆盖，否＝保留新件，关窗或取消＝停下启动
+    """
+    from skin.messages import MigrationMessage
+    from skin.theme import WINDOW
+    from system.native_dialog import ask_yes_no_cancel
+
+    answer = ask_yes_no_cancel(
+        WINDOW.title,
+        MigrationMessage.CONFLICT_BODY.format(old=old, new=new),
+    )
+    if answer is True:
+        return ConflictDecision.OVERWRITE
+    if answer is False:
+        return ConflictDecision.KEEP_NEW
+    return ConflictDecision.ABORT
+
+
+def _migrate_plugin_configs(
+    code: str,
+    resolve_conflict: Callable[[str, str, str, str], ConflictDecision],
+) -> None:
+    """按启用集跑插件与适配器的配置迁移
+
+    - 随包插件失败上抛，外部插件记账后交给后续插件加载报告
+    - 适配器迁移失败直接上抛，当前平台没有别的报告通道
+    """
+    from finshin_sdk.domain import platform_of_key
+    from finshin_sdk.domain.ids import ProfileKey
+    from services.adapter_manifest import load_adapter_manifests
+    from services.env_setup.deps_startup import target_manifests
+    from system import PluginMigrationFailure, run_plugin_config
+
+    instance = profile_dir(code)
+    for manifest in target_manifests(code):
+        code_dir = _package_dir(manifest.entry)
+        if code_dir is None:
+            continue
+        try:
+            run_plugin_config(
+                manifest.name,
+                code_dir / "migration",
+                instance,
+                resolve_conflict=resolve_conflict,
+            )
+        except PluginMigrationFailure:
+            if manifest.bundled:
+                raise
+
+    platform = platform_of_key(ProfileKey(code))
+    if platform is None:
+        return
+    manifest = load_adapter_manifests().get(platform)
+    if manifest is None:
+        return
+    code_dir = _package_dir(manifest.entry)
+    if code_dir is not None:
+        # 平台码可能与插件短名重名，账键加前缀免得两只互相挡住
+        run_plugin_config(
+            f"adapter.{platform}",
+            code_dir / "migration",
+            instance,
+            resolve_conflict=resolve_conflict,
+        )
+
+
+def _package_dir(entry: str) -> Path | None:
+    """按入口模块定位已安装包目录"""
+    spec = importlib.util.find_spec(entry)
+    if spec is None:
+        return None
+    if spec.submodule_search_locations:
+        return Path(next(iter(spec.submodule_search_locations)))
+    if spec.origin:
+        return Path(spec.origin).parent
+    return None
 
 
 def _acquire_slot() -> _SlotResult:
@@ -65,13 +151,16 @@ def _acquire_slot() -> _SlotResult:
     """
     profile = get_profile()
     if profile:
-        # 预设身份：不弹选窗，无需引导锁
+        # 预设身份：不弹选窗，不占引导锁
         if not acquire_instance_lock():
             return _SlotResult.CONFLICT
 
         from ui import settle_runtime
 
-        _migrate_config(profile)
+        try:
+            _migrate_config(profile)
+        except MigrationAborted:
+            return _SlotResult.CANCEL
         settle_runtime(profile)
         return _SlotResult.RUN
 
@@ -93,7 +182,10 @@ def _acquire_slot() -> _SlotResult:
         if not acquire_instance_lock():
             return _SlotResult.CONFLICT
 
-        _migrate_config(code)
+        try:
+            _migrate_config(code)
+        except MigrationAborted:
+            return _SlotResult.CANCEL
 
         # 插件目录与实例状态指纹不符即弹面板，取消视为放弃本次启动
         from services.env_setup.deps_manifest import panel_needed
