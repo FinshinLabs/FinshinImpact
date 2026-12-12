@@ -1,6 +1,7 @@
 """全局视觉令牌
 
 - 定义窗口、字体、配色与通用控件令牌
+- 字体单例随本模块交出
 """
 
 from dataclasses import dataclass
@@ -43,6 +44,7 @@ class FontTheme:
     font_path: Path = ASSETS_DIR / ASSET_FONT_NAME  # 主字体路径
     emoji_path: Path = ASSETS_DIR / ASSET_EMOJI_FONT_NAME  # emoji 字体路径
     font_size: int = 11  # 全局字体大小
+    dialog_family: str = "Microsoft YaHei"  # 弹窗与提示文字字体族
     mono_family: str = "Consolas"  # 等宽输出用的字体族
 
 
@@ -80,3 +82,7 @@ class ScrollbarTheme:
     step: int = 5  # 滚动单格像素，滚轮一轮走三格即 15 像素
     margin: int = 0  # 外边距（清除默认间隙）
     arrow_height: int = 0  # 箭头高度（隐藏默认箭头）
+
+
+# _dialogs 与 _settings 的字段默认值在门面组装前取用，单例随本模块交出
+FONT = FontTheme()

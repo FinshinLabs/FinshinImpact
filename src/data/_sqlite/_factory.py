@@ -7,11 +7,8 @@ from dataclasses import dataclass
 
 import aiosqlite
 
-from core import (
-    GrantRepository,
-    PrincipalRepository,
-    TaskRepository,
-)
+from core import PrincipalRepository, TaskRepository
+from finshin_sdk.contracts import GrantRepository
 
 from ._grant import SqliteGrantRepository
 from ._principal import SqlitePrincipalRepository

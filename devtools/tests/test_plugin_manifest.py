@@ -78,7 +78,7 @@ class TestSourceRead(unittest.TestCase):
         patcher = patch.object(plugin_manifest, "ROOT_DIR", self.root)
         patcher.start()
         self.addCleanup(patcher.stop)
-        installed = patch.object(plugin_manifest, "installed_plugins", list)
+        installed = patch.object(plugin_manifest, "_installed_plugins", list)
         installed.start()
         self.addCleanup(installed.stop)
 
@@ -206,7 +206,7 @@ class TestShadowing(unittest.TestCase):
         """两路同名取源码仓那一行，已装那份带赢家名交出"""
         _write_repo(self.root, "plugin", "dup", title="源码")
         with patch.object(
-            plugin_manifest, "installed_plugins", lambda: [self._installed()]
+            plugin_manifest, "_installed_plugins", lambda: [self._installed()]
         ):
             found = plugin_manifest.load_plugin_manifests()
             losers = plugin_manifest.shadowed_plugins()
@@ -228,7 +228,7 @@ class TestDepsFacade(unittest.TestCase):
         patcher = patch.object(plugin_manifest, "ROOT_DIR", self.root)
         patcher.start()
         self.addCleanup(patcher.stop)
-        installed = patch.object(plugin_manifest, "installed_plugins", list)
+        installed = patch.object(plugin_manifest, "_installed_plugins", list)
         installed.start()
         self.addCleanup(installed.stop)
 
@@ -252,7 +252,7 @@ class TestDepsFacade(unittest.TestCase):
             entry="finshin_plugin_dup",
             bundled=False,
         )
-        with patch.object(plugin_manifest, "installed_plugins", lambda: [installed]):
+        with patch.object(plugin_manifest, "_installed_plugins", lambda: [installed]):
             losers = deps_manifest.shadowed_manifests()
 
         self.assertEqual(
@@ -347,7 +347,7 @@ class TestInstalledRead(unittest.TestCase):
             try:
                 found = [
                     item
-                    for item in plugin_manifest.installed_plugins()
+                    for item in plugin_manifest._installed_plugins()
                     if item.name == "bare"
                 ]
             finally:
@@ -394,7 +394,7 @@ class TestInstalledRead(unittest.TestCase):
             try:
                 found = [
                     item
-                    for item in plugin_manifest.installed_plugins()
+                    for item in plugin_manifest._installed_plugins()
                     if item.name == "dup"
                 ]
             finally:

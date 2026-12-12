@@ -6,6 +6,7 @@
 """
 
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -30,6 +31,18 @@ class TestDeclaration(unittest.TestCase):
         data = tool_settings.declaration(tool_settings.DEVTOOLS_DECLARATION)
         pins = data.get("project", {}).get("dependencies", [])
         self.assertTrue([pin for pin in pins if "==" in str(pin)])
+
+    def test_declaration_reads_file_again_after_rewrite(self) -> None:
+        """同一路径两次读取之间改写文件，第二次读到新值"""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "pyproject.toml"
+            path.write_text('[project]\nname = "first"\n', encoding="utf-8")
+            first = tool_settings.declaration(path)
+            path.write_text('[project]\nname = "second"\n', encoding="utf-8")
+            second = tool_settings.declaration(path)
+
+        self.assertEqual(first.get("project"), {"name": "first"})
+        self.assertEqual(second.get("project"), {"name": "second"})
 
     def test_missing_key_raises(self) -> None:
         """配置表缺键即报错，不静默回默认值"""

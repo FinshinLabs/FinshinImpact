@@ -112,6 +112,15 @@ def has_cjk(text: str) -> bool:
     return bool(_CJK_RE.search(text))
 
 
+def terminal_name(node: ast.expr) -> str:
+    """取引用末段名，Name 取 id，Attribute 取 attr，其余空串"""
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        return node.attr
+    return ""
+
+
 def load_files(root: Path, targets: list[Path]) -> list[FileData]:
     """装载扫描目标下的 py 文件、根与在册子仓 CHANGELOG 与入库 md"""
     files: list[FileData] = []
@@ -197,7 +206,6 @@ class ImportGraph:
             f.module for f in files if f.rel.startswith(DEVTOOLS_PREFIX)
         }
         self.consumers: dict[str, dict[str, set[str]]] = {}
-        self.importers_of: dict[str, set[str]] = {}
         self.edges: list[tuple[str, str, int]] = []
         for file in files:
             if file.parse_error:
@@ -279,5 +287,4 @@ class ImportGraph:
             return
         bucket = self.consumers.setdefault(target, {})
         bucket.setdefault(file.module, set()).add(symbol)
-        self.importers_of.setdefault(target, set()).add(file.module)
         self.edges.append((file.module, target, lineno))

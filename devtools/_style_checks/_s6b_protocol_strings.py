@@ -11,7 +11,7 @@ import ast
 from collections import defaultdict
 from typing import TYPE_CHECKING
 
-from ._common import Finding
+from ._common import Finding, terminal_name
 
 if TYPE_CHECKING:
     from ._common import FileData
@@ -124,7 +124,7 @@ def _is_logger_call(node: ast.Call) -> bool:
     - 裸装饰器形态的同名属性访问取不到函数名，判 False
     """
     func = node.func
-    name = func.id if isinstance(func, ast.Name) else getattr(func, "attr", "")
+    name = terminal_name(func)
     return name == _LOGGER_FUNC or name.endswith("Logger")
 
 

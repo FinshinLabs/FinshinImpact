@@ -42,9 +42,9 @@
 - `src/migration/__init__.py` 是登记表，只列 `VERSIONS` 元组，顺序即执行顺序，登记串与目录名逐字一致。
 - 点号目录不能按包名导入，加载器按文件路径把版本目录接成包（`spec_from_file_location` 带 `submodule_search_locations`），门面与相对导入照常。
 - 迁移形状从 `finshin_sdk.migration` 取。每个版本目录一个 `__init__.py` 门面，内部脚本按功能取名。门面交 `MIGRATIONS`（配置与文件计划）、`ROOT_FILE_MIGRATIONS`（复杂配置与根档案脚本）与 `DATABASE_MIGRATIONS`（只含删除声明的 `DbPlan`），缺省空元组。根档案脚本交 `matches(instance)` 与 `apply(instance)`，后者回「有没有动成」与逐条说明。
-- 计划条目是 `ConfigChange` 与 `PathChange`。`ConfigChange` 按 `before`／`after` 地址判改名、删除或补值。改名只许同级，目标已有键与段优先，说明子表随段整块走，目标已有说明子表时以目标为准。补值只碰缺值或空值，可按目标段的键加 `requires_present`／`requires_absent` 条件。`notes` 与 `id` 是保留名。复杂段合并与自定义逻辑仍写根档案脚本。
+- 计划条目是 `ConfigChange` 与 `PathChange`。`ConfigChange` 按 `before`／`after` 地址判改名、删除或补值。改名只许同级，目标已有非空键与段优先，键名目标为空时由旧值补，说明子表随段整块走，目标已有说明子表时以目标为准。补值只碰缺值或空值，可按目标段的键加 `requires_present`／`requires_absent` 条件。`notes` 与 `id` 是保留名。复杂段合并与自定义逻辑仍写根档案脚本。
 - 执行顺序：计划 → 根档案脚本 → 配置写回，库结构另行。不设版本账本。
-- 文件搬移先整份预检，同名不同内容交 Windows 三键框：是＝备份后覆盖，否＝保留新件，取消或关窗＝停下启动。备份从 `.bak` 起按 `.bak.1` 顺延。路径只许实例内相对写法，绝对路径、盘符、反斜杠与 `..` 即整份停下。
+- 计划里的文件搬移（`PathChange`）先整份预检，同名不同内容交 Windows 三键框：是＝备份后覆盖，否＝保留新件，取消或关窗＝停下启动。备份从 `.bak` 起按 `.bak.1` 顺延。路径只许实例内相对写法，绝对路径、盘符、反斜杠与 `..` 即整份停下。
 - 对象是实例目录、`config.toml` 与实例库。配置写回前留 `config/config.toml.bak`，已有则保留首次那份。库结构先探声明目标，一个都不在即不备份、不删，直接按最新建表语句补表。有则整库备份到 `db/backups/`，按版本顺序一版一个事务，失败回滚。收尾按最新建表语句补表，建表归主仓数据层，插件私有库另归插件开库脚本。
 - 宿主计划形状不合规只跳过该实例，插件配置计划形状不合规按该只失败处理。冲突按停或覆盖前备份失败即停启动。根档案脚本单支出错这份实例整份停下，不再写回 `config.toml`，已写出的 `profile.json` 与已搬文件不回滚。库结构出错即停，此前版本各自提交，启动随之中断。
 - 发布启动器用 `run_all` 扫全部实例。源码直跑由 `src/bootstrap/_slot.py` 抢到实例锁后补本实例。两处都注入原生三键询问回调，正文共用 `MigrationMessage`。

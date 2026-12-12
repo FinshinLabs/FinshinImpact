@@ -25,8 +25,7 @@ _MUTEX_PREFIX = "Local\\FinshinImpact-"
 # 选 bot 窗口期间专用，与实例锁分离才能放行第二个 bot 的选择窗
 _BOOTSTRAP_MUTEX_NAME = _MUTEX_PREFIX + "Bootstrap"
 
-_instance_handle: int | None = None  # 持有至进程退出，由操作系统负责释放
-_bootstrap_handle: int | None = None  # 同上，由 release_bootstrap_lock 主动释放
+_bootstrap_handle: int | None = None  # 由 release_bootstrap_lock 主动释放
 
 
 def _mutex_name(code: str) -> str:
@@ -62,12 +61,11 @@ def acquire_instance_lock() -> bool:
 
     - 锁名带身份码，同账号互斥、不同账号互不影响
     """
-    global _instance_handle
-    handle, acquired = _create(_instance_mutex_name())
+    # 句柄有意不关，持有至进程退出，由系统回收
+    _, acquired = _create(_instance_mutex_name())
     if not acquired:
         return False
 
-    _instance_handle = handle
     return True
 
 

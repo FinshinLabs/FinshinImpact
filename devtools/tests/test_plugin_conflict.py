@@ -192,7 +192,7 @@ class TestLoaderRefusal(unittest.TestCase):
         patcher = patch.object(plugin_manifest, "ROOT_DIR", self.root)
         patcher.start()
         self.addCleanup(patcher.stop)
-        installed = patch.object(plugin_manifest, "installed_plugins", list)
+        installed = patch.object(plugin_manifest, "_installed_plugins", list)
         installed.start()
         self.addCleanup(installed.stop)
         self.state = self.root / "profile.json"
@@ -233,7 +233,7 @@ class TestTwoReadersAgree(unittest.TestCase):
         patcher = patch.object(plugin_manifest, "ROOT_DIR", self.root)
         patcher.start()
         self.addCleanup(patcher.stop)
-        installed = patch.object(plugin_manifest, "installed_plugins", list)
+        installed = patch.object(plugin_manifest, "_installed_plugins", list)
         installed.start()
         self.addCleanup(installed.stop)
         self.state = self.root / "profile.json"

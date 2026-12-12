@@ -1,7 +1,7 @@
 """按钮规则唯一出处
 
 - 通用按钮的规则按用途词与尺寸档查表生成
-- 固定形状词自带尺寸与边距
+- 固定形状词自带尺寸下限与边距
 - 查表组合共用一段置灰规则
 """
 
@@ -121,7 +121,7 @@ _COMBOS = (
     (ButtonStyle.DELETE, ButtonSize.SMALL, _DELETE),
 )
 
-# 重置钮的方形尺寸
+# 重置钮的方形下限
 _RESET_QSS = f"""\
 QPushButton#{ButtonStyle.RESET} {{
     background-color: transparent;
@@ -130,9 +130,7 @@ QPushButton#{ButtonStyle.RESET} {{
     border-radius: {PALETTE.radius}px;
     padding: 0;
     min-width: {SETTINGS_DIALOG.reset_btn_size}px;
-    max-width: {SETTINGS_DIALOG.reset_btn_size}px;
     min-height: {SETTINGS_DIALOG.reset_btn_size}px;
-    max-height: {SETTINGS_DIALOG.reset_btn_size}px;
     font-size: {SETTINGS_DIALOG.reset_btn_font}px;
 }}
 

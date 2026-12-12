@@ -13,19 +13,19 @@ from ._buttons import build_button_qss
 Qss = NewType("Qss", str)
 
 # 弹窗基本样式
-DIALOG_BASE_QSS = f"""\
+_DIALOG_BASE_QSS = f"""\
 QDialog {{
     background-color: {BODY.bg};
 }}"""
 
 # 标题
-DIALOG_LABEL_QSS = f"""\
+_DIALOG_LABEL_QSS = f"""\
 QLabel {{
     color: {BODY.color};
 }}"""
 
 # 文件预览区
-DIALOG_PREVIEW_QSS = f"""\
+_DIALOG_PREVIEW_QSS = f"""\
 QTextEdit#{ObjectName.FILE_PREVIEW} {{
     background-color: {SETTINGS_DIALOG.tab_bg};
 }}"""
@@ -43,9 +43,9 @@ def with_dialog_base(*tail: str) -> Qss:
     return Qss(
         "\n".join(
             [
-                DIALOG_BASE_QSS,
-                DIALOG_LABEL_QSS,
-                DIALOG_PREVIEW_QSS,
+                _DIALOG_BASE_QSS,
+                _DIALOG_LABEL_QSS,
+                _DIALOG_PREVIEW_QSS,
                 build_button_qss(),
                 *tail,
             ]

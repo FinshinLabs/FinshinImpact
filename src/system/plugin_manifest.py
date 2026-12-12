@@ -74,7 +74,7 @@ def shadowed_plugins() -> list[tuple[PluginManifestDTO, str]]:
     return shadowed
 
 
-def installed_plugins() -> list[PluginManifestDTO]:
+def _installed_plugins() -> list[PluginManifestDTO]:
     """列出已装且本体认得的插件包
 
     - 按发行件名筛出插件两族，包内两文件都在才收
@@ -101,7 +101,7 @@ def _manifest_stream() -> list[PluginManifestDTO]:
     reset_rejections()
     return [
         *_source_manifests(),
-        *installed_plugins(),
+        *_installed_plugins(),
     ]
 
 

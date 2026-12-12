@@ -8,7 +8,6 @@ class MigrationMessage:
     """
 
     # 用：src/bootstrap/_slot.py 与 packaging/launcher.py 的同名文件冲突询问
-    CONFLICT_TITLE = "迁移时发现同名文件"
     CONFLICT_BODY = (
         "迁移要把 {old} 放到 {new}，但新位置已有内容不同的文件。\n\n"
         "是：备份新位置后覆盖，再删旧件\n"

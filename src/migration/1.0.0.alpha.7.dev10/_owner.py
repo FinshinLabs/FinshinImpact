@@ -40,7 +40,7 @@ def apply(instance: MigrationInstance) -> tuple[bool, list[str]]:
             return False, notes
         notes.append(f"旧主人已搬进 {_PROFILE_NAME}.{_OWNER_KEY}")
     else:
-        notes.append(f"{_PROFILE_NAME}.{_OWNER_KEY} 已有值，旧值不采用")
+        notes.append(f"{_PROFILE_NAME}.{_OWNER_KEY} 已有同键，旧值不采用")
     for block, section, _ in locations:
         values = block.get(section)
         if not isinstance(values, dict):

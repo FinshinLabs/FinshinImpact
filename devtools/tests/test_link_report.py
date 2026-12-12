@@ -191,7 +191,6 @@ class TestLinkReport(unittest.TestCase):
         self.assertTrue(status.down)
         self.assertEqual(status.retries, _DOWN_THRESHOLD - _RETRY_OFFSET)
         self.assertEqual(status.elapsed, 0)
-        self.assertEqual(status.span_text, "0 秒")
 
     def test_clock_starts_on_the_first_failure(self) -> None:
         """计时起点落在本周期第一次失败，界面读不到开机以来的空档"""
@@ -242,12 +241,11 @@ class TestLinkReport(unittest.TestCase):
 
 
 class TestLinkStatusTexts(unittest.TestCase):
-    """快照两串各自形态"""
+    """快照计时串形态"""
 
-    def test_timer_and_span_diverge_after_hour(self) -> None:
+    def test_timer_text_after_hour(self) -> None:
         status = LinkStatus(down=True, elapsed=3660, retries=7)
         self.assertEqual(status.timer_text, "01:01:00")
-        self.assertEqual(status.span_text, "1 时 01 分")
 
 
 _ADAPTER_LOADED = adapter_present()

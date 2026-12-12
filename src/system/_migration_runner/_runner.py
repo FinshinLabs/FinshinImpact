@@ -113,7 +113,7 @@ class ConflictDecision(StrEnum):
 _ConflictResolver = Callable[[str, str, str, str], ConflictDecision | str]
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(slots=True)
 class _Instance:
     """一份实例上可动的东西
 
@@ -984,9 +984,9 @@ def _rename_key(
     new_key = cast(str, after.key)
     if old_key not in values:
         return False
-    if new_key in values:
+    if new_key in values and not _empty_value(values[new_key]):
         del values[old_key]
-        report(f"{section}.{new_key} 已有值，旧键已删")
+        report(f"{section}.{new_key} 已有同键，旧键已删")
         return True
     values[new_key] = values.pop(old_key)
     report(f"{section}.{old_key} -> {section}.{new_key}")

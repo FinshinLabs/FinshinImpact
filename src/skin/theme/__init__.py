@@ -1,7 +1,6 @@
 """主题门面
 
-- 汇总调色板、核心、弹窗与引导令牌并实例化
-- 导出全局单例
+- 汇总调色板、核心、弹窗与引导令牌，统一导出单例
 """
 
 from ._buttons import (
@@ -22,6 +21,7 @@ from ._dialogs import (
 )
 from ._global import (
     BodyTheme as BodyTheme,
+    FONT as FONT,
     FontTheme as FontTheme,
     GlobalTheme as _GlobalTheme,
     ScrollbarTheme as _ScrollbarTheme,
@@ -44,7 +44,6 @@ from ._settings import (
 
 # 核心令牌
 WINDOW = WindowTheme()
-FONT = FontTheme()
 GLOBAL = _GlobalTheme()
 BODY = BodyTheme()
 TOOLBAR = _ToolbarTheme()

@@ -1,7 +1,7 @@
 """项目声明读取
 
 - 配置表缺键即报错
-- 插件目录那份声明只取依赖表，每次现读
+- 两份声明每次现读
 """
 
 from pathlib import Path
@@ -17,19 +17,13 @@ _ROOT_DECLARATION = ROOT_DIR / PROJECT_MANIFEST_FILE
 _DEVTOOLS_DIR = "devtools"
 DEVTOOLS_DECLARATION = ROOT_DIR / _DEVTOOLS_DIR / PROJECT_MANIFEST_FILE
 
-# 解析结果按路径缓存
-_CACHE: dict[Path, dict[str, Any]] = {}
-
 
 def declaration(path: Path = _ROOT_DECLARATION) -> dict[str, Any]:
     """取一份声明的解析结果
 
     - 读不出交出空表
-    - 同一路径只读一次
     """
-    if path not in _CACHE:
-        _CACHE[path] = read_toml(path) or {}
-    return _CACHE[path]
+    return read_toml(path) or {}
 
 
 def project_value(key: str, path: Path = _ROOT_DECLARATION) -> str:

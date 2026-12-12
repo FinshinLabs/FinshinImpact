@@ -2,6 +2,7 @@
 
 - 后台线程跑事件循环，托管轮询的启停与日志
 - 插件常驻协程随轮询起停，订阅了「引擎开跑前」的件在轮询开跑前调完
+- 订阅了「引擎停机」的件在收尾最前调一次，随后停常驻协程、关平台连接
 """
 
 import asyncio
@@ -40,11 +41,13 @@ class AdapterRuntime:
         capability: "CapabilityCall",
         background_loops: tuple[BackgroundLoop, ...] = (),
         dispatch_start: Callable[["CapabilityCall"], Awaitable[bool]] | None = None,
+        dispatch_stop: Callable[["CapabilityCall"], Awaitable[bool]] | None = None,
     ) -> None:
         self._adapter = adapter
         self._capability = capability
         self._background_loops = background_loops
         self._dispatch_start = dispatch_start
+        self._dispatch_stop = dispatch_stop
         self._loop: asyncio.AbstractEventLoop | None = None
         self._thread: threading.Thread | None = None
         self._stop_event = threading.Event()
@@ -147,6 +150,8 @@ class AdapterRuntime:
         except asyncio.CancelledError:
             _logger.debug("轮询被取消")
         finally:
+            if self._dispatch_stop is not None:
+                await self._dispatch_stop(self._capability)
             await self._stop_background_loops(tasks)
 
             # 只清自己并按对象注销：全局清理留给进程退出，防热重载互踩注册表

@@ -53,6 +53,7 @@ _logger = get_logger("Plugin")
 # 逐项报告：(插件加载记录, 失败异常)，成功那项异常记 None
 _PluginReport = list[tuple[PluginManifestDTO, PluginsError | None]]
 
+# 注册入口按本次启用集重建，停用项随之移除
 _LOADED: dict[str, BasePlugin] = {}
 
 # 每只插件每进程只跑一次库迁移，True 成功、False 失败
@@ -85,6 +86,7 @@ def register_plugins(
     """按启用序列注册插件
 
     - 交回逐项报告，以及全部插件交出的常驻循环、动作清单与时机订阅
+    - 入口先按本次启用集重建已装实例表，停用的插件不再保留
     - 未启用的插件不进报告
     - 必装插件加载失败直接上抛，可选插件失败把异常记进报告
     - 迁移失败只记该只，随包插件也不整场上抛
@@ -97,7 +99,12 @@ def register_plugins(
     subscriptions: list[EventSubscription] = []
     success_count = 0
 
-    for manifest in _resolve_plugins():
+    manifests = _resolve_plugins()
+    enabled = {manifest.name for manifest in manifests}
+    for name in [name for name in _LOADED if name not in enabled]:
+        del _LOADED[name]
+
+    for manifest in manifests:
         bundled = manifest.bundled
         try:
             plugin = _LOADED.get(manifest.name)

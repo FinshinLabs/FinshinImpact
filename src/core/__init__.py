@@ -4,7 +4,6 @@
 """
 
 from ._repository import (
-    GrantRepository as GrantRepository,
     PrincipalRepository as PrincipalRepository,
     TaskRepository as TaskRepository,
 )

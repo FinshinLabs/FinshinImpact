@@ -90,6 +90,7 @@ class ServiceManager(BaseManager):
             self.capability_call(),
             parts.background_loops,
             self.dispatch_start,
+            self.dispatch_stop,
         )
 
         await asyncio.to_thread(self._service.start)
@@ -98,6 +99,10 @@ class ServiceManager(BaseManager):
     async def dispatch_start(self, capability: CapabilityCall) -> bool:
         """在引擎线程派发启动时机"""
         return await self.dispatch(Moment.ENGINE_STARTING, capability=capability)
+
+    async def dispatch_stop(self, capability: CapabilityCall) -> bool:
+        """在引擎线程派发停机时机"""
+        return await self.dispatch(Moment.ENGINE_STOPPING, capability=capability)
 
     async def dispatch(
         self,

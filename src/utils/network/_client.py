@@ -78,16 +78,25 @@ class BaseClient(_SdkBaseClient):
             await client.aclose()
 
     @staticmethod
-    def _deal_with_exception(
-        response: httpx.Response, method: Literal["POST", "GET"]
-    ) -> None:
-        """翻译响应异常"""
+    async def _send_request(
+        client: httpx.AsyncClient,
+        method: str,
+        request_path: str,
+        **kwargs: Any,
+    ) -> httpx.Response:
+        """发一次请求，超时与连接错转成接口包异常"""
         try:
-            response.raise_for_status()
+            return await client.request(method, request_path, **kwargs)
         except httpx.TimeoutException as e:
             raise RequestTimeoutError() from e
         except httpx.ConnectError as e:
             raise ConnectionFailedError() from e
+
+    @staticmethod
+    def _deal_with_exception(response: httpx.Response) -> None:
+        """翻译响应异常"""
+        try:
+            response.raise_for_status()
         except httpx.HTTPStatusError as e:
             raise HTTPStatusError(
                 e.response.status_code,
@@ -109,7 +118,7 @@ class BaseClient(_SdkBaseClient):
             base_url=base_url, headers=headers, timeout=timeout
         ) as client:
             async with client.stream("POST", request_path, json=payload) as response:
-                cls._deal_with_exception(response, "POST")
+                cls._deal_with_exception(response)
 
                 async for chunk in response.aiter_lines():
                     if chunk is not None:
@@ -135,13 +144,10 @@ class BaseClient(_SdkBaseClient):
             timeout=timeout,
             connect_timeout=connect_timeout,
         ) as client:
-            try:
-                response = await client.post(request_path, json=payload)
-            except httpx.TimeoutException as e:
-                raise RequestTimeoutError() from e
-            except httpx.ConnectError as e:
-                raise ConnectionFailedError() from e
-            cls._deal_with_exception(response, "POST")
+            response = await cls._send_request(
+                client, "POST", request_path, json=payload
+            )
+            cls._deal_with_exception(response)
             try:
                 return response.json()
             except json.JSONDecodeError as e:
@@ -167,13 +173,8 @@ class BaseClient(_SdkBaseClient):
             timeout=timeout,
             connect_timeout=connect_timeout,
         ) as client:
-            try:
-                response = await client.get(request_path)
-            except httpx.TimeoutException as e:
-                raise RequestTimeoutError() from e
-            except httpx.ConnectError as e:
-                raise ConnectionFailedError() from e
-            cls._deal_with_exception(response, "GET")
+            response = await cls._send_request(client, "GET", request_path)
+            cls._deal_with_exception(response)
             if method == "json":
                 try:
                     return response.json()

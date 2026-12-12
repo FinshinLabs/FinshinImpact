@@ -4,10 +4,9 @@
 - 表头与键按原层级展开，字符串与控制符统一转义
 """
 
-from datetime import date, datetime, time
 from typing import Any
 
-from ..toml_syntax import BARE_KEY, STRING_ESCAPES
+from ..toml_syntax import quote_key, render_value
 
 
 def render(document: dict[str, Any]) -> str:
@@ -16,7 +15,7 @@ def render(document: dict[str, Any]) -> str:
     for name, value in document.items():
         if _is_table(value):
             continue
-        units.append(f"{_key(name)} = {_value(value)}")
+        units.append(f"{quote_key(name)} = {render_value(value)}")
     for name, value in document.items():
         if isinstance(value, list):
             for item in value:
@@ -35,7 +34,11 @@ def _emit_table(
     array: bool = False,
 ) -> None:
     head = f"[[{_header(header)}]]" if array else f"[{_header(header)}]"
-    rows = [f"{_key(k)} = {_value(v)}" for k, v in table.items() if not _is_table(v)]
+    rows = [
+        f"{quote_key(k)} = {render_value(v)}"
+        for k, v in table.items()
+        if not _is_table(v)
+    ]
     units.append(head + ("\n" + "\n".join(rows) if rows else ""))
     for key, value in table.items():
         if isinstance(value, list):
@@ -47,7 +50,7 @@ def _emit_table(
 
 
 def _header(parts: tuple[str, ...]) -> str:
-    return ".".join(_key(part) for part in parts)
+    return ".".join(quote_key(part) for part in parts)
 
 
 def _is_table(value: Any) -> bool:
@@ -58,43 +61,3 @@ def _is_table(value: Any) -> bool:
         and bool(value)
         and all(isinstance(item, dict) for item in value)
     )
-
-
-def _value(value: Any) -> str:
-    if isinstance(value, str):
-        return _str(value)
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if isinstance(value, int):
-        return str(value)
-    if isinstance(value, float):
-        return repr(value)
-    if isinstance(value, (datetime, date, time)):
-        stamp = value.isoformat()
-        return f"{stamp[:-6]}Z" if stamp.endswith("+00:00") else stamp
-    if isinstance(value, dict):
-        return (
-            "{ "
-            + ", ".join(f"{_key(k)} = {_value(v)}" for k, v in value.items())
-            + " }"
-        )
-    if isinstance(value, list):
-        return "[" + ", ".join(_value(item) for item in value) + "]"
-    raise TypeError(f"不支持的值：{type(value).__name__}")
-
-
-def _key(key: str) -> str:
-    return key if BARE_KEY.fullmatch(key) else _str(key)
-
-
-def _str(value: str) -> str:
-    parts: list[str] = []
-    for char in value:
-        escape = STRING_ESCAPES.get(char)
-        if escape:
-            parts.append(escape)
-        elif char < " " or char == "\x7f":
-            parts.append(f"\\u{ord(char):04x}")
-        else:
-            parts.append(char)
-    return '"' + "".join(parts) + '"'

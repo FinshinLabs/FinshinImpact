@@ -70,6 +70,7 @@ class PluginMigrationError(PluginsError):
 
 
 PLUGINS_MAP = {
+    PluginsError: "插件功能出问题",
     PluginEntryError: "插件入口不对：{detail}",
     PluginMissingError: "未找到（检查目录结构）",
     PluginDependencyError: "内部依赖缺失",

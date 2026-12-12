@@ -13,7 +13,6 @@ from finshin_sdk.contracts import (
     SectionHelp,
 )
 from finshin_sdk.domain import (
-    PLUGIN_DECLARATION_FILE,
     CommandRole,
     PluginPriority,
     is_flag_name,
@@ -25,11 +24,6 @@ from .plugin_roster import PLUGIN_DECLARATION_ATTR
 
 class PluginDeclarationError(BotError):
     """插件声明读不出或形状不合法"""
-
-
-def _read_code_declaration(plugin_dir: Path) -> PluginDeclaration:
-    """读取并执行同目录的代码声明"""
-    return read_declaration_file(plugin_dir / PLUGIN_DECLARATION_FILE)
 
 
 def read_declaration_file(path: Path) -> PluginDeclaration:

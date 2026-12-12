@@ -8,7 +8,7 @@ from utils.logger import public_log_sink
 from utils.network import BaseClient, link_report
 from utils.plugin import instance_enabled_manifests, set_bundled_tools
 
-from ._access_host import grant_repository, owner_of
+from ._access_host import grant_repo, owner_of
 from ._message_host import message_store
 from ._task_queue_host import HostTaskQueue
 
@@ -23,7 +23,7 @@ def bind_plugin_hosts() -> None:
         HostServices(
             logger=public_log_sink,
             owner_of=owner_of,
-            grants=grant_repository(),
+            grants=grant_repo,
             catalog=instance_enabled_manifests,
             network=BaseClient(),
             task_queue=HostTaskQueue(),
@@ -34,4 +34,4 @@ def bind_plugin_hosts() -> None:
             font_file=ASSETS_DIR / ASSET_FONT_NAME,
         )
     )
-    set_bundled_tools(BundledTools(grants=grant_repository()))
+    set_bundled_tools(BundledTools(grants=grant_repo))

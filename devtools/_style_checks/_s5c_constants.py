@@ -13,7 +13,7 @@ import re
 from functools import partial
 from typing import TYPE_CHECKING
 
-from ._common import Finding, ImportGraph
+from ._common import Finding, ImportGraph, terminal_name
 from ._shared import UPPER_CONST_RE, finding
 
 if TYPE_CHECKING:
@@ -33,7 +33,7 @@ def _is_type_constructor(value: ast.expr | None) -> bool:
     if not isinstance(value, ast.Call):
         return False
     func = value.func
-    name = func.id if isinstance(func, ast.Name) else getattr(func, "attr", "")
+    name = terminal_name(func)
     return name in _TYPE_CONSTRUCTORS
 
 

@@ -16,7 +16,7 @@ import re
 from functools import partial
 from typing import TYPE_CHECKING
 
-from ._common import Finding, has_cjk
+from ._common import Finding, has_cjk, terminal_name
 from ._shared import docstring_holders, docstring_node, finding
 
 if TYPE_CHECKING:
@@ -82,7 +82,7 @@ def _log_call(node: ast.Call) -> tuple[str, bool, bool] | None:
         return func.id, False, False
     if isinstance(func, ast.Attribute):
         owner = func.value
-        owner_name = getattr(owner, "id", "") or getattr(owner, "attr", "")
+        owner_name = terminal_name(owner)
         return func.attr, True, owner_name.lower().endswith(_LOGGER_SUFFIXES)
     return None
 

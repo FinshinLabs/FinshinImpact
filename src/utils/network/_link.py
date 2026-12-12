@@ -62,11 +62,6 @@ class LinkStatus:
         """弹窗计时串"""
         return _timer_of(self.elapsed)
 
-    @property
-    def span_text(self) -> str:
-        """面板时长短串"""
-        return _span_of(self.elapsed)
-
 
 class _LinkReport:
     """断连周期状态机"""

@@ -6,10 +6,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Sequence as _Sequence
 from typing import TYPE_CHECKING as _TYPE_CHECKING
 
-from finshin_sdk.domain.config import ConfigRef
+from finshin_sdk.domain.config import ConfigRef as _ConfigRef
 from system.atomic_write import write_text_atomic as _write_text_atomic
 
 from ..paths import CONFIG_FILE as _CONFIG_FILE
@@ -99,7 +99,7 @@ def group_tabs_by_source(schema: AppSchema) -> dict[str, list[TabSchema]]:
 
 
 def load_pending() -> (
-    tuple[Literal["restart", "dispatch"], tuple[ConfigRef, ...]] | None
+    tuple[Literal["restart", "dispatch"], tuple[_ConfigRef, ...]] | None
 ):
     """读取尚未完成的配置动作"""
     pending = _read_pending()
@@ -109,7 +109,7 @@ def load_pending() -> (
 
 
 def save_pending(
-    action: Literal["restart", "dispatch"], changed: tuple[ConfigRef, ...]
+    action: Literal["restart", "dispatch"], changed: tuple[_ConfigRef, ...]
 ) -> None:
     """记下尚未完成的配置动作"""
     _write_pending(_PendingConfig(action, changed))
@@ -171,7 +171,7 @@ def _plan() -> SectionTable:
     return current_plan() or SectionTable(())
 
 
-def ensure_config(sources: Sequence[SourceEntry]) -> None:
+def ensure_config(sources: _Sequence[SourceEntry]) -> None:
     """装配来源表并确保配置文件存在
 
     - 文件不存在时按来源表写默认值与说明
@@ -184,7 +184,7 @@ def ensure_config(sources: Sequence[SourceEntry]) -> None:
         _io().save(plan.defaults(), notes=plan.notes())
 
 
-def ensure_source_files(sources: Sequence[SourceEntry]) -> None:
+def ensure_source_files(sources: _Sequence[SourceEntry]) -> None:
     """按声明补齐文件型配置项的主文件"""
     from ..config_state import config_view as _config_view
 
@@ -194,7 +194,7 @@ def ensure_source_files(sources: Sequence[SourceEntry]) -> None:
         for section in entry.sections:
             for field in section.fields:
                 if field.template:
-                    view.ensure_text(ConfigRef(section.section, field.key))
+                    view.ensure_text(_ConfigRef(section.section, field.key))
 
 
 def get_schema() -> AppSchema:

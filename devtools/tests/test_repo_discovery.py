@@ -12,6 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import gates
+import scan_targets
 from _style_checks import _s15_repo_shape as shape_mod
 from _style_checks._doc_carriers import iter_md
 from subrepos import discover_subrepos
@@ -26,7 +27,7 @@ package-dir = {{ "{pkg}" = "src" }}
 
 
 class TestSharedDiscovery(unittest.TestCase):
-    """闸门与仓形状共用发现，文档载体按点名表"""
+    """闸门与仓形状共用发现，文档载体按发现取"""
 
     def setUp(self) -> None:
         """铺一棵假仓根"""
@@ -49,6 +50,8 @@ class TestSharedDiscovery(unittest.TestCase):
         old = self.root / "finshin" / "plugin" / "old"
         (old / "src").mkdir(parents=True)
         (old / "src" / "plugin.py").write_text('"""旧壳"""\n', encoding="utf-8")
+        (old / "README.md").write_text("旧壳\n", encoding="utf-8")
+        (old / "CHANGELOG.md").write_text("旧壳\n", encoding="utf-8")
 
     def _repo(self, rel: str, name: str, pkg: str, *, with_md: bool) -> None:
         """落一只带改名声明与入口文件的子仓"""
@@ -65,24 +68,32 @@ class TestSharedDiscovery(unittest.TestCase):
     def test_gates_and_shared_module_agree(self) -> None:
         """闸门目标与共享发现同源"""
         found = discover_subrepos(self.root)
+        self.assertIs(gates.source_targets, scan_targets.source_targets)
         self.assertEqual(
-            gates._subrepo_sources(self.root),
-            tuple(sorted(d for sub in found for d in sub.sources)),
+            scan_targets.source_targets(self.root),
+            (
+                "src",
+                "packaging",
+                "devtools",
+                *(d for sub in found for d in sub.sources),
+            ),
         )
         self.assertEqual(
             gates._pytest_targets(self.root),
             ("devtools/tests", *(sub.tests for sub in found if sub.tests)),
         )
 
-    def test_doc_carriers_stay_on_explicit_list(self) -> None:
-        """文档载体名单按点名表，插件仓的 README 与 CHANGELOG 不进扫描"""
+    def test_doc_carriers_follow_subrepo_discovery(self) -> None:
+        """发现到的子仓文档全部在列，无改名声明的旧壳不在列"""
         names = {
             path.relative_to(self.root).as_posix()
             for path in iter_md(self.root, "CHANGELOG.md")
         }
-        self.assertIn("finshin/adapter/tg/README.md", names)
-        self.assertIn("finshin/sdk/CHANGELOG.md", names)
-        self.assertNotIn("finshin/bundled/demo/README.md", names)
+        for sub in discover_subrepos(self.root):
+            self.assertIn(f"{sub.rel}/README.md", names)
+            self.assertIn(f"{sub.rel}/CHANGELOG.md", names)
+        self.assertNotIn("finshin/plugin/old/README.md", names)
+        self.assertNotIn("finshin/plugin/old/CHANGELOG.md", names)
 
     def test_old_shell_and_sdk_stay_out_of_families(self) -> None:
         """旧壳无改名声明不发现，接口包不归插件或适配器族"""

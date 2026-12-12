@@ -1,11 +1,11 @@
 """仓库契约
 
-- 定义主体、任务、命令授权的存取接口
+- 定义主体与任务的存取接口
 """
 
 from abc import ABC, abstractmethod
 
-from finshin_sdk.domain.ids import PrincipalKey, TaskKey, UserId
+from finshin_sdk.domain.ids import TaskKey
 from finshin_sdk.dto import (
     PrincipalDTO,
     TaskDTO,
@@ -47,41 +47,3 @@ class TaskRepository(ABC):
         - short 即插件短名，与 kind 首段相同
         - 按主体键与入队序升序
         """
-
-
-class GrantRepository(ABC):
-    """命令授权仓储
-
-    - 键为用户在本平台的 id
-    """
-
-    @abstractmethod
-    async def grant(
-        self,
-        user: UserId,
-        granted_by: PrincipalKey,
-        expires_at: float | None = None,
-    ) -> bool:
-        """授予权限
-
-        - 返回是否新增
-        - 到期时间留空即永久
-        """
-
-    @abstractmethod
-    async def revoke(self, user: UserId) -> bool:
-        """撤销权限
-
-        - 返回是否存在
-        """
-
-    @abstractmethod
-    async def list_active(self) -> tuple[UserId, ...]:
-        """列出未到期的授权
-
-        - 按授权先后升序
-        """
-
-    @abstractmethod
-    async def contains(self, user: UserId) -> bool:
-        """判断用户是否持有未过期授权"""

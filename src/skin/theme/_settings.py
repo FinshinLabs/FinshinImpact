@@ -7,6 +7,7 @@
 from dataclasses import dataclass
 
 from ..messages import DialogMessage
+from ._global import FONT
 from ._palette import PALETTE
 
 
@@ -42,7 +43,7 @@ class SettingsDialogTheme:
     border_color: str = PALETTE.border_color  # 边框色
 
     # 按钮
-    reset_btn_size: int = 26  # 恢复默认图标按钮边长
+    reset_btn_size: int = 26  # 恢复默认图标按钮最小边长
     reset_btn_font: int = 15  # 恢复默认图标字号
 
     # 文件预览
@@ -110,9 +111,8 @@ class SettingsDialogTheme:
 
     # 错误标注
     error_color: str = "#E06C75"
-    pending_color: str = "#D7BA7D"  # 待检字段/标签页的标注色
     error_font_size: int = 10  # SETUP 提示语字号
-    error_font_family: str = "Microsoft YaHei"  # SETUP 提示语字体
+    error_font_family: str = FONT.dialog_family  # SETUP 提示语字体
 
 
 @dataclass(frozen=True)

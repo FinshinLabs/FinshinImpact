@@ -31,6 +31,7 @@ from _style_checks import (  # noqa: E402
     load_waivers,
     run_checks,
 )
+from scan_targets import source_targets  # noqa: E402
 
 _WAIVER_FILE = _HERE / "style_waivers.toml"
 
@@ -48,9 +49,9 @@ def _run(
     """装载文件、执行检查并按豁免清单过滤"""
     files = load_files(_ROOT, targets)
 
-    # 导入图须含被检文件与 src 全量，扫子目录或非 src 目录时才能查全跨模块消费方
+    # 导入图须含被检文件与全量源码树，扫子目录或非 src 目录时才能查全跨模块消费方
     by_rel = {f.rel: f for f in files}
-    for f in load_files(_ROOT, [_ROOT / "src"]):
+    for f in load_files(_ROOT, [_ROOT / part for part in source_targets(_ROOT)]):
         by_rel.setdefault(f.rel, f)
     graph = ImportGraph(list(by_rel.values()))
     findings = run_checks(files, graph)

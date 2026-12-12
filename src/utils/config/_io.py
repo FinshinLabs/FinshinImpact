@@ -6,13 +6,12 @@
 
 import tomllib
 from collections.abc import Iterable, Mapping
-from datetime import date, datetime, time
 from pathlib import Path
 from typing import Any
 
 from exceptions import ConfigInputError, ConfigMissingError, ConfigOutputError
 from system.atomic_write import write_text_atomic
-from system.toml_syntax import BARE_KEY, STRING_ESCAPES
+from system.toml_syntax import quote_key, quote_str, render_value
 
 from ..logger import get_logger
 from ._models import AppConfigData, NotesBySection, SectionNotes, TabData
@@ -82,7 +81,7 @@ def _render_config(config_data: AppConfigData, *, notes: NotesBySection) -> str:
     names = _write_order(config_data)
     units: list[str] = []
     for source in _identities(names):
-        units.append(f"[[{_SOURCE_TABLE}]]\n{_IDENTITY_KEY} = {_quoted_str(source)}")
+        units.append(f"[[{_SOURCE_TABLE}]]\n{_IDENTITY_KEY} = {quote_str(source)}")
         for name in (n for n in names if n.rpartition(".")[0] == source):
             units.extend(
                 _section_units(
@@ -126,62 +125,14 @@ def _section_units(
 
 def _table_unit(header: tuple[str, ...], values: TabData | SectionNotes) -> str:
     """一张表的表头行与键值行"""
-    head = ".".join(_quoted_key(part) for part in header)
+    head = ".".join(quote_key(part) for part in header)
     rows = "".join(f"{_pair(key, value)}\n" for key, value in values.items())
     return f"[{head}]\n{rows}".rstrip("\n")
 
 
 def _pair(key: str, value: Any) -> str:
     """一行键值"""
-    return f"{_quoted_key(key)} = {_render_value(value)}"
-
-
-def _render_value(value: Any) -> str:
-    """值的 TOML 写法
-
-    - 成员值即落盘值
-    - 空值没有 TOML 写法，连同不认识的类型一并抛错，由保存处整份拒写
-    """
-    if isinstance(value, str):
-        return _quoted_str(value)
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if isinstance(value, int):
-        return str(value)
-    if isinstance(value, float):
-        return repr(value)
-    if isinstance(value, (datetime, date, time)):
-        stamp = value.isoformat()
-        return f"{stamp[:-6]}Z" if stamp.endswith("+00:00") else stamp
-    if isinstance(value, Mapping):
-        return "{ " + ", ".join(_pair(key, item) for key, item in value.items()) + " }"
-    if isinstance(value, (list, tuple)):
-        return "[" + ", ".join(_render_value(item) for item in value) + "]"
-    raise TypeError(f"配置值不支持 {type(value).__name__}")
-
-
-def _quoted_key(key: str) -> str:
-    """bare 字符集外的键名与表头段名加双引号"""
-    return key if BARE_KEY.fullmatch(key) else _quoted_str(key)
-
-
-def _quoted_str(value: str) -> str:
-    """加双引号的 basic string
-
-    - 非 ASCII 原样出
-    - 控制符转义
-    """
-    parts: list[str] = []
-    for char in value:
-        escape = STRING_ESCAPES.get(char)
-        if escape:
-            parts.append(escape)
-        elif char < " " or char == "\x7f":
-            # 0x1B 不进转义表：TOML 无 \e 写法，写出字面反斜杠 e 就读不回来
-            parts.append(f"\\u{ord(char):04x}")
-        else:
-            parts.append(char)
-    return '"' + "".join(parts) + '"'
+    return f"{quote_key(key)} = {render_value(value)}"
 
 
 def _warn_unknown_top_level(document: Mapping[str, Any]) -> None:

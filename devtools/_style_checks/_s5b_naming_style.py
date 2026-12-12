@@ -12,7 +12,7 @@ import ast
 from functools import partial
 from typing import TYPE_CHECKING
 
-from ._common import Finding
+from ._common import Finding, terminal_name
 from ._shared import (
     UPPER_CONST_RE,
     camel_to_upper,
@@ -184,7 +184,7 @@ def _is_private_member(name: str) -> bool:
 def _is_protocol(node: ast.ClassDef) -> bool:
     """类基类里有 Protocol"""
     for base in node.bases:
-        name = base.id if isinstance(base, ast.Name) else getattr(base, "attr", "")
+        name = terminal_name(base)
         if name == "Protocol":
             return True
     return False

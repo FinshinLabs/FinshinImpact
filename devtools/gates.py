@@ -19,13 +19,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import gate_proc
-from subrepos import subrepo_sources as _shared_sources
+from scan_targets import source_targets
 from subrepos import subrepo_tests as _subrepo_tests
 
 _HERE = Path(__file__).resolve().parent
 _ROOT = _HERE.parent
-
-_MAIN_TARGETS = ("src", "packaging", "devtools")
 
 _STEPS = ("ruff", "pyright", "imports", "style", "pytest")
 
@@ -49,16 +47,6 @@ class _StepResult:
     output: str
 
 
-def _subrepo_sources(root: Path) -> tuple[str, ...]:
-    """各发现到的子仓源码目录，没挂载时回空表"""
-    return _shared_sources(root)
-
-
-def _source_targets(root: Path) -> tuple[str, ...]:
-    """源码类步的目标，本体三棵树加挂载子仓的源码目录"""
-    return (*_MAIN_TARGETS, *_subrepo_sources(root))
-
-
 def _pytest_targets(root: Path) -> tuple[str, ...]:
     """用例目标，本体用例树加各带用例目录的子仓"""
     return ("devtools/tests", *_subrepo_tests(root))
@@ -78,7 +66,7 @@ def _match_int(pattern: str, text: str) -> str:
 def _step_ruff() -> _StepResult:
     """格式与静态检查两步合一，都只检查不改写"""
     ruff = _venv_tool("ruff")
-    targets = (*_source_targets(_ROOT), *_pytest_targets(_ROOT))
+    targets = (*source_targets(_ROOT), *_pytest_targets(_ROOT))
     code_fmt, text_fmt = gate_proc.run(
         [ruff, "format", "--check", *targets], _ROOT, label="ruff format"
     )
@@ -100,7 +88,7 @@ def _step_pyright() -> _StepResult:
         _venv_tool("python"),
         "--project",
         "pyrightconfig.json",
-        *_source_targets(_ROOT),
+        *source_targets(_ROOT),
     ]
     code, text = gate_proc.run(cmd, _ROOT, label="pyright")
     errors = _match_int(r"(\d+) errors", text)
@@ -121,7 +109,7 @@ def _step_style() -> _StepResult:
     cmd = [
         _venv_tool("python"),
         "devtools/check_coding_style.py",
-        *_source_targets(_ROOT),
+        *source_targets(_ROOT),
     ]
     code, text = gate_proc.run(cmd, _ROOT, _DOC_ENV, label="style")
     hard = _match_int(r"硬性 (\d+)", text)

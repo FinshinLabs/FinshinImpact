@@ -10,13 +10,12 @@ import threading
 from collections.abc import Callable
 from typing import Any, Literal, cast
 
-_LifecycleType = Literal["hook_sync", "hook_async", "thread"]
+_LifecycleType = Literal["hook_async", "thread"]
 _TargetType = Callable | threading.Thread | None
 
 _registry: dict[
     _LifecycleType, list[tuple[_TargetType, str, asyncio.AbstractEventLoop | None]]
 ] = {
-    "hook_sync": [],
     "hook_async": [],
     "thread": [],
 }
@@ -51,7 +50,7 @@ def shutdown_all() -> list[str]:
     - 返回失败项描述列表，由调用方记录
     """
     with _registry_lock:
-        # _registry 恒含三个分类键，判空必须看各列表内容
+        # _registry 恒含两个分类键，判空必须看各列表内容
         if not any(_registry.values()):
             return []
         failures = _run_shutdown()
@@ -84,13 +83,7 @@ def _run_shutdown() -> list[str]:
         except Exception as e:
             failures.append(f"协程异常 [{desc}]: {type(e).__name__}: {e}")
 
-    # 逆序清理：后注册先释放，三类互不阻断
-    for hook, desc, _ in reversed(_registry["hook_sync"]):
-        try:
-            cast(Callable, hook)()
-        except Exception as e:
-            failures.append(f"同步钩子异常 [{desc}]: {type(e).__name__}: {e}")
-
+    # 逆序清理：后注册先释放，两类互不阻断
     for hook, desc, loop in reversed(_registry["hook_async"]):
         if not loop:
             continue

@@ -5,11 +5,10 @@
 
 from ..theme import (
     GUIDE_FIELD,
+    PALETTE,
     PANEL,
+    SCROLLBAR,
     ObjectName,
-)
-from ..theme import (
-    PALETTE as SURFACE,
 )
 from ._base import Qss
 from ._buttons import build_button_qss
@@ -21,119 +20,119 @@ _BORDER_PX = 1
 # 窗口与标签
 _DARK_QSS = f"""\
 QDialog {{
-    background-color: {SURFACE.bg};
+    background-color: {PALETTE.bg};
 }}
 
 QLabel {{
-    color: {SURFACE.color};
+    color: {PALETTE.color};
     background-color: transparent;
 }}"""
 
 # 输入控件
 _INPUT_QSS = f"""\
 QLineEdit {{
-    background-color: {SURFACE.input_bg};
-    color: {SURFACE.color};
-    border: 1px solid {SURFACE.border_color};
-    border-radius: {SURFACE.radius}px;
+    background-color: {PALETTE.input_bg};
+    color: {PALETTE.color};
+    border: 1px solid {PALETTE.border_color};
+    border-radius: {PALETTE.radius}px;
     padding: {GUIDE_FIELD.padding_v}px {GUIDE_FIELD.padding_h // 2}px;
-    selection-background-color: {SURFACE.sel_bg};
-    selection-color: {SURFACE.sel_color};
+    selection-background-color: {PALETTE.sel_bg};
+    selection-color: {PALETTE.sel_color};
 }}
 
 QLineEdit:focus {{
-    border: 1px solid {SURFACE.sel_bg};
+    border: 1px solid {PALETTE.sel_bg};
 }}"""
 
 # 下拉选择框
 _COMBO_QSS = build_combo_qss(
-    bg=SURFACE.input_bg,
-    fg=SURFACE.color,
-    border_color=SURFACE.border_color,
+    bg=PALETTE.input_bg,
+    fg=PALETTE.color,
+    border_color=PALETTE.border_color,
     border_width=_BORDER_PX,
-    radius=SURFACE.radius,
+    radius=PALETTE.radius,
     pad_v=GUIDE_FIELD.padding_v,
     pad_h=GUIDE_FIELD.padding_h // 2,
-    accent_border=SURFACE.hover_bg,
-    sel_bg=SURFACE.sel_bg,
-    sel_color=SURFACE.sel_color,
+    accent_border=PALETTE.hover_bg,
+    sel_bg=PALETTE.sel_bg,
+    sel_color=PALETTE.sel_color,
 )
 
 # 下拉菜单
 _MENU_QSS = f"""\
 QMenu {{
-    background-color: {SURFACE.input_bg};
-    color: {SURFACE.color};
-    border: 1px solid {SURFACE.border_color};
+    background-color: {PALETTE.input_bg};
+    color: {PALETTE.color};
+    border: 1px solid {PALETTE.border_color};
     padding: 4px;
 }}
 
 QMenu::item {{
     padding: {GUIDE_FIELD.padding_v}px {GUIDE_FIELD.padding_h}px;
-    border-radius: {SURFACE.radius}px;
+    border-radius: {PALETTE.radius}px;
 }}
 
 QMenu::item:selected {{
-    background-color: {SURFACE.hover_bg};
-    color: {SURFACE.hover_color};
+    background-color: {PALETTE.hover_bg};
+    color: {PALETTE.hover_color};
 }}
 
 QMenu::item:disabled {{
-    color: {SURFACE.disabled_color};
+    color: {PALETTE.disabled_color};
 }}"""
 
 # 列表
 _LIST_QSS = f"""\
 QListWidget {{
-    background-color: {SURFACE.list_bg};
-    color: {SURFACE.color};
-    border: 1px solid {SURFACE.border_color};
-    border-radius: {SURFACE.radius}px;
+    background-color: {PALETTE.list_bg};
+    color: {PALETTE.color};
+    border: 1px solid {PALETTE.border_color};
+    border-radius: {PALETTE.radius}px;
     outline: none;
 }}
 
 QListWidget::item {{
-    background-color: {SURFACE.item_bg};
-    color: {SURFACE.color};
+    background-color: {PALETTE.item_bg};
+    color: {PALETTE.color};
     margin-bottom: 1px;
     padding: {PANEL.row_pad_v}px {PANEL.row_pad_h}px;
 }}
 
 QListWidget::item:selected {{
-    background-color: {SURFACE.sel_bg};
-    color: {SURFACE.sel_color};
+    background-color: {PALETTE.sel_bg};
+    color: {PALETTE.sel_color};
 }}
 
 QListWidget::item:hover {{
-    background-color: {SURFACE.hover_bg};
-    color: {SURFACE.hover_color};
+    background-color: {PALETTE.hover_bg};
+    color: {PALETTE.hover_color};
 }}
 
 QLabel#{ObjectName.ROW_BUNDLED_MARK} {{
-    color: {SURFACE.disabled_color};
+    color: {PALETTE.disabled_color};
     background-color: transparent;
 }}"""
 
 # 滚动条
 _SCROLL_QSS = f"""\
 QScrollBar:vertical {{
-    background: {SURFACE.bg};
-    width: 10px;
+    background: {PALETTE.bg};
+    width: {SCROLLBAR.width}px;
     border: none;
 }}
 
 QScrollBar::handle:vertical {{
-    background: {SURFACE.hover_bg};
-    border-radius: 5px;
-    min-height: 20px;
+    background: {PALETTE.hover_bg};
+    border-radius: {SCROLLBAR.width // 2}px;
+    min-height: {SCROLLBAR.min_handle_height}px;
 }}
 
 QScrollBar::handle:vertical:hover {{
-    background: {SURFACE.border_color};
+    background: {PALETTE.border_color};
 }}
 
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
-    height: 0px;
+    height: {SCROLLBAR.arrow_height}px;
 }}
 
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{
@@ -143,22 +142,22 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{
 # 进度日志区
 _PROGRESS_QSS = f"""\
 QPlainTextEdit#{ObjectName.PROGRESS_LOG} {{
-    background-color: {SURFACE.list_bg};
-    color: {SURFACE.color};
-    border: 1px solid {SURFACE.border_color};
-    border-radius: {SURFACE.radius}px;
+    background-color: {PALETTE.list_bg};
+    color: {PALETTE.color};
+    border: 1px solid {PALETTE.border_color};
+    border-radius: {PALETTE.radius}px;
 }}"""
 
 # 启动等待窗
 _LAUNCH_QSS = f"""\
 QLabel#{ObjectName.LAUNCH_TEXT} {{
-    color: {SURFACE.color};
+    color: {PALETTE.color};
     font-weight: bold;
     background-color: transparent;
 }}
 
 QLabel#{ObjectName.LAUNCH_NOTE} {{
-    color: {SURFACE.disabled_color};
+    color: {PALETTE.disabled_color};
     background-color: transparent;
 }}"""
 

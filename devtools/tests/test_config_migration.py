@@ -457,7 +457,7 @@ owner = "123"
                 "999",
             )
             self.assertNotIn("owner", document["source"][0]["chore"])
-            self.assertTrue(any("已有值" in line for line in notes))
+            self.assertTrue(any("已有同键" in line for line in notes))
 
     def test_missing_profile_keeps_owner(self) -> None:
         """自描述文件读不出时不动旧主人"""

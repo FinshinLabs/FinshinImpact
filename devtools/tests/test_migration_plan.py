@@ -1,6 +1,6 @@
 """迁移计划执行用例
 
-- 配置计划按前后地址做改名、删除与补值，目标已有值优先
+- 配置计划按前后地址做改名、删除与补值，目标已有非空值优先，键名目标为空时由旧值补
 - 文件计划先整份预检，冲突三态各自落盘或按停
 - 计划形状不合规即跳过该实例
 - 宿主库结构只交删除声明，先账本表与索引，再列，最后子表与主表
@@ -69,6 +69,29 @@ class TestConfigPlan(_Base):
         self.assertEqual(values["new"], "b")
         self.assertNotIn("old", values)
         self.assertEqual(values["notes"], {"k": "v"})
+
+    def test_key_rename_fills_empty_string_target(self) -> None:
+        """键改名遇空串目标时用旧值填入"""
+        document = {
+            "source": [
+                {
+                    "id": "demo",
+                    "proxy": {
+                        "old": "a",
+                        "new": "",
+                    },
+                }
+            ]
+        }
+        plan = (
+            ConfigChange(
+                _ADDRESS("demo", "proxy", "old"), _ADDRESS("demo", "proxy", "new")
+            ),
+        )
+        self.assertTrue(self.apply(document, plan))
+        values = document["source"][0]["proxy"]
+        self.assertEqual(values["new"], "a")
+        self.assertNotIn("old", values)
 
     def test_section_rename_merges_with_target_wins(self) -> None:
         """段改名整段并入，同名键与说明以目标为准"""

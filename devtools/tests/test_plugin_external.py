@@ -243,7 +243,7 @@ class SourceRepoCase(unittest.TestCase):
         patcher = patch.object(plugin_manifest, "ROOT_DIR", base)
         patcher.start()
         self.addCleanup(patcher.stop)
-        installed = patch.object(plugin_manifest, "installed_plugins", list)
+        installed = patch.object(plugin_manifest, "_installed_plugins", list)
         installed.start()
         self.addCleanup(installed.stop)
         self.addCleanup(self._forget_modules)

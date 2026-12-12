@@ -14,7 +14,7 @@ from ..theme import (
     TOOLBAR,
     ObjectName,
 )
-from ._base import DIALOG_BASE_QSS, DIALOG_LABEL_QSS, DIALOG_PREVIEW_QSS, Qss
+from ._base import Qss, with_dialog_base
 from ._buttons import build_button_qss
 from ._combo import build_combo_qss
 
@@ -176,19 +176,13 @@ QListWidget#{ObjectName.LIST_WIDGET}::item:hover {{
 }}"""
 
 # 弹窗 QSS 拼接
-_SETTINGS_DIALOG_QSS = "\n".join(
-    [
-        DIALOG_BASE_QSS,
-        _TAB_QSS,
-        _CATEGORY_QSS,
-        DIALOG_LABEL_QSS,
-        DIALOG_PREVIEW_QSS,
-        _LINEEDIT_QSS,
-        _TEXTEDIT_QSS,
-        _COMBO_QSS,
-        build_button_qss(),
-        _SCROLL_QSS,
-    ]
+_SETTINGS_DIALOG_QSS = with_dialog_base(
+    _TAB_QSS,
+    _CATEGORY_QSS,
+    _LINEEDIT_QSS,
+    _TEXTEDIT_QSS,
+    _COMBO_QSS,
+    _SCROLL_QSS,
 )
 
 # 列表项 QSS 拼接

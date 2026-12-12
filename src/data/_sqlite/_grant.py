@@ -5,7 +5,7 @@
 
 import time
 
-from core import GrantRepository
+from finshin_sdk.contracts import GrantRepository
 from finshin_sdk.domain.ids import PrincipalKey, UserId
 
 from ._base import SqliteRepositoryBase

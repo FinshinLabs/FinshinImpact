@@ -14,6 +14,8 @@
 - 回归点 10：引擎开跑前逐个跑订阅了它的件，交出的只有说话那一路，报错不挡轮询
 - 回归点 11：空加载记录交空报告
 - 回归点 12：有记录但全部失败上抛
+- 回归点 13：停机时机在停常驻协程与关连接之前派出
+- 回归点 14：同一进程二次注册按本次启用集重建，停用插件移除、启用插件复用实例
 """
 
 import asyncio
@@ -174,8 +176,11 @@ _CAPABILITY = CapabilityCall(say=_say)  # 召唤插件时交出去的那份交�
 
 
 def _sub(run: object, moment: Moment = Moment.ENGINE_STARTING) -> EventSubscription:
-    """一条指定时机的订阅"""
-    covers = () if moment == Moment.ENGINE_STARTING else (ConfigRef("sample", "value"),)
+    """一条指定时机的订阅
+
+    - 只有应用时机带覆盖项，启动与停机交空元组
+    """
+    covers = (ConfigRef("sample", "value"),) if moment == Moment.CONFIG_APPLIED else ()
     return EventSubscription(moment, covers, run)  # type: ignore[arg-type]
 
 
@@ -337,6 +342,14 @@ class TestCollectBackgrounds(unittest.TestCase):
             ["_handle", "_noop"],
         )
         self.assertIsInstance(report[2][1], PluginLoadError)
+
+    def test_stop_subscription_collected(self) -> None:
+        """停机时机的订阅照常收起，覆盖项为空元组"""
+        modules = {"ai": _plugin(subscriptions=(_sub(_noop, Moment.ENGINE_STOPPING),))}
+
+        (_, _, _, subscriptions), _ = _register_modules(modules, ["ai"])
+
+        self.assertEqual(_names(subscriptions), {Moment.ENGINE_STOPPING: ["_noop"]})
 
     def test_non_moment_entry_rejected(self) -> None:
         """时机清单里混进非订阅条目即整条插件记失败"""
@@ -547,6 +560,71 @@ class TestServiceDispatchesStart(unittest.IsolatedAsyncioTestCase):
         await service._polling_task()
 
         self.assertEqual(adapter.closed, 1)
+
+
+class TestServiceDispatchesStop(unittest.IsolatedAsyncioTestCase):
+    """回归点 13：停机时机在停常驻协程与关连接之前派出"""
+
+    async def test_stop_dispatch_runs_before_loops_and_close(self) -> None:
+        """收尾顺序为派停机 → 停常驻协程 → 关平台连接"""
+        seen: list[str] = []
+
+        class _OrderedAdapter(_FakeAdapter):
+            async def close(self) -> None:
+                seen.append("关连接")
+                await super().close()
+
+        async def hook() -> None:
+            try:
+                await asyncio.sleep(3600)
+            finally:
+                seen.append("停常驻")
+
+        async def dispatch_stop(capability: CapabilityCall) -> bool:
+            seen.append("派停机")
+            return True
+
+        service = AdapterRuntime(
+            _OrderedAdapter(), _CAPABILITY, (hook,), dispatch_stop=dispatch_stop
+        )
+        await service._polling_task()
+
+        self.assertEqual(seen, ["派停机", "停常驻", "关连接"])
+
+
+class TestReloadRebuildsLoaded(unittest.TestCase):
+    """回归点 14：注册入口按本次启用集重建已装实例表"""
+
+    def test_disabled_plugin_dropped_and_enabled_reused(self) -> None:
+        """二次注册后只剩本次启用集，既有实例复用"""
+        modules = {"a": _plugin("a"), "b": _plugin("b")}
+        manifests = [
+            SimpleNamespace(
+                name=name,
+                module=name,
+                entry=name,
+                bundled=False,
+                declaration=SimpleNamespace(help=()),
+            )
+            for name in ("a", "b")
+        ]
+
+        def fake_import(full: str) -> object:
+            return modules[full.split(".", 1)[0]]
+
+        _register._LOADED.clear()
+        self.addCleanup(_register._LOADED.clear)
+        with (
+            patch.object(_register.importlib, "import_module", fake_import),
+            patch.object(_register, "_resolve_plugins", lambda: list(manifests)),
+        ):
+            _register.register_plugins(FakeSink(), _compile)  # type: ignore[arg-type]
+            first = _register._LOADED["a"]
+            with patch.object(_register, "_resolve_plugins", lambda: manifests[:1]):
+                _register.register_plugins(FakeSink(), _compile)  # type: ignore[arg-type]
+
+        self.assertEqual(set(_register._LOADED), {"a"})
+        self.assertIs(_register._LOADED["a"], first)
 
 
 if __name__ == "__main__":

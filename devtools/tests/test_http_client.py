@@ -1,6 +1,7 @@
 """HTTP 客户端建连与异常翻译的单元测试
 
 - 建客户端不读环境里的代理表与绕过表
+- 请求侧超时与连接错转成接口包异常
 - 状态码异常转成接口包异常时带出归类原因
 """
 
@@ -18,7 +19,11 @@ if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
 from exceptions import describe_error
-from finshin_sdk.exceptions import HTTPStatusError
+from finshin_sdk.exceptions import (
+    ConnectionFailedError,
+    HTTPStatusError,
+    RequestTimeoutError,
+)
 from utils.network._client import BaseClient
 
 # 绕过表里的 IPv6 写法是这条用例的触发条件，删掉即测不到东西
@@ -42,6 +47,42 @@ class ProxySourceCase(unittest.TestCase):
             asyncio.run(build())
 
 
+class RequestTranslationCase(unittest.TestCase):
+    """请求侧异常经共享助手翻译"""
+
+    def _client_raising(self, error: Exception) -> httpx.AsyncClient:
+        """建一只一发请求就抛指定异常的客户端"""
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            raise error
+
+        return httpx.AsyncClient(transport=httpx.MockTransport(handler))
+
+    def _request_and_catch(self, error: Exception) -> BaseException:
+        """跑一次请求，交出翻译后的异常"""
+
+        async def run() -> BaseException:
+            client = self._client_raising(error)
+            async with client:
+                with self.assertRaises(Exception) as ctx:
+                    await BaseClient._send_request(
+                        client, "GET", "https://example.invalid/x"
+                    )
+                return ctx.exception
+
+        return asyncio.run(run())
+
+    def test_timeout_becomes_request_timeout(self) -> None:
+        """超时转成 RequestTimeoutError"""
+        error = self._request_and_catch(httpx.ReadTimeout("slow"))
+        self.assertIsInstance(error, RequestTimeoutError)
+
+    def test_connect_error_becomes_connection_failed(self) -> None:
+        """连接错转成 ConnectionFailedError"""
+        error = self._request_and_catch(httpx.ConnectError("no route"))
+        self.assertIsInstance(error, ConnectionFailedError)
+
+
 class StatusErrorCase(unittest.TestCase):
     """状态码异常经抛出点带出原因"""
 
@@ -56,7 +97,7 @@ class StatusErrorCase(unittest.TestCase):
             request=httpx.Request("GET", "https://github.invalid/x"),
         )
         with self.assertRaises(HTTPStatusError) as ctx:
-            BaseClient._deal_with_exception(response, "GET")
+            BaseClient._deal_with_exception(response)
         self.assertTrue(ctx.exception.cause)
         self.assertIn("GitHub 上没找到那份内容", describe_error(ctx.exception))
 

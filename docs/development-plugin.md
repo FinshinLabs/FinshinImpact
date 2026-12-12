@@ -26,7 +26,7 @@
 ### 时机订阅
 
 - `PluginContract.subscriptions` 交 `EventSubscription(时机, 覆盖项, 协程)`，同一时机按交出顺序跑。
-- 时机只有 `Moment.ENGINE_STARTING` 与 `Moment.CONFIG_APPLIED`：启动时机在轮询开跑前召，覆盖项交空元组、不看变化。应用时机在配置应用后召，覆盖项写要响应本次改动的配置项，必须逐项在本插件来源声明里，宿主只在本次改动命中覆盖项时召它。
+- 时机只有 `Moment.ENGINE_STARTING`、`Moment.ENGINE_STOPPING` 与 `Moment.CONFIG_APPLIED`：启动时机在轮询开跑前召，停机时机在引擎退出点、停常驻循环与关平台连接前召，两者覆盖项都交空元组、不看变化。应用时机在配置应用后召，覆盖项写要响应本次改动的配置项，必须逐项在本插件来源声明里，宿主只在本次改动命中覆盖项时召它。
 - 协程收 `MomentEvent`，要说话从它的 `capability.say` 拿，异常由装载侧记插件名与时机名后上抛，应用时机失败即按「配置应用失败」提示，引擎接着跑。
 
 ### 插件声明
@@ -94,7 +94,7 @@ DECLARATION = PluginDeclaration(
 - `src/migration/__init__.py` 是登记表，列 `VERSIONS` 元组，顺序即执行顺序。有库迁移时另写 `DATABASE`，只交相对 `view.data_dir` 的库名，没有库迁移就不写。
 - 每个版本目录一个 `__init__.py` 门面，交 `MIGRATIONS`（配置与文件计划）与 `DATABASE_MIGRATIONS`（只含删除声明的 `DbPlan`），缺省空元组。内部脚本按功能取名，插件不自带 runner。
 - 点号目录不能按包名导入，宿主按文件路径接包（`spec_from_file_location` 带 `submodule_search_locations`），门面里的相对导入照常可用。
-- 配置计划用 `ConfigChange` 与 `PathChange`，从 `finshin_sdk.migration` 取。`ConfigChange` 按 `before`／`after` 地址判改名、删除或补值，不新建来源块。改名只在已有来源块里换段名、键名或来源名，目标已有同名键时以目标为准，说明子表随段整块走、目标已有说明子表时以目标为准。`PathChange` 整件搬移或删除，路径只许实例内相对写法。`notes` 与 `id` 是保留名。
+- 配置计划用 `ConfigChange` 与 `PathChange`，从 `finshin_sdk.migration` 取。`ConfigChange` 按 `before`／`after` 地址判改名、删除或补值，不新建来源块。改名只在已有来源块里换段名、键名或来源名，目标已有同名非空键时以目标为准，同名键为空时由旧值补，说明子表随段整块走、目标已有说明子表时以目标为准。`PathChange` 整件搬移或删除，路径只许实例内相对写法。`notes` 与 `id` 是保留名。
 - 插件配置改交 `MIGRATIONS` 计划，由宿主改表、搬文件并负责备份与原子写回。同名不同内容的三键问人窗口与宿主实例共用同一份正文。
 - 库结构只交删除声明：每条是 `DbChange(DbTarget(...))`，`kind` 只取 `table`、`column`、`index`，列目标另带表名。建表与补索引归插件自己的开库建表脚本，不写进迁移。
 - 宿主在装配前按启用集跑配置迁移，导入插件入口前再按登记顺序跑库迁移。库文件不在即跳过，由插件首次开库时建最新形状。先探声明目标，一个都不在即不备份不动。有则整库备份到 `data_dir/backups/`，按版本顺序一版一个事务，失败回滚。不建版本账本。

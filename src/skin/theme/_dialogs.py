@@ -14,6 +14,7 @@ from ..messages import (
     PlatformMessage,
     VersionMessage,
 )
+from ._global import FONT
 
 # 五态渲染色：诊断窗与校验窗同款（一处一源）
 _PENDING_COLOR = "#808080"  # 等待检测
@@ -21,6 +22,14 @@ _CHECKING_COLOR = "#FFFFFF"  # 正在检测
 _OK_COLOR = "#4EC97B"  # 正常
 _SKIP_COLOR = "#4EC97B"  # 前级已连通，同样绿显
 _FAIL_COLOR = "#F44E4E"  # 异常
+
+# 转圈动画：检查窗与等待窗同款
+_SPINNER_FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+_SPINNER_TICK_MS = 120
+
+# 深色弹窗壳：退出与断连弹窗同款
+_DARK_SHELL_BG = "#2b2b2b"
+_DARK_SHELL_TEXT = "#ffffff"
 
 
 @dataclass(frozen=True)
@@ -34,7 +43,7 @@ class ShutdownDialogTheme:
     spacing: int = 20  # 元素间距
 
     # 字体配置
-    font_name: str = "Microsoft YaHei"  # 字体家族名
+    font_name: str = FONT.dialog_family  # 字体家族名
     font_size: int = 14  # 弹窗字号
 
     # 文案配置
@@ -44,8 +53,8 @@ class ShutdownDialogTheme:
     confirm_text: str = DialogMessage.BTN_CONFIRM
 
     # 颜色配置
-    bg_color: str = "#2b2b2b"  # 弹窗背景色
-    text_color: str = "#ffffff"  # 提示文字颜色
+    bg_color: str = _DARK_SHELL_BG  # 弹窗背景色
+    text_color: str = _DARK_SHELL_TEXT  # 提示文字颜色
 
 
 @dataclass(frozen=True)
@@ -80,8 +89,8 @@ class CheckDialogTheme(FiveStateDialogTheme):
     """检查进度窗专属配置"""
 
     # 动画配置
-    spinner_frames: str = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
-    tick_ms: int = 120
+    spinner_frames: str = _SPINNER_FRAMES
+    tick_ms: int = _SPINNER_TICK_MS
 
     # 共用文案
     ok_text: str = DialogMessage.NOTICE_OK
@@ -118,8 +127,8 @@ class WaitDialogTheme:
     line_height: int = 24  # 多行结果的每行高度
 
     # 动画配置
-    spinner_frames: str = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
-    tick_ms: int = 120
+    spinner_frames: str = _SPINNER_FRAMES
+    tick_ms: int = _SPINNER_TICK_MS
 
     # 文案配置
     title: str = DialogMessage.WAIT_TITLE
@@ -196,7 +205,7 @@ class LinkDialogTheme:
     spacing: int = 12
 
     # 字体配置
-    font_name: str = "Microsoft YaHei"  # 字体家族名
+    font_name: str = FONT.dialog_family  # 字体家族名
     head_font_size: int = 13  # 提示行字号
     retries_font_size: int = 12  # 重试次数行字号
     timer_font_size: int = 26  # 计时行字号
@@ -209,8 +218,8 @@ class LinkDialogTheme:
     mute_text: str = DialogMessage.LINK_MUTE
 
     # 颜色配置
-    bg_color: str = "#2b2b2b"  # 弹窗背景色
-    text_color: str = "#ffffff"  # 提示文字颜色
+    bg_color: str = _DARK_SHELL_BG  # 弹窗背景色
+    text_color: str = _DARK_SHELL_TEXT  # 提示文字颜色
     timer_color: str = _FAIL_COLOR  # 计时行红显
 
 
@@ -226,7 +235,7 @@ class ChangeDialogTheme:
     row_pad: int = 24  # 行高额外留白（含横向滚动条占位）
     cell_padding_v: int = 2  # diff 单元格内边距（纵向）
     cell_padding_h: int = 4  # diff 单元格内边距（横向）
-    mono_family: str = "Consolas"  # 取值列等宽字体
+    mono_family: str = FONT.mono_family  # 取值列等宽字体
     mono_font_size: int = 9  # 取值列字号
 
     # 文案配置

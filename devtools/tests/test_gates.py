@@ -15,6 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import gates
+from scan_targets import source_targets
 from subrepos import discover_subrepos
 
 _DECL = """
@@ -116,7 +117,7 @@ class TestGateTargets(unittest.TestCase):
     def test_source_targets_cover_main_and_subrepos(self) -> None:
         """源码类步的目标先本体三棵树，再按序补子仓源码目录"""
         self.assertEqual(
-            gates._source_targets(self.root),
+            source_targets(self.root),
             (
                 "src",
                 "packaging",

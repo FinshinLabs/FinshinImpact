@@ -25,6 +25,7 @@ from exceptions import (
     ConfigInputError,
     ConfigMissingError,
     FontMissingError,
+    PluginsError,
     PluginsMissingError,
     describe_error,
 )
@@ -275,6 +276,18 @@ class TestDescribeError(unittest.TestCase):
             """表里没点名的临时子类"""
 
         self.assertIn("连接失败", describe_error(OddConnectivityError()))
+
+    def test_unlisted_plugin_subclass_uses_base_text(self) -> None:
+        """插件族未点名子类落到基类那句
+
+        - 这条红了说明插件族没给基类兜底，新子类只能露英文类名
+        """
+
+        class OddPluginError(PluginsError):
+            """表里没点名的临时子类"""
+
+        self.assertEqual(describe_error(PluginsError()), "插件功能出问题")
+        self.assertEqual(describe_error(OddPluginError()), "插件功能出问题")
 
     def test_missing_field_returns_template_as_is(self) -> None:
         """模板要的字段异常上没有即退回模板原文

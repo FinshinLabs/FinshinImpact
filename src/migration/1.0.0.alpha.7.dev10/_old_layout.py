@@ -147,7 +147,7 @@ def _merge_missing(
         elif isinstance(target[key], dict) and isinstance(value, dict):
             _merge_missing(target[key], value, f"{path}.{key}", notes)
         else:
-            notes.append(f"  {path}.{key} 新段已有值，旧值不采用")
+            notes.append(f"  {path}.{key} 新段已有同键，旧值不采用")
 
 
 def _move_plugin_state(instance: MigrationInstance, notes: list[str]) -> bool:
