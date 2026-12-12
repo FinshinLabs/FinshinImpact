@@ -55,7 +55,7 @@ class TaskLedger:
         principal = item.ctx.event.principal
         try:
             repos = await self._book()
-            await repos.principal.upsert(principal, item.ctx.event.display_name)
+            await repos.principal.upsert(principal)
             await repos.task.insert(
                 TaskRequestDTO(
                     principal=principal,

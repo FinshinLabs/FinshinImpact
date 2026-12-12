@@ -10,7 +10,7 @@ import ast
 from functools import partial
 from typing import TYPE_CHECKING
 
-from ._common import Finding
+from ._common import Finding, terminal_name
 from ._shared import finding
 
 if TYPE_CHECKING:
@@ -37,7 +37,7 @@ def check(files: list[FileData]) -> list[Finding]:
 
 def _check_class(file: FileData, node: ast.ClassDef) -> list[Finding]:
     """单个类定义的枚举检查，值型基类再查成员值"""
-    bases = {_base_name(base) for base in node.bases}
+    bases = {terminal_name(base) for base in node.bases}
     if bases & _ALL_BASES:
         if not bases & _VALUE_BASES:
             return [
@@ -85,15 +85,6 @@ def _check_int_values(file: FileData, node: ast.ClassDef) -> list[Finding]:
         else:
             seen[number] = name
     return findings
-
-
-def _base_name(base: ast.expr) -> str:
-    """基类表达式取末段名"""
-    if isinstance(base, ast.Name):
-        return base.id
-    if isinstance(base, ast.Attribute):
-        return base.attr
-    return ""
 
 
 def _int_literal(value: ast.expr) -> int | None:

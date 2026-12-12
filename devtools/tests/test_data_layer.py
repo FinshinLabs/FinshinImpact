@@ -200,7 +200,7 @@ class TestSchema(_RealDb):
         )
         self.assertEqual(
             principal_columns,
-            {"key", "platform", "container", "user", "display_name", "created_at"},
+            {"key", "platform", "container", "user", "created_at"},
         )
 
     async def test_rerun_is_idempotent(self) -> None:
@@ -234,7 +234,7 @@ class TestSchema(_RealDb):
 class TestLegacyDb(unittest.IsolatedAsyncioTestCase):
     """带旧表与旧列的老库由两支库结构脚本认领
 
-    - 四张旧表、旧账本与两处废弃列都在场，在用表各留一行数据
+    - 四张旧表、旧账本与三处废弃列都在场，在用表各留一行数据
     - 补完之后旧表与旧列全没了、message 表建起来、在用行留着、备份落一份
     """
 
@@ -291,6 +291,7 @@ class TestLegacyDb(unittest.IsolatedAsyncioTestCase):
         self.assertIn("message", names)
         self.assertNotIn("priority", task_columns)
         self.assertNotIn("is_active", principal_columns)
+        self.assertNotIn("display_name", principal_columns)
 
     async def test_live_rows_are_kept_and_backup_lands_once(self) -> None:
         """在用表的数据行留着，整库只备份一份"""
@@ -302,29 +303,24 @@ class TestLegacyDb(unittest.IsolatedAsyncioTestCase):
 
 
 class TestPrincipal(_RealDb):
-    """主体读写往返"""
+    """主体写入"""
 
-    async def test_upsert_then_find(self) -> None:
-        """原样存回、按键取回、缺行返回空"""
+    async def test_upsert_returns_the_dto(self) -> None:
+        """原样存回"""
         principal = _principal()
+
+        self.assertEqual(await self.repos.principal.upsert(principal), principal)
+
+    async def test_repeat_upsert_keeps_one_row(self) -> None:
+        """同一主体重复登记仍只有一行"""
+        principal = _principal()
+        await self.repos.principal.upsert(principal)
+
+        await self.repos.principal.upsert(principal)
 
         self.assertEqual(
-            await self.repos.principal.upsert(principal, "张三"), principal
+            (await _one(self.conn, "SELECT COUNT(*) FROM principal"))[0], 1
         )
-
-    async def test_display_name_is_overwritten(self) -> None:
-        """同一主体重复登记只盖展示名"""
-        principal = _principal()
-        await self.repos.principal.upsert(principal, "张三")
-
-        await self.repos.principal.upsert(principal, "李四")
-
-        row = await _one(
-            self.conn,
-            "SELECT display_name FROM principal WHERE key = ?",
-            principal.dotted,
-        )
-        self.assertEqual(row[0], "李四")
 
 
 class TestTask(_RealDb):
@@ -333,8 +329,8 @@ class TestTask(_RealDb):
     async def asyncSetUp(self) -> None:
         # task 外键指向 principal，先落一行主体，否则入队当场拒
         await super().asyncSetUp()
-        await self.repos.principal.upsert(_principal(), "张三")
-        await self.repos.principal.upsert(_other(), "李四")
+        await self.repos.principal.upsert(_principal())
+        await self.repos.principal.upsert(_other())
 
     async def test_reinsert_overwrites_the_same_row(self) -> None:
         """同主体重复入队盖住那一行，状态退回排队"""

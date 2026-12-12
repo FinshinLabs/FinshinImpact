@@ -87,7 +87,7 @@ class TestHostTaskQueue(unittest.IsolatedAsyncioTestCase):
     async def _owe(self, user: str, kind: str) -> PrincipalDTO:
         """给该主体留一条未完成任务"""
         principal = _principal(user)
-        await self.repos.principal.upsert(principal, "张三")
+        await self.repos.principal.upsert(principal)
         await self.repos.task.insert(_request(principal, kind))
         return principal
 

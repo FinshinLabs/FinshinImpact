@@ -23,6 +23,7 @@ from .._lifecycle import Ticker
 from .._primitives import (
     BaseDialog,
     ClosePolicy,
+    advance_frame,
     bring_front,
     make_button,
     set_margins,
@@ -129,8 +130,7 @@ class CheckDialog(BaseDialog):
 
     def _advance(self) -> None:
         """播放下一帧转圈动画"""
-        self._idx = (self._idx + 1) % len(self._frames)
-        self._spinner.setText(self._frames[self._idx])
+        self._idx = advance_frame(self._frames, self._idx, self._spinner)
 
     def begin_round(
         self,

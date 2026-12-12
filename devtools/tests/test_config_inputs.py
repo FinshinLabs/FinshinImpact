@@ -412,12 +412,26 @@ class ConfigInputsTest(unittest.TestCase):
             patch.object(file_row, "open_directory") as open_dir,
             patch.object(file_row.NoticeDialog, "require"),
             patch.object(file_row.NoticeDialog, "notify") as notify,
+            patch.object(
+                file_row.FileResolveDialog,
+                "resolve",
+                wraps=file_row.FileResolveDialog.resolve,
+            ) as resolve,
         ):
             row.findChildren(QPushButton)[2].click()
         self.assertTrue(target.is_file())
         open_dir.assert_called_once_with(target.parent)
         notify.assert_called_once_with(
             SETTINGS_DIALOG.file_resolve_same, parent=row.window()
+        )
+        resolve.assert_called_once_with(
+            "",
+            "",
+            SETTINGS_DIALOG.file_label_active,
+            SETTINGS_DIALOG.file_label_file,
+            parent=row.window(),
+            view=view,
+            item=ConfigRef("proxy", "demo"),
         )
 
     def test_file_open_directory_failure_reports(self) -> None:
@@ -442,7 +456,7 @@ class ConfigInputsTest(unittest.TestCase):
         require.assert_not_called()
         resolve.assert_not_called()
 
-    def test_file_open_confirmed_unchanged_skips_resolve(self) -> None:
+    def test_file_open_confirmed_unchanged_resolves_as_same(self) -> None:
         target = MagicMock(spec=Path)
         target.name = "main.md"
         target.parent = MagicMock()
@@ -458,13 +472,25 @@ class ConfigInputsTest(unittest.TestCase):
             patch.object(file_row, "open_directory"),
             patch.object(file_row.NoticeDialog, "require"),
             patch.object(file_row.NoticeDialog, "notify") as notify,
-            patch.object(file_row.FileResolveDialog, "resolve") as resolve,
+            patch.object(
+                file_row.FileResolveDialog,
+                "resolve",
+                wraps=file_row.FileResolveDialog.resolve,
+            ) as resolve,
         ):
             row.findChildren(QPushButton)[2].click()
         notify.assert_called_once_with(
             SETTINGS_DIALOG.file_resolve_same, parent=row.window()
         )
-        resolve.assert_not_called()
+        resolve.assert_called_once_with(
+            "上次生效",
+            "上次生效",
+            SETTINGS_DIALOG.file_label_active,
+            SETTINGS_DIALOG.file_label_file,
+            parent=row.window(),
+            view=view,
+            item=ConfigRef("chat", "persona"),
+        )
 
     def test_file_open_empty_disk_resolves_as_changed(self) -> None:
         target = MagicMock(spec=Path)
@@ -612,9 +638,11 @@ class ConfigInputsTest(unittest.TestCase):
         dialog = SimpleNamespace(_schema=(tab,), get_modified_config=lambda: values)
 
         with (
-            patch.object(settings_mod, "current_plan", return_value=plan),
-            patch.object(settings_mod, "read_token", return_value="token"),
-            patch.object(settings_mod, "detect_system_proxy", return_value="proxy"),
+            patch.object(settings_mod._dialog, "current_plan", return_value=plan),
+            patch.object(settings_mod._dialog, "read_token", return_value="token"),
+            patch.object(
+                settings_mod._dialog, "detect_system_proxy", return_value="proxy"
+            ),
         ):
             plans = settings_mod.SettingsDialog.probe_plans(
                 dialog, "plugin.ai", frozenset((item,)), values

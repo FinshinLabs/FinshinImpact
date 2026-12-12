@@ -40,7 +40,7 @@ class TestRealRepos(unittest.TestCase):
     """现仓零硬性"""
 
     def test_six_mounted_repos_have_hard_free_shape(self) -> None:
-        """整棵 finshin 下的在册仓包根都在白名单内"""
+        """整棵 finshin 下的已挂载仓包根都在白名单内"""
         files = load_files(_ROOT, [_ROOT / "finshin"])
         findings = run_checks(files, ImportGraph(files))
         hard = [

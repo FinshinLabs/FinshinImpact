@@ -15,6 +15,7 @@ from .._lifecycle import Ticker
 from .._primitives import (
     BaseDialog,
     ClosePolicy,
+    advance_frame,
     make_button,
     set_margins,
 )
@@ -71,8 +72,7 @@ class WaitDialog(BaseDialog):
 
     def _advance(self) -> None:
         """播放下一帧"""
-        self._idx = (self._idx + 1) % len(self._frames)
-        self._spinner.setText(self._frames[self._idx])
+        self._idx = advance_frame(self._frames, self._idx, self._spinner)
 
     def finish(self, text: str, passed: bool = True) -> None:
         """结束等待

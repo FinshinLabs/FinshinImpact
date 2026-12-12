@@ -34,6 +34,7 @@ from finshin_sdk.exceptions import (
     ConfigPathMissingError,
     ConnectivityError,
     HTTPStatusError,
+    PluginError,
 )
 from ui import gui_bridge
 from utils.error_guard import guard
@@ -288,6 +289,10 @@ class TestDescribeError(unittest.TestCase):
 
         self.assertEqual(describe_error(PluginsError()), "插件功能出问题")
         self.assertEqual(describe_error(OddPluginError()), "插件功能出问题")
+
+    def test_sdk_plugin_error_shows_generic_text(self) -> None:
+        """SDK 插件运行期基类单独进表，与本体基类同句"""
+        self.assertEqual(describe_error(PluginError()), "插件功能出问题")
 
     def test_missing_field_returns_template_as_is(self) -> None:
         """模板要的字段异常上没有即退回模板原文

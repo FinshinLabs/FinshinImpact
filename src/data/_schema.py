@@ -13,7 +13,6 @@ _TABLES: tuple[str, ...] = (
         platform     TEXT NOT NULL,
         container    TEXT NOT NULL,
         user         TEXT NOT NULL,
-        display_name TEXT NOT NULL DEFAULT '',
         created_at   REAL NOT NULL
     )
     """,

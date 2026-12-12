@@ -36,7 +36,7 @@ def _timer_of(seconds: int) -> str:
 
 
 def _span_of(seconds: int) -> str:
-    """时长转面板短串
+    """时长转日志短串
 
     - 满一小时报时分，其余报分秒
     """
@@ -124,7 +124,7 @@ class _LinkReport:
         return self._fails - _RETRY_OFFSET
 
     def _span(self) -> str:
-        """本次断连时长面板短串"""
+        """本次断连时长日志短串"""
         return _span_of(int(time.monotonic() - self._since))
 
 

@@ -4,7 +4,7 @@
 - 定义插件异常文案表，键为异常类
 """
 
-from finshin_sdk.exceptions import BotError
+from finshin_sdk.exceptions import BotError, PluginError
 
 
 class PluginsError(BotError):
@@ -71,6 +71,7 @@ class PluginMigrationError(PluginsError):
 
 PLUGINS_MAP = {
     PluginsError: "插件功能出问题",
+    PluginError: "插件功能出问题",
     PluginEntryError: "插件入口不对：{detail}",
     PluginMissingError: "未找到（检查目录结构）",
     PluginDependencyError: "内部依赖缺失",

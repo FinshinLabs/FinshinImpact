@@ -161,9 +161,6 @@ class ConfigFileRow(QWidget):
             return
         disk = self._view.read_text(self._item)
         applied = self._applied()
-        if disk == applied:
-            NoticeDialog.notify(SETTINGS_DIALOG.file_resolve_same, parent=self.window())
-            return
         FileResolveDialog.resolve(
             applied,
             disk,

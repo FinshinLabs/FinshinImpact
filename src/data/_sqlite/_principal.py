@@ -1,6 +1,6 @@
 """主体仓储实装
 
-- 按主体键读写 principal 表
+- 按主体键写 principal 表
 """
 
 import time
@@ -17,25 +17,22 @@ from ._base import SqliteRepositoryBase
 class SqlitePrincipalRepository(SqliteRepositoryBase, PrincipalRepository):
     """主体仓储的 SQLite 实装"""
 
-    async def upsert(self, principal: PrincipalDTO, display_name: str) -> PrincipalDTO:
-        """写入或更新主体
+    async def upsert(self, principal: PrincipalDTO) -> PrincipalDTO:
+        """写入主体
 
-        - 已存在时只刷显示名
+        - 已存在时原样不动
         """
         await self._conn.execute(
             """
-            INSERT INTO principal(key, platform, container, user,
-                                  display_name, created_at)
-            VALUES(?, ?, ?, ?, ?, ?)
-            ON CONFLICT(key) DO UPDATE SET
-                display_name = excluded.display_name
+            INSERT INTO principal(key, platform, container, user, created_at)
+            VALUES(?, ?, ?, ?, ?)
+            ON CONFLICT(key) DO NOTHING
             """,
             (
                 principal.dotted,
                 principal.platform,
                 principal.container,
                 principal.user,
-                display_name,
                 time.time(),
             ),
         )

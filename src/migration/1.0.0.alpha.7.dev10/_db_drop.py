@@ -19,6 +19,7 @@ DB_CHANGES: DbPlan = (
     DbChange(DbTarget(kind="column", name="error", table="task")),
     DbChange(DbTarget(kind="column", name="last_active_at", table="principal")),
     DbChange(DbTarget(kind="column", name="is_active", table="principal")),
+    DbChange(DbTarget(kind="column", name="display_name", table="principal")),
     DbChange(DbTarget(kind="column", name="container_name", table="session")),
     DbChange(DbTarget(kind="column", name="last_active_at", table="session")),
     DbChange(DbTarget(kind="column", name="is_active", table="session")),

@@ -5,8 +5,8 @@
 """
 
 import json
-from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
+from collections.abc import AsyncGenerator, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from typing import Any, Literal
 
 import httpx
@@ -43,6 +43,20 @@ def _cause_of(status_code: int, msg: str) -> str:
         return _CAUSE_LIMITED
 
     return ""
+
+
+@contextmanager
+def _network_errors() -> Iterator[None]:
+    """请求侧网络异常统一翻译
+
+    - 超时与连接错转成接口包异常
+    """
+    try:
+        yield
+    except httpx.TimeoutException as e:
+        raise RequestTimeoutError() from e
+    except httpx.ConnectError as e:
+        raise ConnectionFailedError() from e
 
 
 class BaseClient(_SdkBaseClient):
@@ -85,16 +99,12 @@ class BaseClient(_SdkBaseClient):
         **kwargs: Any,
     ) -> httpx.Response:
         """发一次请求，超时与连接错转成接口包异常"""
-        try:
+        with _network_errors():
             return await client.request(method, request_path, **kwargs)
-        except httpx.TimeoutException as e:
-            raise RequestTimeoutError() from e
-        except httpx.ConnectError as e:
-            raise ConnectionFailedError() from e
 
     @staticmethod
     def _deal_with_exception(response: httpx.Response) -> None:
-        """翻译响应异常"""
+        """把状态码异常转成接口包异常"""
         try:
             response.raise_for_status()
         except httpx.HTTPStatusError as e:
@@ -113,16 +123,22 @@ class BaseClient(_SdkBaseClient):
         payload: Any = None,
         timeout: float = _DEFAULT_TIMEOUT,
     ) -> AsyncGenerator[str, None]:
-        """流式 POST 请求"""
+        """流式 POST 请求
+
+        - 网络异常转成接口包异常上抛
+        """
         async with cls._create_client(
             base_url=base_url, headers=headers, timeout=timeout
         ) as client:
-            async with client.stream("POST", request_path, json=payload) as response:
-                cls._deal_with_exception(response)
+            with _network_errors():
+                async with client.stream(
+                    "POST", request_path, json=payload
+                ) as response:
+                    cls._deal_with_exception(response)
 
-                async for chunk in response.aiter_lines():
-                    if chunk is not None:
-                        yield chunk
+                    async for chunk in response.aiter_lines():
+                        if chunk is not None:
+                            yield chunk
 
     @classmethod
     async def post_json(

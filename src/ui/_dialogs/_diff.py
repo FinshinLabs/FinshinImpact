@@ -205,15 +205,21 @@ def _span_html(kind: str, text: str) -> str:
     return f"<span style='{_DIFF_STYLE[kind]}'>{html.escape(text) or '&nbsp;'}</span>"
 
 
+def _make_cell() -> QTextEdit:
+    """只读、不折行的比对单元格"""
+    view = QTextEdit()
+    view.setObjectName(ObjectName.CHANGE_CELL)
+    view.setReadOnly(True)
+    view.setLineWrapMode(QTextEdit.LineWrapMode.NoWrap)
+    return view
+
+
 def make_diff_cell(lines: list[_Line], mono: str) -> QTextEdit:
     """短值比对单元格
 
     - 只读，超行高自动出滚动条
     """
-    view = QTextEdit()
-    view.setObjectName(ObjectName.CHANGE_CELL)
-    view.setReadOnly(True)
-    view.setLineWrapMode(QTextEdit.LineWrapMode.NoWrap)
+    view = _make_cell()
     view.setHtml(diff_html(lines, mono))
     return view
 
@@ -224,9 +230,6 @@ def make_long_diff_cell(mono: str) -> QTextEdit:
     - 只读、不折行，纵向滚动条不画但滚轮照旧
     - 正文由调用方另行填入
     """
-    view = QTextEdit()
-    view.setObjectName(ObjectName.CHANGE_CELL)
-    view.setReadOnly(True)
-    view.setLineWrapMode(QTextEdit.LineWrapMode.NoWrap)
+    view = _make_cell()
     view.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
     return view

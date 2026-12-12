@@ -54,7 +54,7 @@ class TestTimerOf(unittest.TestCase):
 
 
 class TestSpanOf(unittest.TestCase):
-    """面板时长短串三档换算"""
+    """日志时长短串三档换算"""
 
     CASES = (
         (0, "0 秒"),

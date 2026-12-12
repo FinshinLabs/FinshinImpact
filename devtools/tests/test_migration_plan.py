@@ -403,23 +403,23 @@ class TestPlanValidation(_Base):
 class TestDatabaseDeclaration(unittest.TestCase):
     """宿主库结构声明的形状与顺序"""
 
-    def test_dev10_has_twenty_delete_only_entries(self) -> None:
-        """20 条声明，先账本与索引，再列，最后子表与主表"""
+    def test_dev10_has_twenty_one_delete_only_entries(self) -> None:
+        """21 条声明，先账本与索引，再列，最后子表与主表"""
         (_dev10,) = load_versions()
         plan = _dev10.DATABASE_MIGRATIONS
-        self.assertEqual(len(plan), 20)
+        self.assertEqual(len(plan), 21)
         self.assertTrue(all(isinstance(change, DbChange) for change in plan))
         kinds = [change.target.kind for change in plan]
         self.assertEqual(kinds.count("table"), 5)
         self.assertEqual(kinds.count("index"), 3)
-        self.assertEqual(kinds.count("column"), 12)
+        self.assertEqual(kinds.count("column"), 13)
         self.assertEqual(plan[0].target.name, "schema_version")
         self.assertEqual(
             [change.target.name for change in plan[1:4]],
             ["idx_task_pending", "idx_task_dedupe", "idx_principal_stale"],
         )
         self.assertEqual(
-            [(change.target.table, change.target.name) for change in plan[4:16]],
+            [(change.target.table, change.target.name) for change in plan[4:17]],
             [
                 ("task", "priority"),
                 ("task", "dedupe_key"),
@@ -429,6 +429,7 @@ class TestDatabaseDeclaration(unittest.TestCase):
                 ("task", "error"),
                 ("principal", "last_active_at"),
                 ("principal", "is_active"),
+                ("principal", "display_name"),
                 ("session", "container_name"),
                 ("session", "last_active_at"),
                 ("session", "is_active"),

@@ -18,8 +18,8 @@ class PrincipalRepository(ABC):
     """会话主体仓储"""
 
     @abstractmethod
-    async def upsert(self, principal: PrincipalDTO, display_name: str) -> PrincipalDTO:
-        """写入或更新主体"""
+    async def upsert(self, principal: PrincipalDTO) -> PrincipalDTO:
+        """写入主体，已在则不动"""
 
 
 class TaskRepository(ABC):
