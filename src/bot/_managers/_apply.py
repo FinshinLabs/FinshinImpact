@@ -65,7 +65,6 @@ class ConfigApplier:
         self._host = host
         self._flow = flow
         self._last_applied: tuple[str, str | None] | None = None
-        self._resolved_proxy: str | None = None
         self._pending_restart = False
 
     @error_guard("配置校验")
@@ -97,7 +96,6 @@ class ConfigApplier:
             await self._settle_failure(False)
             return
 
-        self._resolved_proxy = host._settings_manager.resolved_proxy
         await self._restart_verified(force=force_restart)
         if pending is not None:
             applied = await self._flow.replay(pending[1])
@@ -270,7 +268,6 @@ class ConfigApplier:
             await host._settings_manager.execute()
         if not host._settings_manager.link_verified:
             link_report.reset("配置校验没过")
-        self._resolved_proxy = None
 
         errors = host._settings_manager.last_errors
         if host._settings_manager.last_fatal or _is_token_fatal(errors):
@@ -285,5 +282,8 @@ class ConfigApplier:
         gui_bridge.request_force_setup.emit(field_errors or {})
 
     def get_config_func(self) -> tuple[str, str | None]:
-        """读取 Token 与生效 Proxy"""
-        return get_token_func(), self._resolved_proxy
+        """读取 Token 与生效 Proxy
+
+        - Proxy 以配置管理器校验后的值为准
+        """
+        return get_token_func(), self._host._settings_manager.resolved_proxy

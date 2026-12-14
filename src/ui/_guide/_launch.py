@@ -22,6 +22,8 @@ from skin.theme import GLOBAL, LAUNCH, ObjectName
 
 from .._lifecycle import Ticker, ensure_app
 from .._primitives import BaseDialog
+from ._picker import label_of
+from ._platform_text import elapsed_seconds
 
 
 class _LaunchWaitDialog(BaseDialog):
@@ -34,7 +36,7 @@ class _LaunchWaitDialog(BaseDialog):
     def __init__(self, code: str) -> None:
         super().__init__(title=PickerMessage.TITLE)
         remark = remark_of(code)
-        label = f"{remark}（{code}）" if remark else code
+        label = label_of(code, remark)
         self.setStyleSheet(build_bootstrap_qss())
         self.resize(LAUNCH.width, LAUNCH.height)
 
@@ -77,7 +79,7 @@ class _LaunchWaitDialog(BaseDialog):
 
         - 事件泵到即跳秒
         """
-        sec = int(time.monotonic() - self._start)
+        sec = elapsed_seconds(self._start)
         self._note.setText(PickerMessage.LAUNCHING_ELAPSED.format(sec=sec))
 
     def _center_on_screen(self) -> None:

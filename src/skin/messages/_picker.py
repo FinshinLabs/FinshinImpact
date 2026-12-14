@@ -40,9 +40,7 @@ class PickerMessage:
     # 用：ui._guide._form 新建与编辑共用的表单
     FORM_REMARK_LABEL = "备注名（可选）"
     FORM_OWNER_LABEL = "主人 id（可选）"
-    FORM_CREDENTIAL_MISSING = (
-        "取不到该平台的凭证说明\n先打开平台组件确认适配器装好，再重新打开本窗"
-    )
+    FORM_CREDENTIAL_MISSING = "取不到该平台的凭证说明\n先打开平台组件确认适配器装好、没有引用本体内部或界面库，再重新打开本窗"
     FORM_SAVE_FAIL = "实例信息没能保存\n文件可能正被占用，请关闭占用它的程序后重试"
 
     # 用：ui._guide._form 新建窗

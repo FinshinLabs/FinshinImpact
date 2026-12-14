@@ -15,6 +15,8 @@ from skin.messages import CatalogMessage
 from system.links import GITHUB, HTTPS_SCHEME
 from utils.network import GitClient
 
+from .adapter_manifest import platform_of
+
 _TIMEOUT = 5.0  # 目录读取超时 5 秒
 _SHA256_LENGTH = 64  # 指纹串的十六进制字符数
 _HEX_DIGITS = frozenset("0123456789abcdef")
@@ -166,14 +168,6 @@ def _version_row(item: Any, distribution: str) -> ReleaseRow | None:
     )
 
 
-def _platform_of(raw: Any) -> PlatformCode | None:
-    """取行里自报的平台码
-
-    - 非字符串或空串交出 None
-    """
-    return PlatformCode(raw) if isinstance(raw, str) and raw else None
-
-
 def _read_sdk(data: dict[str, Any]) -> tuple[ReleaseRow | None, list[str]]:
     """读接口包那一段"""
     values = data.get(_SECTION_SDK)
@@ -207,7 +201,7 @@ def _read_adapters(
         if note:
             notes.append(note)
             continue
-        platform = _platform_of(values.get(_RowKey.PLATFORM))
+        platform = platform_of(values.get(_RowKey.PLATFORM))
         if platform is None:
             notes.append(
                 CatalogMessage.PLATFORM_UNKNOWN.format(

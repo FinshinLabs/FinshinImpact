@@ -16,6 +16,8 @@
 - 回归点 12：有记录但全部失败上抛
 - 回归点 13：停机时机在停常驻协程与关连接之前派出
 - 回归点 14：同一进程二次注册按本次启用集重建，停用插件移除、启用插件复用实例
+- 回归点 15：启动派发抛错仍关连接并派停机
+- 回归点 16：轮询启动失败仍执行完整收尾
 """
 
 import asyncio
@@ -562,6 +564,64 @@ class TestServiceDispatchesStart(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(adapter.closed, 1)
 
 
+class TestServiceDispatchStartException(unittest.IsolatedAsyncioTestCase):
+    """回归点 15：启动派发抛错仍关连接并派停机"""
+
+    async def test_start_dispatch_exception_still_closes_adapter(self) -> None:
+        adapter = _FakeAdapter()
+        stopped: list[bool] = []
+
+        async def dispatch_start(capability: CapabilityCall) -> bool:
+            raise RuntimeError("start dispatch failed")
+
+        async def dispatch_stop(capability: CapabilityCall) -> bool:
+            stopped.append(True)
+            return True
+
+        service = AdapterRuntime(
+            adapter,
+            _CAPABILITY,
+            dispatch_start=dispatch_start,
+            dispatch_stop=dispatch_stop,
+        )  # type: ignore[arg-type]
+
+        with self.assertRaisesRegex(RuntimeError, "start dispatch failed"):
+            await service._polling_task()
+
+        self.assertEqual(adapter.closed, 1)
+        self.assertTrue(service._idle_event.is_set())
+        self.assertEqual(stopped, [True])
+
+    async def test_polling_failure_still_runs_full_shutdown(self) -> None:
+        class _BrokenAdapter(_FakeAdapter):
+            async def start(self) -> None:
+                raise RuntimeError("polling boom")
+
+        adapter = _BrokenAdapter()
+        stopped: list[bool] = []
+
+        async def dispatch_start(capability: CapabilityCall) -> bool:
+            return True
+
+        async def dispatch_stop(capability: CapabilityCall) -> bool:
+            stopped.append(True)
+            return True
+
+        service = AdapterRuntime(
+            adapter,
+            _CAPABILITY,
+            dispatch_start=dispatch_start,
+            dispatch_stop=dispatch_stop,
+        )  # type: ignore[arg-type]
+
+        with self.assertRaisesRegex(RuntimeError, "polling boom"):
+            await service._polling_task()
+
+        self.assertEqual(adapter.closed, 1)
+        self.assertTrue(service._idle_event.is_set())
+        self.assertEqual(stopped, [True])
+
+
 class TestServiceDispatchesStop(unittest.IsolatedAsyncioTestCase):
     """回归点 13：停机时机在停常驻协程与关连接之前派出"""
 
@@ -580,12 +640,19 @@ class TestServiceDispatchesStop(unittest.IsolatedAsyncioTestCase):
             finally:
                 seen.append("停常驻")
 
+        async def dispatch_start(capability: CapabilityCall) -> bool:
+            return True
+
         async def dispatch_stop(capability: CapabilityCall) -> bool:
             seen.append("派停机")
             return True
 
         service = AdapterRuntime(
-            _OrderedAdapter(), _CAPABILITY, (hook,), dispatch_stop=dispatch_stop
+            _OrderedAdapter(),
+            _CAPABILITY,
+            (hook,),
+            dispatch_start=dispatch_start,
+            dispatch_stop=dispatch_stop,
         )
         await service._polling_task()
 

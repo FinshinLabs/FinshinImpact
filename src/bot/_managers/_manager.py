@@ -29,9 +29,6 @@ class BotManager:
     """Bot 业务管理器"""
 
     def __init__(self, loop: asyncio.AbstractEventLoop) -> None:
-        if hasattr(self, "_is_initialized") and self._is_initialized:
-            return
-        self._is_initialized = True
         self._logger = get_logger("Manager")
         self._loop = loop
         self._initializer = InitializationManager(config_sources)
@@ -47,7 +44,8 @@ class BotManager:
         )
         self._file_applier = FileApplier(self._pending_flow)
 
-        # 配置应用器持有生效通道与指纹，其读取函数供引擎与校验注入子管理器
+        # 配置应用器只持指纹，Token 与生效 Proxy 现读配置管理器
+        # 其读取函数供引擎与校验注入子管理器
         self._applier = ConfigApplier(self, self._pending_flow)
         self._service_manager = ServiceManager(self._applier.get_config_func)
         self._settings_manager = SettingsManager(get_token_func)

@@ -2,7 +2,7 @@
 
 - 后台线程跑事件循环，托管轮询的启停与日志
 - 插件常驻协程随轮询起停，订阅了「引擎开跑前」的件在轮询开跑前调完
-- 订阅了「引擎停机」的件在收尾最前调一次，随后停常驻协程、关平台连接
+- 启动派发已发起时先派停机，随后停常驻协程、关平台连接、挂空闲旗
 """
 
 import asyncio
@@ -12,7 +12,6 @@ from typing import TYPE_CHECKING
 
 from finshin_sdk.contracts import BackgroundLoop
 from skin.messages import EngineMessage
-from utils.lifecycle import register_lifecycle, unregister_lifecycle
 from utils.logger import get_logger
 from utils.network import link_report
 
@@ -58,11 +57,6 @@ class AdapterRuntime:
         """这套运行时对外说话的出口"""
         return self._adapter.interaction
 
-    @property
-    def is_running(self) -> bool:
-        """服务线程是否存活"""
-        return self._thread is not None and self._thread.is_alive()
-
     def start(self) -> None:
         """启动服务线程"""
         if self._thread and self._thread.is_alive():
@@ -76,7 +70,6 @@ class AdapterRuntime:
         self._thread = threading.Thread(
             target=self._run_loop, args=(ready,), name="AdapterRuntime", daemon=True
         )
-        register_lifecycle(target=self._thread, desc="AdapterRuntime", type_="thread")
         self._thread.start()
 
         # 阻塞等待 loop 创建完成，超时保护
@@ -136,32 +129,33 @@ class AdapterRuntime:
         """执行自动重连轮询
 
         - 常驻协程与轮询同起同停
+        - 启动派发已发起时派停机，关连接与挂空闲旗无条件执行
         """
-        register_lifecycle(
-            self._adapter.close, f"{self._adapter.platform} session", "hook_async"
-        )
-
-        if self._dispatch_start is not None:
-            await self._dispatch_start(self._capability)
-        tasks = [asyncio.create_task(hook()) for hook in self._background_loops]
-
+        tasks: list[asyncio.Task] = []
+        dispatch_attempted = self._dispatch_start is not None
         try:
+            if self._dispatch_start is not None:
+                await self._dispatch_start(self._capability)
+            for hook in self._background_loops:
+                tasks.append(asyncio.create_task(hook()))
             await self._start_polling()
         except asyncio.CancelledError:
             _logger.debug("轮询被取消")
         finally:
-            if self._dispatch_stop is not None:
-                await self._dispatch_stop(self._capability)
-            await self._stop_background_loops(tasks)
-
-            # 只清自己并按对象注销：全局清理留给进程退出，防热重载互踩注册表
+            # 闸门只看启动派发是否已发起，不看回调返回值
             try:
-                await self._adapter.close()
-            except Exception as e:
-                _logger.send_error("释放连接资源失败", e)
-            unregister_lifecycle(self._adapter.close, "hook_async")
-            unregister_lifecycle(self._thread, "thread")
-            self._idle_event.set()
+                if dispatch_attempted and self._dispatch_stop is not None:
+                    await self._dispatch_stop(self._capability)
+            finally:
+                try:
+                    await self._stop_background_loops(tasks)
+                finally:
+                    try:
+                        await self._adapter.close()
+                    except Exception as e:
+                        _logger.send_error("释放连接资源失败", e)
+                    finally:
+                        self._idle_event.set()
 
     async def _stop_background_loops(self, tasks: list[asyncio.Task]) -> None:
         """收掉插件常驻协程

@@ -7,7 +7,6 @@
 from importlib import import_module
 
 from exceptions import (
-    AdapterImportError,
     AdapterMissingError,
     AdapterNotInstalledError,
     AdapterOutOfDateError,
@@ -15,9 +14,8 @@ from exceptions import (
 from finshin_sdk import SDK_VERSION
 from finshin_sdk.contracts import AdapterParts
 from finshin_sdk.domain.ids import PlatformCode
-from services.adapter_manifest import load_adapter_manifests
+from services.adapter_manifest import check_entry_scope, load_adapter_manifests
 from system.versions import requires_met
-from utils.external_scope import check_external_imports
 from utils.logger import get_logger
 
 _logger = get_logger("Mgr.Adapter")
@@ -37,8 +35,7 @@ def parts_for(platform: PlatformCode) -> AdapterParts:
     if not _sdk_in_range(manifest.sdk_requires):
         raise AdapterOutOfDateError(platform, manifest.sdk_requires, SDK_VERSION)
 
-    package = manifest.entry.rpartition(".")[0]
-    check_external_imports(str(platform), package, AdapterImportError)
+    check_entry_scope(platform, manifest.entry)
     try:
         entry = import_module(manifest.entry)
     except ModuleNotFoundError as exc:

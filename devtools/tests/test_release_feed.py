@@ -3,6 +3,7 @@
 - 仓名只从 github.com 的 release 直链解析
 - 翻页取到短页即停，草稿与预发布不进组件版本窗
 - 当天缓存直接复用，隔天整份重取，坏文件按没有缓存处理
+- 本地版本经声明取值，缺件与读取失败分开报
 """
 
 import json
@@ -18,8 +19,9 @@ from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from exceptions import RemoteVersionError
+from exceptions import LocalVersionError, RemoteVersionError
 from services import release_feed as mod
+from skin.messages import VersionMessage
 
 _URL = (
     "https://github.com/FinshinLabs/finshin-adapter-tg/releases/download/"
@@ -30,6 +32,81 @@ _URL = (
 def _row(tag: str) -> dict[str, object]:
     """一条 release 接口条目"""
     return {"tag_name": tag, "body": f"{tag} 正文"}
+
+
+class TestLocalVersion(unittest.TestCase):
+    """本地项目版本号"""
+
+    def test_empty_declaration_is_missing(self) -> None:
+        """空声明按项目文件缺失处理"""
+        with (
+            patch.object(mod, "declaration", return_value={}),
+            patch.object(mod, "project_value") as project_value,
+            self.assertRaises(LocalVersionError) as caught,
+        ):
+            mod._get_local_version()
+
+        self.assertEqual(caught.exception.msg, VersionMessage.LOCAL_MISS)
+        project_value.assert_not_called()
+
+    def test_empty_version_is_broken(self) -> None:
+        """非空声明但版本为空按损坏处理"""
+        with (
+            patch.object(mod, "declaration", return_value={"project": {}}),
+            patch.object(mod, "project_value", return_value=""),
+            self.assertRaises(LocalVersionError) as caught,
+        ):
+            mod._get_local_version()
+
+        self.assertEqual(caught.exception.msg, VersionMessage.LOCAL_BROKEN)
+
+    def test_version_is_read_from_project_value(self) -> None:
+        """版本字段经 project_value 读取"""
+        with (
+            patch.object(mod, "declaration", return_value={"project": {}}),
+            patch.object(mod, "project_value", return_value="1.2.3") as project_value,
+        ):
+            version = mod._get_local_version()
+
+        self.assertEqual(version, "1.2.3")
+        project_value.assert_called_once_with("version")
+
+    def test_declaration_failure_is_broken_with_cause(self) -> None:
+        """声明读取异常按损坏处理并保留原因"""
+        error = RuntimeError("declaration failed")
+        with (
+            patch.object(mod, "declaration", side_effect=error),
+            patch.object(mod, "project_value"),
+            self.assertRaises(LocalVersionError) as caught,
+        ):
+            mod._get_local_version()
+
+        self.assertEqual(caught.exception.msg, VersionMessage.LOCAL_BROKEN)
+        self.assertIs(caught.exception.__cause__, error)
+
+    def test_project_value_failure_is_broken_with_cause(self) -> None:
+        """取值异常按损坏处理并保留原因"""
+        error = RuntimeError("read failed")
+        with (
+            patch.object(mod, "declaration", return_value={"project": {}}),
+            patch.object(mod, "project_value", side_effect=error),
+            self.assertRaises(LocalVersionError) as caught,
+        ):
+            mod._get_local_version()
+
+        self.assertEqual(caught.exception.msg, VersionMessage.LOCAL_BROKEN)
+        self.assertIs(caught.exception.__cause__, error)
+
+    def test_non_string_version_is_broken(self) -> None:
+        """非字符串版本按损坏处理"""
+        with (
+            patch.object(mod, "declaration", return_value={"project": {}}),
+            patch.object(mod, "project_value", return_value=1),
+            self.assertRaises(LocalVersionError) as caught,
+        ):
+            mod._get_local_version()
+
+        self.assertEqual(caught.exception.msg, VersionMessage.LOCAL_BROKEN)
 
 
 class TestRepoOf(unittest.TestCase):

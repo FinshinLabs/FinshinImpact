@@ -34,12 +34,20 @@ def _matches(manifest: PluginManifestDTO, query: str, scope: str) -> bool:
     """判这一行留不留
 
     - 不分大小写，子串命中即留
-    - 名字一列比的是面板上看得见的显示名，没填标题即目录名
+    - 名字一列比的是面板上看得见的显示名
     """
-    display = (manifest.declaration.title or manifest.name).lower()
+    display = plugin_display_name(manifest).lower()
     name_ok = scope != _SCOPE_CMD and query in display
     cmd_ok = scope != _SCOPE_NAME and any(query in one for one in _cmd_forms(manifest))
     return name_ok or cmd_ok
+
+
+def plugin_display_name(manifest: PluginManifestDTO) -> str:
+    """插件显示名
+
+    - 未填标题时用目录名
+    """
+    return manifest.declaration.title or manifest.name
 
 
 def _cmd_forms(manifest: PluginManifestDTO) -> list[str]:

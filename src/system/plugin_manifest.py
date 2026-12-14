@@ -2,7 +2,9 @@
 
 - 目录路读项目声明推包名并挂源码，只读声明不执行插件主体
 - 已装路按发行件名筛插件，声明从包文件定位
-- 两路合并时源码仓在前，同名后读到的进被顶掉表
+- 源码仓成功读出的同名插件优先，已装发行件不重复入表
+- 源码仓读不出或被规则拒收时仍可回落到同名已装发行件
+- 同名后读到的副本进被顶掉表
 - 外部插件短名撞内置短名整只不放行
 """
 
@@ -50,8 +52,8 @@ _PACKAGE_JOIN = "_"
 def load_plugin_manifests() -> list[PluginManifestDTO]:
     """合并目录路与已装路的插件加载记录
 
-    - 源码仓在前，已装包在后
-    - 同名只认先读到的，后面的记录进被顶掉表
+    - 源码仓成功读出的名字不再收同名已装包
+    - 其他同名记录仍只认先读到的，后面的记录进被顶掉表
     """
     picked: dict[str, PluginManifestDTO] = {}
     for manifest in _manifest_stream():
@@ -60,7 +62,7 @@ def load_plugin_manifests() -> list[PluginManifestDTO]:
 
 
 def shadowed_plugins() -> list[tuple[PluginManifestDTO, str]]:
-    """读出被同名先读到的顶掉的插件记录
+    """读出被同名先读到的记录顶掉的副本
 
     - 每条交出 (被顶掉的加载记录, 顶掉它的插件短名)
     """
@@ -97,12 +99,16 @@ def _installed_plugins() -> list[PluginManifestDTO]:
 
 
 def _manifest_stream() -> list[PluginManifestDTO]:
-    """按读取先后拼出全部候选加载记录，每轮扫描先清丢弃记录"""
+    """按读取先后拼出去重后的候选加载记录，每轮扫描先清丢弃记录"""
     reset_rejections()
-    return [
-        *_source_manifests(),
-        *_installed_plugins(),
+    source = _source_manifests()
+    source_names = {manifest.name for manifest in source}
+    installed = [
+        manifest
+        for manifest in _installed_plugins()
+        if manifest.name not in source_names
     ]
+    return [*source, *installed]
 
 
 def _read_installed(dist: Distribution) -> PluginManifestDTO | None:

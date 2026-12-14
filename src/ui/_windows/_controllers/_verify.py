@@ -13,7 +13,6 @@ from utils.network import is_conclusion, verify_skeleton
 from ..._bridge import gui_bridge
 from ..._dialogs import (
     CheckDialog,
-    NoticeDialog,
     Round,
     current_check_window,
     open_check_window,
@@ -53,31 +52,6 @@ class VerifyCoordinator:
         """
         win = current_check_window()
         return win if win is not None and win.round == Round.VERIFY else None
-
-    def start_round(self, aborts: bool) -> bool:
-        """开一轮校验
-
-        - 等待窗不在当前校验轮开，留给首个进度帧
-        - 其他轮次进行中则提示并返回 False
-        - 免测轮不发进度帧，窗口一次也不会开
-        - 返回是否成功起轮
-        """
-        # 调用方据此决定是否唤醒后台
-        busy = current_check_window()
-        if busy is not None and busy.is_running:
-            self._host.logger.info(CheckMessage.BUSY)
-            NoticeDialog.notify(
-                CheckMessage.BUSY, parent=self._host._panel or self._host.gui
-            )
-            self.validating = False
-            self.save_pending = False
-            if self._host._panel is not None:
-                self._host._panel.set_busy(False)
-            return False
-
-        self.pending_aborts = aborts
-        self.pre_frames = []
-        return True
 
     def open_wait(self, aborts: bool) -> bool:
         """开校验轮并补播缓存帧

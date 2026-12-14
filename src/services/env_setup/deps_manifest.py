@@ -10,7 +10,7 @@ from typing import Any
 
 from finshin_sdk.contracts import PluginManifestDTO
 from system.digest import lines_digest
-from system.plugin_manifest import load_plugin_manifests, shadowed_plugins
+from system.plugin_manifest import load_plugin_manifests
 from system.plugin_state import StateKeys, load_instance_catalog, state_path_of
 
 # 依赖 pin 串顶层包名截断符，"playwright>=1.40" 切出 "playwright"
@@ -24,14 +24,6 @@ def load_manifests() -> list[PluginManifestDTO]:
     - 随包件先成一组，两组组内都按显示名的拼音序
     """
     return sorted(load_plugin_manifests(), key=_sort_key)
-
-
-def shadowed_manifests() -> list[tuple[PluginManifestDTO, str]]:
-    """读出被同名前一份顶掉的插件记录
-
-    - 交出 (被顶掉的加载记录, 插件名) 序列
-    """
-    return shadowed_plugins()
 
 
 def catalog_digest(manifests: list[PluginManifestDTO]) -> str:

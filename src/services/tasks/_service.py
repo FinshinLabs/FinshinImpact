@@ -146,6 +146,12 @@ def configure_task_service(
     return _service
 
 
+def reset_task_service() -> None:
+    """清空当前装配的任务服务"""
+    global _service
+    _service = None
+
+
 def get_task_service() -> _TaskService:
     """取已装配的服务
 

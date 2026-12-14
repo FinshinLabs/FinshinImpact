@@ -268,18 +268,25 @@ def _preload_engine_worker() -> None:
     finally:
         _UTILS_READY.set()
     try:
-        from services.adapter_manifest import load_adapter_manifests
+        from exceptions import AdapterImportError
+        from services.adapter_manifest import check_entry_scope, load_adapter_manifests
 
         for manifest in load_adapter_manifests().values():
             try:
+                check_entry_scope(manifest.platform, manifest.entry)
                 entry = importlib.import_module(manifest.entry)
                 entry.parts().engine_preload()
+            except AdapterImportError as e:
+                # 该异常没有消息体，describe 只会写出类名
+                _WARM_FAULTS.append(
+                    f"平台 {manifest.platform} 的适配器预热未成：不许引 {e.target}（{e.where}）"
+                )
             except Exception as e:  # noqa: BLE001  单份缺件交主线程兜底重导
                 _WARM_FAULTS.append(
                     f"平台 {manifest.platform} 的适配器预热未成：{describe(e)}"
                 )
     except Exception as e:  # noqa: BLE001  预热失败交主线程兜底重导
-        _WARM_FAULTS.append(f"适配器清单读取未成：{describe(e)}")
+        _WARM_FAULTS.append(f"适配器预热准备未成：{describe(e)}")
 
 
 def _wait_preload(thread: threading.Thread) -> None:

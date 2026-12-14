@@ -17,9 +17,9 @@ class ThemedList(QListWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         """竖向滚动按公共档位走像素"""
         super().__init__(parent)
-        self.set_fine_scroll(SCROLLBAR.step)
+        self._set_fine_scroll(SCROLLBAR.step)
 
-    def set_fine_scroll(self, step: int) -> None:
+    def _set_fine_scroll(self, step: int) -> None:
         """设定滚轮一轮挪几像素
 
         - 滚轮挪的量是这一格乘 Qt 每轮的三格

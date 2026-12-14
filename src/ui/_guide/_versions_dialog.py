@@ -33,10 +33,8 @@ from .._primitives import (
 )
 from ._platform_flow import install_flow
 from ._platform_text import row_note, version_state_text
+from ._tasks import retain_until_finished
 from ._versions_task import VersionsTask
-
-# 关窗时仍在跑的取数线程，跑完自摘
-_RUNNING: set[VersionsTask] = set()
 
 
 class VersionsDialog(BaseDialog):
@@ -96,16 +94,14 @@ class VersionsDialog(BaseDialog):
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
         """关窗时取数未回则把线程交给模块级集合持有"""
         if self._task.isRunning():
-            task = self._task
-            _RUNNING.add(task)
-            task.finished.connect(lambda: _RUNNING.discard(task))
+            retain_until_finished(self._task)
         super().closeEvent(event)
 
-    def _on_reported(self, notes: object, reason: str) -> None:
+    def _on_reported(self, notes: tuple[ReleaseNote, ...] | None, reason: str) -> None:
         """取数回来后摆清单或那行原因"""
         clear_layout(self._content)
         self._foot.show()
-        if not isinstance(notes, tuple):
+        if notes is None:
             self._install.setEnabled(False)
             self._install.setText(PlatformMessage.BTN_CANNOT_INSTALL)
             self._content.addWidget(QLabel(reason, parent=self))

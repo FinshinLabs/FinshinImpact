@@ -140,5 +140,5 @@ class InitializationManager(BaseManager):
     async def _migrate_database(self) -> None:
         """补做迁移并补齐最新形状"""
         conn = await get_connection(DB_FILE)
-        register_lifecycle(close_all, "SQLite 库连接", "hook_async")
+        register_lifecycle(close_all, "SQLite 库连接")
         await run_database(conn, DB_FILE, DB_BACKUP_DIR, apply_schema)

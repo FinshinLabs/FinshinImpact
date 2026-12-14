@@ -34,10 +34,10 @@ _ROLE_REMARK = 0x0101  # 列表项挂备注名
 _RUNNING_PROBE_MS = 1000
 
 
-def _label_of(code: str, remark: str) -> str:
+def label_of(code: str, remark: str) -> str:
     """实例显示名
 
-    - 列表行与删除确认共用同一套拼法
+    - 有备注时在备注后用全角括号标出身份码
     """
     return f"{remark}（{code}）" if remark else code
 
@@ -125,7 +125,7 @@ class _ProfilePickerDialog(BaseDialog):
         """重建实例列表并默认选中首行"""
         self._list.clear()
         for code, remark in list_profiles():
-            item = QListWidgetItem(_label_of(code, remark))
+            item = QListWidgetItem(label_of(code, remark))
             item.setData(_ROLE_CODE, code)
             item.setData(_ROLE_REMARK, remark)
             self._list.addItem(item)
@@ -209,7 +209,7 @@ class _ProfilePickerDialog(BaseDialog):
         if not code or self._blocked_by_running():
             return
 
-        label = _label_of(code, remark)
+        label = label_of(code, remark)
         if not confirm_popup(
             self.windowTitle(), PickerMessage.DELETE_CONFIRM.format(label=label), self
         ):

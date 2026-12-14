@@ -6,6 +6,7 @@
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import cast
 
 from PySide6.QtWidgets import QWidget
 
@@ -46,17 +47,13 @@ class FileReviewQueue:
     def _key(source: str, item: ConfigRef) -> tuple[str, str, str]:
         return source, item.section, item.key
 
-    @staticmethod
-    def _root(root: object) -> Path | None:
-        return root if isinstance(root, Path) else None
-
     def add_template(self, source: str, item: ConfigRef, root: object) -> None:
         """模板复核入队"""
         key = self._key(source, item)
         queued = any(self._key(row.source, row.item) == key for row in self._waiting)
         if self._active == key or queued:
             return
-        self._waiting.append(_TemplateReview(source, item, self._root(root)))
+        self._waiting.append(_TemplateReview(source, item, cast("Path | None", root)))
         self._next()
 
     def add_content(
@@ -78,7 +75,7 @@ class FileReviewQueue:
         if self._active == key:
             return
         review = _ContentReview(
-            old, new, old_label, new_label, source, item, self._root(root)
+            old, new, old_label, new_label, source, item, cast("Path | None", root)
         )
         for index, waiting in enumerate(self._waiting):
             if self._key(waiting.source, waiting.item) == key:

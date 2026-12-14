@@ -339,7 +339,7 @@ class ConfigInputsTest(unittest.TestCase):
 
         dialog = BaseDialog(title="提示")
         self.addCleanup(dialog.deleteLater)
-        dialog.hold_on_top(50)
+        dialog._hold_on_top(50)
         self.assertTrue(dialog.windowFlags() & Qt.WindowType.WindowStaysOnTopHint)
 
         dialog.show()

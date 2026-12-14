@@ -22,11 +22,7 @@ from PySide6.QtWidgets import (
 
 from finshin_sdk.contracts import PluginManifestDTO
 from services.env_setup.deps_install import install_deps
-from services.env_setup.deps_manifest import (
-    catalog_digest,
-    load_manifests,
-    shadowed_manifests,
-)
+from services.env_setup.deps_manifest import catalog_digest, load_manifests
 from services.env_setup.deps_startup import missing_global
 from services.env_setup.subprocess_ops import is_pin_installed
 from services.env_setup.toolchain import dev_mode
@@ -34,6 +30,7 @@ from services.tasks import settle_disabled
 from skin.messages import DialogMessage, PluginMessage
 from skin.qss import build_bootstrap_qss
 from skin.theme import GLOBAL, PANEL, ButtonStyle, ObjectName
+from system.plugin_manifest import shadowed_plugins
 from system.plugin_roster import is_plugin_enabled, resolve_claims
 from system.plugin_state import (
     StateKeys,
@@ -52,7 +49,7 @@ from ._conflict import (
 )
 from ._popup import show_popup
 from ._progress import run_with_progress
-from ._search import ROLE_MANIFEST, build_searchable_list
+from ._search import ROLE_MANIFEST, build_searchable_list, plugin_display_name
 
 MODE_AUTO = "auto"  # 自动弹出：保存并启动
 MODE_EDIT = "edit"  # 选窗按钮进入：保存回列表
@@ -134,8 +131,7 @@ class _PluginPanelDialog(BaseDialog):
         enabled = load_instance_enabled(state_path_of(self._code), StateKeys.ENABLED)
         self._manifests = load_manifests()
         self._titles = {
-            manifest.name: manifest.declaration.title or manifest.name
-            for manifest in self._manifests
+            manifest.name: plugin_display_name(manifest) for manifest in self._manifests
         }
 
         _, conflicts = resolve_claims(claims_of(self._manifests), enabled)
@@ -143,7 +139,7 @@ class _PluginPanelDialog(BaseDialog):
             name = manifest.name
             lines = clash_lines(conflicts.get(name, ()), self._titles)
             self._add_row(manifest, is_plugin_enabled(name, enabled), lines)
-        for loser, winner in shadowed_manifests():
+        for loser, winner in shadowed_plugins():
             clash = [PluginMessage.CONFLICT_NAME.format(claimant=self._titles[winner])]
             self._add_row(loser, False, clash, winner, PluginMessage.BTN_DUP_NAME)
 
@@ -181,7 +177,7 @@ class _PluginPanelDialog(BaseDialog):
         - 名称与说明由插件作者自写，宽度放不下即循环滚，全文挂悬浮提示
         """
         bundled = manifest.bundled
-        title = manifest.declaration.title or manifest.name
+        title = plugin_display_name(manifest)
 
         row = QWidget()
         row.setFixedHeight(PANEL.row_height)
@@ -258,8 +254,8 @@ class _PluginPanelDialog(BaseDialog):
         names: list[str] = []
         for row in range(self._list.count()):
             item = self._list.item(row)
-            manifest = item.data(ROLE_MANIFEST)
-            if not isinstance(manifest, PluginManifestDTO) or manifest.bundled:
+            manifest: PluginManifestDTO | None = item.data(ROLE_MANIFEST)
+            if manifest is None or manifest.bundled:
                 continue
             if self._row_checked(item):
                 names.append(manifest.name)

@@ -1,7 +1,7 @@
 """平台凭证声明读取的单元测试
 
 - 假声明换标签、提示与身份推导，读取口原样取出
-- 清单缺席、入口导不进、入口没交声明，一律交 None
+- 清单缺席、入口导不进、入口没交声明或越界，一律交 None
 """
 
 import sys
@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
+from exceptions import AdapterImportError
 from finshin_sdk.contracts import CredentialField, CredentialSpec
 from finshin_sdk.domain.ids import PlatformCode
 from finshin_sdk.dto import AdapterManifestDTO
@@ -91,6 +92,34 @@ class TestAdapterCredential(unittest.TestCase):
             patch.object(credential_mod, "import_module", _boom),
         ):
             self.assertIsNone(credential_mod.credential_of(PlatformCode("tg")))
+
+    def test_disallowed_import_gives_none_without_importing_entry(self) -> None:
+        """外部件引了本体内部或界面库时交 None 且不导入入口"""
+        card = AdapterManifestDTO(
+            platform=PlatformCode("tg"),
+            deps=(),
+            sdk_requires="",
+            entry="fake_adapter.entry",
+        )
+        with (
+            patch.object(
+                credential_mod,
+                "load_adapter_manifests",
+                lambda: {PlatformCode("tg"): card},
+            ),
+            patch.object(
+                credential_mod,
+                "check_entry_scope",
+                side_effect=AdapterImportError("tg", "system", "fake_entry.py"),
+            ) as check_entry_scope,
+            patch.object(credential_mod, "import_module") as import_module,
+        ):
+            self.assertIsNone(credential_mod.credential_of(PlatformCode("tg")))
+
+        check_entry_scope.assert_called_once_with(
+            PlatformCode("tg"), "fake_adapter.entry"
+        )
+        import_module.assert_not_called()
 
 
 if __name__ == "__main__":

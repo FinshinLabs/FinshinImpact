@@ -1,8 +1,10 @@
 """适配器清单读取器
 
 - 目录与已装包两路读声明，同名平台认目录里那份
+- 平台码判定收在 `platform_of`，在线目录行也共用同一处
 - 接口包版本要求两路都从依赖声明里取，平台码目录一路取项目名尾段、已装包一路取入口点名
 - 适配器代码一律取下进环境的那只包
+- 导入前按入口包查引用范围，越界即拒载
 - 声明缺失或字段非法的适配器不进表
 """
 
@@ -11,6 +13,7 @@ from importlib.metadata import EntryPoint, entry_points
 from pathlib import Path
 from typing import Any
 
+from exceptions import AdapterImportError
 from finshin_sdk import (
     ADAPTER_KIND,
     PROJECT_MANIFEST_FILE,
@@ -23,6 +26,7 @@ from system.distributions import SDK_DISTRIBUTION, requires_of
 from system.profile_env import ROOT_DIR
 from system.toml_read import read_toml
 from system.tool_settings import declared_dependencies
+from utils.external_scope import check_external_imports
 
 # 适配器装载根，安装目录下的适配器目录，每个平台各占一层子目录
 _ADAPTERS_DIR = "finshin/adapter"
@@ -44,6 +48,17 @@ def load_adapter_manifests() -> dict[PlatformCode, AdapterManifestDTO]:
         manifests.setdefault(dto.platform, dto)
 
     return manifests
+
+
+def check_entry_scope(platform: PlatformCode, entry: str) -> None:
+    """导入前查入口包的引用范围
+
+    - 无点入口是顶层单文件模块，父目录不能整扫，先跳过
+    - 越界即按适配器拒载报错
+    """
+    package = entry.rpartition(".")[0]
+    if package:
+        check_external_imports(str(platform), package, AdapterImportError)
 
 
 def tree_distributions() -> dict[PlatformCode, str]:
@@ -91,7 +106,7 @@ def _excluded(name: str, exclude: PlatformCode | None) -> bool:
 
     - 没点名排除即一律不排，平台标识认不出的也留下
     """
-    return exclude is not None and _platform_of(name) == exclude
+    return exclude is not None and platform_of(name) == exclude
 
 
 def _adapters_dir() -> Path | None:
@@ -228,7 +243,7 @@ def installed_adapters() -> tuple[InstalledAdapter, ...]:
     """
     found: list[InstalledAdapter] = []
     for point in _installed_points():
-        platform = _platform_of(point.name)
+        platform = platform_of(point.name)
         dist = point.dist
         if platform is None or dist is None or point.attr != ADAPTER_ENTRY_ATTR:
             continue
@@ -250,9 +265,9 @@ def _installed_points() -> tuple[EntryPoint, ...]:
     return tuple(entry_points(group=ADAPTER_ENTRY_GROUP))
 
 
-def _platform_of(name: str) -> PlatformCode | None:
+def platform_of(raw: Any) -> PlatformCode | None:
     """取适配器自报的平台码
 
-    - 空串交出 None，其余原样收下
+    - 非字符串或空串交出 None，其余原样收下
     """
-    return PlatformCode(name) if name else None
+    return PlatformCode(raw) if isinstance(raw, str) and raw else None

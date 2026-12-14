@@ -880,8 +880,8 @@ class TestRoundWindowOpens(unittest.TestCase):
 
         coord, win, opener = self._parts()
 
-        self.assertTrue(coord.start_round(aborts=True))
-        self.assertEqual(opener["n"], 0, "起轮不该立刻开窗")
+        coord.pending_aborts = True
+        self.assertEqual(opener["n"], 0, "只挂标记不该立刻开窗")
 
         coord.on_frame({FrameKey.ROWS: [{"id": "cfg"}]})
         self.assertEqual(opener["n"], 1, "首个进度帧应拉起等待窗")
@@ -893,7 +893,7 @@ class TestRoundWindowOpens(unittest.TestCase):
 
         coord, _, opener = self._parts()
 
-        self.assertTrue(coord.start_round(aborts=True))
+        coord.pending_aborts = True
         coord.on_frame({"id": RowId.ADVICE, "status": RowStatus.OK})
 
         self.assertEqual(opener["n"], 0, "免测轮不该开等待窗")
@@ -911,7 +911,7 @@ class TestRoundWindowOpens(unittest.TestCase):
         stale.is_running = False
         coord, win, opener = self._parts(stale=stale)
 
-        self.assertTrue(coord.start_round(aborts=True))
+        coord.pending_aborts = True
         coord.on_frame({FrameKey.ROWS: [{"id": "cfg"}]})
 
         self.assertEqual(opener["n"], 1, "死窗不该顶掉新一轮的等待窗")

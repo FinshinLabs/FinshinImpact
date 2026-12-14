@@ -22,6 +22,8 @@ if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
 from bootstrap import _slot as slot
+from exceptions import AdapterImportError
+from finshin_sdk.domain.ids import PlatformCode
 from system import PluginMigrationFailure
 from system.native_dialog import describe
 from system.startup_guard import startup_guard
@@ -352,6 +354,38 @@ class PluginConfigMigrationEntry(unittest.TestCase):
             calls, raised = run([], True, "adapter.tg")
             self.assertTrue(raised)
             self.assertEqual([call[0] for call in calls], ["adapter.tg"])
+
+
+class EnginePreloadScope(unittest.TestCase):
+    """适配器预热入口的引用范围拒载"""
+
+    def test_disallowed_adapter_is_recorded_without_importing_entry(self) -> None:
+        """适配器越界时记清原因且不导入入口"""
+        slot._WARM_FAULTS.clear()
+        manifest = SimpleNamespace(
+            platform=PlatformCode("tg"), entry="fake_adapter.entry"
+        )
+        with (
+            patch(
+                "services.adapter_manifest.load_adapter_manifests",
+                return_value={PlatformCode("tg"): manifest},
+            ),
+            patch(
+                "services.adapter_manifest.check_entry_scope",
+                side_effect=AdapterImportError("tg", "system", "fake.py:1"),
+            ) as check_entry_scope,
+            patch.object(slot.importlib, "import_module") as import_module,
+        ):
+            slot._preload_engine_worker()
+
+        expected = "平台 tg 的适配器预热未成：不许引 system（fake.py:1）"
+        self.assertEqual(slot._WARM_FAULTS, [expected])
+        self.assertNotIn("tg 平台", slot._WARM_FAULTS[0])
+        check_entry_scope.assert_called_once_with(
+            PlatformCode("tg"), "fake_adapter.entry"
+        )
+        import_module.assert_called_once_with("utils")
+        slot._WARM_FAULTS.clear()
 
 
 class LaunchCardCleanup(unittest.TestCase):

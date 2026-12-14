@@ -1,47 +1,34 @@
 """生命周期
 
-- 按对象注册的清理入口
-- 资源自行退出时注销，进程退出时统一清理
+- 按对象注册进程级清理入口
 - 清理失败以描述列表返回上层记录
 """
 
 import asyncio
 import threading
 from collections.abc import Callable
-from typing import Any, Literal, cast
+from typing import Any
 
-_LifecycleType = Literal["hook_async", "thread"]
-_TargetType = Callable | threading.Thread | None
-
-_registry: dict[
-    _LifecycleType, list[tuple[_TargetType, str, asyncio.AbstractEventLoop | None]]
-] = {
-    "hook_async": [],
-    "thread": [],
-}
+_registry: list[tuple[Callable, str, asyncio.AbstractEventLoop]] = []
 
 # 清理可能从多个线程并发进入，注册表读写必须串行
 _registry_lock = threading.Lock()
 
 # 清理等待预算
 _LOOP_TASK_TIMEOUT = 5.0  # 协程投递 loop 等完成最多 5 秒
-_THREAD_JOIN_TIMEOUT = 3.0  # 线程等退出最多 3 秒
 
 
-def register_lifecycle(target: _TargetType, desc: str, type_: _LifecycleType) -> None:
-    """注册生命周期资源"""
+def register_lifecycle(target: Callable, desc: str) -> None:
+    """进程级一条注册一条路
+
+    - 只能在事件循环内注册
+    - 同一对象重复注册只保留第一条
+    """
     with _registry_lock:
         # 绑定方法按 __self__ + __func__ 相等判定，同名不同实例不误伤
-        if any(t == target for t, _, _ in _registry[type_]):
+        if any(item == target for item, _, _ in _registry):
             return
-        loop = asyncio.get_running_loop() if type_ == "hook_async" else None
-        _registry[type_].append((target, desc, loop))
-
-
-def unregister_lifecycle(target: _TargetType, type_: _LifecycleType) -> None:
-    """资源自行退出时注销自己"""
-    with _registry_lock:
-        _registry[type_] = [x for x in _registry[type_] if x[0] != target]
+        _registry.append((target, desc, asyncio.get_running_loop()))
 
 
 def shutdown_all() -> list[str]:
@@ -50,8 +37,7 @@ def shutdown_all() -> list[str]:
     - 返回失败项描述列表，由调用方记录
     """
     with _registry_lock:
-        # _registry 恒含两个分类键，判空必须看各列表内容
-        if not any(_registry.values()):
+        if not _registry:
             return []
         failures = _run_shutdown()
         _registry.clear()
@@ -83,25 +69,11 @@ def _run_shutdown() -> list[str]:
         except Exception as e:
             failures.append(f"协程异常 [{desc}]: {type(e).__name__}: {e}")
 
-    # 逆序清理：后注册先释放，两类互不阻断
-    for hook, desc, loop in reversed(_registry["hook_async"]):
-        if not loop:
-            continue
+    # 后注册先释放
+    for hook, desc, loop in reversed(_registry):
         try:
-            _run_on_loop(cast(Callable, hook)(), desc, loop)
+            _run_on_loop(hook(), desc, loop)
         except Exception as e:
             failures.append(f"异步钩子异常 [{desc}]: {type(e).__name__}: {e}")
-
-    # 线程 join 带超时：卡死的线程不拖死清理
-    current = threading.current_thread()
-    for thread, desc, _ in reversed(_registry["thread"]):
-        thread = cast(threading.Thread, thread)
-        if thread is current:
-            # 清理链可能运行在被注册线程自己身上，join 自己必抛错
-            continue
-        if thread.is_alive():
-            thread.join(timeout=_THREAD_JOIN_TIMEOUT)
-            if thread.is_alive():
-                failures.append(f"线程停止失败: {desc}")
 
     return failures

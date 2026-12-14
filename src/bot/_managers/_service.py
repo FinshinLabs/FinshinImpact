@@ -24,6 +24,7 @@ from finshin_sdk.contracts import (
 from finshin_sdk.domain import ContentKind
 from finshin_sdk.domain.config import ConfigRef
 from finshin_sdk.dto import OutboundPayloadDTO
+from services.tasks import TaskLedger, configure_task_service, reset_task_service
 from skin.messages import EngineMessage
 from system.plugin_rejections import take_rejections
 from utils.paths import PLATFORM
@@ -69,7 +70,6 @@ class ServiceManager(BaseManager):
 
     async def _execute(self) -> None:
         """启动 Bot 服务"""
-        from services.tasks import TaskLedger, configure_task_service
         from utils.paths import DB_FILE
 
         from .._service import AdapterRuntime
@@ -203,10 +203,15 @@ class ServiceManager(BaseManager):
         )
 
     def stop_service(self) -> None:
-        """停止 Bot 服务"""
+        """停止 Bot 服务
+
+        - 同时清掉任务服务装配，停服后再取为未装配
+        """
         if not self._service:
             return
         self.logger.debug(EngineMessage.STOPPING)
+
         service = self._service
         self._service = None
         service.stop()
+        reset_task_service()

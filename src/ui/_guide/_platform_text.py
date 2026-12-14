@@ -4,6 +4,7 @@
 - 该装哪版挡不挡的结算在服务层，这里只把结果写成句子
 """
 
+import time
 from collections.abc import Sequence
 
 from services.adapter_catalog import ReleaseRow
@@ -30,6 +31,11 @@ _ORIGIN_TEXT = {
     InstallOrigin.CATALOG: PlatformMessage.ORIGIN_CATALOG,
     InstallOrigin.TREE: PlatformMessage.ORIGIN_TREE,
 }
+
+
+def elapsed_seconds(start: float) -> int:
+    """等待已过的整秒数"""
+    return int(time.monotonic() - start)
 
 
 def name_text(row: ComponentRow) -> str:

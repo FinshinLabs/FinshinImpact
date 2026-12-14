@@ -22,7 +22,7 @@ from exceptions import (
 from finshin_sdk.exceptions import HTTPStatusError, NetworkError
 from skin.messages import VersionMessage
 from system.links import GITHUB
-from system.tool_settings import declaration
+from system.tool_settings import declaration, project_value
 from system.versions import is_upgrade
 from utils.network import GitClient
 
@@ -96,18 +96,24 @@ def _repo_of(url: str) -> _Repo | NoReturn:
 
 
 def _get_local_version() -> str | NoReturn:
-    """读取本地版本号"""
+    """读取本地版本号
+
+    - 空声明报缺件，声明读得出但版本无效或读取出错报损坏
+    """
     try:
         data = declaration()
-        if not data:
-            raise LocalVersionError(VersionMessage.LOCAL_MISS) from None
-        project = data.get("project")
-        local_version = project.get("version") if isinstance(project, dict) else None
-        if not isinstance(local_version, str) or not local_version:
-            raise LocalVersionError(VersionMessage.LOCAL_BROKEN) from None
-        return local_version
     except Exception as e:
         raise LocalVersionError(VersionMessage.LOCAL_BROKEN) from e
+    if not data:
+        raise LocalVersionError(VersionMessage.LOCAL_MISS) from None
+
+    try:
+        local_version = project_value("version")
+    except Exception as e:
+        raise LocalVersionError(VersionMessage.LOCAL_BROKEN) from e
+    if not isinstance(local_version, str) or not local_version:
+        raise LocalVersionError(VersionMessage.LOCAL_BROKEN) from None
+    return local_version
 
 
 async def _fetch(path: str, timeout: float) -> Any | NoReturn:

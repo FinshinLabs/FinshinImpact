@@ -79,12 +79,12 @@ class BaseDialog(QDialog):
         - on_top 为真时短暂置顶，activate 为假时不抢前台
         """
         if on_top:
-            self.hold_on_top()
+            self._hold_on_top()
         if not activate:
             self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
         return self.exec()
 
-    def hold_on_top(self, duration_ms: int = _TOPMOST_BRIEF_MS) -> None:
+    def _hold_on_top(self, duration_ms: int = _TOPMOST_BRIEF_MS) -> None:
         """显示时压在最上，到点自动退回普通层级
 
         - 要在显示前调用，窗出现的那一下才压住随后弹出的系统窗口

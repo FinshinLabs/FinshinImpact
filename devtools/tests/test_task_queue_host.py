@@ -34,7 +34,7 @@ from finshin_sdk.dto import (
     TaskPatchDTO,
     TaskRequestDTO,
 )
-from services.tasks import TaskLedger, configure_task_service
+from services.tasks import TaskLedger, configure_task_service, reset_task_service
 
 
 def _principal(user: str) -> PrincipalDTO:
@@ -80,6 +80,7 @@ class TestHostTaskQueue(unittest.IsolatedAsyncioTestCase):
         conn = await get_connection(self.db)
         self.addAsyncCleanup(close_all)
         self.repos = build_repositories(conn)
+        self.addCleanup(reset_task_service)
         ledger = TaskLedger(self.db, on_fault=_fault)
         configure_task_service([], ledger=ledger, on_fault=_fault)
         self.queue = HostTaskQueue()

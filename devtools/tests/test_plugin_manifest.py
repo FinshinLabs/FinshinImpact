@@ -3,7 +3,8 @@
 - 源码仓只读项目声明与包内声明，不执行插件主体
 - 已装发行件按名字认回，不读入口点
 - 外部短名撞内置、接口包区间不合、档位越界都整只拒收
-- 源码仓先读，已装同名进被顶掉表
+- 源码仓成功读出时压过同名已装件，读不出时回落已装件
+- 同名后读到的副本进被顶掉表
 - 面板与启动判定读统一清单服务
 """
 
@@ -183,7 +184,7 @@ class TestSourceRead(unittest.TestCase):
 
 
 class TestShadowing(unittest.TestCase):
-    """源码仓先读，已装同名进被顶掉表"""
+    """源码仓成功读出时压过同名已装件，读不出时回落"""
 
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
@@ -202,8 +203,8 @@ class TestShadowing(unittest.TestCase):
             bundled=False,
         )
 
-    def test_source_wins_and_installed_is_reported(self) -> None:
-        """两路同名取源码仓那一行，已装那份带赢家名交出"""
+    def test_source_wins_and_installed_is_omitted(self) -> None:
+        """源码同名已装件不进入清单或被顶掉表"""
         _write_repo(self.root, "plugin", "dup", title="源码")
         with patch.object(
             plugin_manifest, "_installed_plugins", lambda: [self._installed()]
@@ -212,9 +213,36 @@ class TestShadowing(unittest.TestCase):
             losers = plugin_manifest.shadowed_plugins()
 
         self.assertEqual([m.declaration.title for m in found], ["源码"])
+        self.assertEqual(losers, [])
+
+    def test_unreadable_source_falls_back_to_installed(self) -> None:
+        """同名源码声明读不出时仍收已装件"""
+        repo = _write_repo(self.root, "plugin", "dup")
+        (repo / "pyproject.toml").write_text("[project\n", encoding="utf-8")
+        with patch.object(
+            plugin_manifest, "_installed_plugins", lambda: [self._installed()]
+        ):
+            found = plugin_manifest.load_plugin_manifests()
+            losers = plugin_manifest.shadowed_plugins()
+
+        self.assertEqual([m.declaration.title for m in found], ["已装"])
+        self.assertEqual(losers, [])
+
+    def test_duplicate_source_goes_to_shadowed(self) -> None:
+        """同名源码后读到的一份进被顶掉表"""
+        first = _write_repo(self.root, "plugin", "dup", title="源码甲")
+        first.rename(first.with_name("dup2"))
+        _write_repo(self.root, "plugin", "dup", title="源码乙")
+
+        found = plugin_manifest.load_plugin_manifests()
+        losers = plugin_manifest.shadowed_plugins()
+
         self.assertEqual(
-            [(m.declaration.title, winner) for m, winner in losers],
-            [("已装", "dup")],
+            [m.declaration.title for m in found if m.name == "dup"], ["源码乙"]
+        )
+        self.assertEqual(
+            [(m.declaration.title, name) for m, name in losers],
+            [("源码甲", "dup")],
         )
 
 
@@ -241,23 +269,6 @@ class TestDepsFacade(unittest.TestCase):
         rows = deps_manifest.load_manifests()
 
         self.assertEqual([row.name for row in rows], ["grant", "help", "aardvark"])
-
-    def test_shadowed_delegates(self) -> None:
-        """被顶掉表与统一清单服务同源"""
-        _write_repo(self.root, "plugin", "dup", title="源码")
-        installed = PluginManifestDTO(
-            name="dup",
-            deps=(),
-            declaration=PluginDeclaration(title="已装", summary="", assets=()),
-            entry="finshin_plugin_dup",
-            bundled=False,
-        )
-        with patch.object(plugin_manifest, "_installed_plugins", lambda: [installed]):
-            losers = deps_manifest.shadowed_manifests()
-
-        self.assertEqual(
-            [(row.declaration.title, name) for row, name in losers], [("已装", "dup")]
-        )
 
 
 class TestCatalogDigest(unittest.TestCase):

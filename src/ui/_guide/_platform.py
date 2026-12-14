@@ -33,6 +33,8 @@ from .._primitives import (
 from ._catalog_task import CatalogTask
 from ._platform_block import ComponentBlock
 from ._platform_flow import install_flow
+from ._platform_text import elapsed_seconds
+from ._tasks import retain_until_finished
 
 # 三档的先后次序与段名
 _SECTIONS = (
@@ -40,10 +42,6 @@ _SECTIONS = (
     (ComponentBucket.UPGRADABLE, PlatformMessage.HEAD_UPGRADABLE),
     (ComponentBucket.ONLINE, PlatformMessage.HEAD_ONLINE),
 )
-
-# 关窗时仍在跑的取数线程，跑完自摘
-# 线程跟着窗一起销毁会让 Qt 当场终止进程，引导段没有现成的第二选择
-_RUNNING: set[CatalogTask] = set()
 
 
 class _PlatformDialog(BaseDialog):
@@ -99,17 +97,15 @@ class _PlatformDialog(BaseDialog):
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
         """关窗时取数未回则把线程交给模块级集合持有"""
         if self._task.isRunning():
-            task = self._task
-            _RUNNING.add(task)
-            task.finished.connect(lambda: _RUNNING.discard(task))
+            retain_until_finished(self._task)
         super().closeEvent(event)
 
-    def _on_reported(self, catalog: object, note: str) -> None:
+    def _on_reported(self, catalog: Catalog | None, note: str) -> None:
         """取数回来后重灌读数
 
         - 同时停掉正计时，目录与失败原因各摆一处
         """
-        self._catalog = catalog if isinstance(catalog, Catalog) else None
+        self._catalog = catalog
         self._note = note
         self._reading = False
         self._ticker.stop()
@@ -125,9 +121,7 @@ class _PlatformDialog(BaseDialog):
         - 带起窗至今的秒数
         - 取数期间正文只出这一行
         """
-        return PlatformMessage.WAIT_CATALOG.format(
-            seconds=int(time.monotonic() - self._start)
-        )
+        return PlatformMessage.WAIT_CATALOG.format(seconds=elapsed_seconds(self._start))
 
     def _render(self) -> None:
         """按三档重建组件块
