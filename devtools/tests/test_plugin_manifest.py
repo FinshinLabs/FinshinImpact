@@ -213,6 +213,7 @@ class TestShadowing(unittest.TestCase):
             losers = plugin_manifest.shadowed_plugins()
 
         self.assertEqual([m.declaration.title for m in found], ["源码"])
+        self.assertEqual(found[0].version, "")
         self.assertEqual(losers, [])
 
     def test_unreadable_source_falls_back_to_installed(self) -> None:
@@ -366,6 +367,7 @@ class TestInstalledRead(unittest.TestCase):
 
         self.assertEqual(len(found), 1)
         self.assertEqual(found[0].entry, package)
+        self.assertEqual(found[0].version, "1.0.0")
         self.assertEqual(found[0].declaration.title, "裸件")
 
     def test_broken_duplicate_does_not_shadow_good_one(self) -> None:

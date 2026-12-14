@@ -5,9 +5,10 @@
 - 同名被两处钉了不同版本时交出说明行
 """
 
+from finshin_sdk import SDK_DISTRIBUTION
 from finshin_sdk.domain.ids import PlatformCode
 from skin.messages import PluginMessage
-from system.distributions import SDK_DISTRIBUTION, installed_version
+from system.distributions import installed_version
 from system.plugin_roster import is_plugin_enabled
 from system.plugin_state import StateKeys, load_instance_enabled
 from system.profile_env import INSTANCE_PROFILE_NAME, INSTANCES_DIR

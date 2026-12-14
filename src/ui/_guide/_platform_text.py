@@ -7,13 +7,13 @@
 import time
 from collections.abc import Sequence
 
-from services.adapter_catalog import ReleaseRow
 from services.env_setup.platform_rows import ComponentRow, ComponentSource
 from services.env_setup.platform_state import (
     InstallOrigin,
     VersionEntry,
     VersionState,
-    release_blocked,
+    latest_release,
+    update_target,
 )
 from skin.messages import PlatformMessage
 
@@ -39,7 +39,7 @@ def elapsed_seconds(start: float) -> int:
 
 
 def name_text(row: ComponentRow) -> str:
-    """块首行的组件名
+    """组件行首的组件名
 
     - 适配器与接口包各用一句模板填发行件名
     """
@@ -66,20 +66,36 @@ def origin_text(origin: InstallOrigin, version: str) -> str:
     return template.format(version=version) if template else ""
 
 
-def version_text(row: ComponentRow) -> str:
-    """版本行正文
-
-    - 在线那档说目录里最新的那一版
-    """
-    newest = row.release
-    if newest is None:
-        return row.installed or PlatformMessage.LINE_ABSENT
-    if not row.installed:
-        return PlatformMessage.LINE_VERSIONS_ABSENT.format(available=newest.version)
-
-    return PlatformMessage.LINE_VERSIONS.format(
-        installed=row.installed, available=newest.version
+def version_cells(
+    rows: Sequence[ComponentRow], row: ComponentRow
+) -> tuple[tuple[str, ...], str]:
+    """版本栏各格与可搜索的版本号"""
+    installed = row.installed or (
+        PlatformMessage.SOURCE
+        if row.source == ComponentSource.TREE_ONLY and row.plugin
+        else PlatformMessage.LINE_ABSENT
     )
+    cells = [f"{PlatformMessage.LOCAL_VERSION} {installed}"]
+    numbers = [row.installed]
+    if row.release:
+        newest = latest_release(row)
+        cells.append(
+            PlatformMessage.AVAILABLE.format(
+                version=newest.version if newest else PlatformMessage.UNMATCHED
+            )
+        )
+        if newest:
+            numbers.append(newest.version)
+        if row.platform:
+            target = update_target(rows, row)
+            cells.append(
+                PlatformMessage.COMPATIBLE.format(
+                    version=target.version if target else PlatformMessage.UNMATCHED
+                )
+            )
+            if target:
+                numbers.append(target.version)
+    return tuple(cells), "\n".join(numbers)
 
 
 def version_state_text(entry: VersionEntry) -> str:
@@ -94,22 +110,8 @@ def version_state_text(entry: VersionEntry) -> str:
     }[entry.state]
 
 
-def row_note(
-    rows: Sequence[ComponentRow], row: ComponentRow, target: ReleaseRow | None
-) -> str:
-    """装不了的那句原因
-
-    - 能装就交空串
-    - 该装的那版被接口包要求挡住即点名那一版
-    """
-    if target is None:
-        return ""
-
-    return release_blocked(rows, row, target)
-
-
 def action_text(row: ComponentRow) -> str:
-    """动作栏按钮的文案"""
+    """行内按钮的文案"""
     return (
         PlatformMessage.BTN_INSTALL if not row.installed else PlatformMessage.BTN_APPLY
     )

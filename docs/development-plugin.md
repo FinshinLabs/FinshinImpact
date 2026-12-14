@@ -107,6 +107,7 @@ DECLARATION = PluginDeclaration(
 
 - 插件库按 `[project].dependencies` 收集，资源取 `PluginDeclaration.assets`，下载件取 `PluginDeclaration.tools`，选定实例后启动前统一结算，pip 包、资源与下载件逐个实测，缺哪补哪。
 - 装完才放行启动，失败的启用插件移出启用集并弹窗，随包插件不在启用集里，失败时同样弹窗，实例未保存插件选择时仅随包插件参与结算与运行。
+- 插件设置面板按在线目录列出未装插件，点「安装」装与已装接口包相符的最高版，勾选保存后才启用。「其他版本」窗可逐版选装。
 
 ### 下载件
 

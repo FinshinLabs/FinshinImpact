@@ -11,7 +11,6 @@ from ._business import (
 from ._dialog import (
     build_link_dialog_qss as build_link_dialog_qss,
     build_notice_dialog_qss as build_notice_dialog_qss,
-    build_platform_dialog_qss as build_platform_dialog_qss,
     build_release_notes_dialog_qss as build_release_notes_dialog_qss,
     build_shutdown_dialog_qss as build_shutdown_dialog_qss,
     build_wait_dialog_qss as build_wait_dialog_qss,

@@ -244,6 +244,17 @@ def sdk_version(root: Path = ROOT) -> str:
     return str(require_setting(root, _SETTING_SDK_VERSION))
 
 
+def wheel_name_parts(name: str, *, min_parts: int = 2) -> tuple[str, str]:
+    """从文件名读取发行件名与版本
+
+    - min_parts 指定最少段数，完整 wheel 文件名与 dist-info 主名的下限由调用方按用途传入
+    """
+    parts = name.split("-")
+    if len(parts) < min_parts:
+        return "", ""
+    return parts[0].replace("_", "-"), parts[1]
+
+
 def sdk_wheel_name(version: str) -> str:
     """接口包指定版本的发行件文件名"""
     return _SDK_WHEEL_NAME.format(ver=version)

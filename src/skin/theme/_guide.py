@@ -36,12 +36,10 @@ class PanelTheme:
     min_height: int = 340  # 最小高度
     row_pad_v: int = 6  # 插件行垂直内边距
     row_pad_h: int = 10  # 插件行水平内边距
-    row_height: int = 44  # 插件行高
+    row_height: int = 44  # 命令与冲突明细行高
     check_width: int = 34  # 勾选位列宽，容下"必选"两字并与勾选框对齐
     conflict_box_w: int = 26  # 冲突色块宽，两字文案加左右各一格的余量
     conflict_box_h: int = 20  # 冲突色块高，与对勾方框同一档，上下各出一格
-    name_width: int = 180  # 名称列固定宽
-    status_width: int = 110  # 状态列固定宽
     command_width: int = 44  # 行尾看命令按钮的内容宽，一圈描边另算，宽度只由样式表给
     command_box_h: int = 24  # 看命令按钮高，比冲突色块高一档，容一圈描边
     col_gap: int = 12  # 列间距

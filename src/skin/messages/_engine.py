@@ -31,8 +31,8 @@ class EngineMessage:
     # 用：bot/_service.py 轮询被外部取消行
     POLLING_CANCELLED = "轮询被外部取消"
 
-    # 用：bot/_managers/_service.py 插件注册结算行
-    PLUGINS_DONE = "插件注册完成，共 {n} 项"
+    # 用：bot/_managers/_service.py 插件注册结算行，逐项报告之后出一行
+    PLUGINS_DONE = "插件注册完成：共 {n} 项，成功 {ok} 项，失败 {failed} 项"
 
     # 用：bot/_managers/_service.py 逐插件成功行，module 为插件导入路径
     PLUGIN_OK = "[{index}/{n}] 插件 {module} 注册成功"

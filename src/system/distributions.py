@@ -1,4 +1,4 @@
-"""发行件族名与在场读数
+"""发行件的已装版本与依赖要求
 
 - 已装版本取包元数据，不在场交出空串
 - 依赖声明串里取指定发行件的版本要求
@@ -7,8 +7,6 @@
 import importlib.metadata
 import re
 from collections.abc import Sequence
-
-from finshin_sdk import SDK_DISTRIBUTION as SDK_DISTRIBUTION
 
 # 包名归一只认连字符，点号与下划线按同一个分隔算
 _SEPARATOR_RUN = re.compile(r"[-_.]+")
@@ -52,6 +50,9 @@ def requires_of(pins: Sequence[str], distribution: str) -> str:
     - 一条声明里的多条约束整串交出，比较符照原样留着
     - 没带比较符即没写版本要求，交出空串
     - 附加功能名与整条外面的括号不算版本要求
+    - 发布工具在 Pages 构建里只装接口包、导入不到本模块，同一算法在发布工具另留副本
+    - 发布工具副本见 `gen_release._sdk_requires`，两处改动须同步
+    - 本仓声明下两处输出相同，下游按集合解析，子句顺序不改变取值
     """
     want = _normalized(distribution)
     for pin in pins:

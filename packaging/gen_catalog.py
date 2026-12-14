@@ -1,7 +1,7 @@
 """在线目录生成
 
-- 一次扫描聚合账号下属于本体这一族的发行件，接口包一段，适配器按平台码升序逐段
-- 插件按短名升序逐段，与适配器共用同一份接口包段
+- 一次扫描聚合账号下属于本体这一族的发行件，接口包一段，适配器与插件各按码升序逐段
+- 适配器段在前，插件段在后，三段合成一份目录
 - 内置件不进目录，也不误占接口包段位
 - 一只发行件一段，段内先写最新一版，再逐版写版本清单
 - 已发版却取不到声明、wheel 或指纹的仓当场报错，不出半截目录
@@ -52,34 +52,26 @@ def _version_lines(section: str, row: dict[str, Any]) -> list[str]:
     return lines
 
 
-def _dump(sdk: dict[str, Any], adapters: list[dict[str, Any]]) -> str:
-    """把适配器目录写成 TOML 文本"""
+def _dump(
+    sdk: dict[str, Any],
+    adapters: list[dict[str, Any]],
+    plugins: list[dict[str, Any]],
+) -> str:
+    """把接口包、适配器与插件合成一份 TOML 文本"""
     blocks = [
         f"[{_SECTION_SDK}]",
         *_lines(sdk, _SDK_ORDER),
         *_version_lines(_SECTION_SDK, sdk),
     ]
-    for row in adapters:
-        blocks.append("")
-        blocks.append(f"[[{_SECTION_ADAPTER}]]")
-        blocks.extend(_lines(row, _ADAPTER_ORDER))
-        blocks.extend(_version_lines(_SECTION_ADAPTER, row))
-
-    return "\n".join(blocks) + "\n"
-
-
-def _dump_plugins(sdk: dict[str, Any], plugins: list[dict[str, Any]]) -> str:
-    """把插件目录写成 TOML 文本"""
-    blocks = [
-        f"[{_SECTION_SDK}]",
-        *_lines(sdk, _SDK_ORDER),
-        *_version_lines(_SECTION_SDK, sdk),
-    ]
-    for row in plugins:
-        blocks.append("")
-        blocks.append(f"[[{_SECTION_PLUGIN}]]")
-        blocks.extend(_lines(row, _PLUGIN_ORDER))
-        blocks.extend(_version_lines(_SECTION_PLUGIN, row))
+    for section, order, rows in (
+        (_SECTION_ADAPTER, _ADAPTER_ORDER, adapters),
+        (_SECTION_PLUGIN, _PLUGIN_ORDER, plugins),
+    ):
+        for row in rows:
+            blocks.append("")
+            blocks.append(f"[[{section}]]")
+            blocks.extend(_lines(row, order))
+            blocks.extend(_version_lines(section, row))
 
     return "\n".join(blocks) + "\n"
 
@@ -117,31 +109,19 @@ def _scan() -> tuple[dict[str, Any], list[dict[str, Any]], list[dict[str, Any]]]
     return sdk, adapters, plugins
 
 
-def _build_all() -> tuple[str, str]:
-    """生成适配器与插件两份目录文本"""
+def _build_all() -> str:
+    """生成一份目录文本"""
     sdk, adapters, plugins = _scan()
-    return _dump(sdk, adapters), _dump_plugins(sdk, plugins)
-
-
-def _build() -> str:
-    """生成适配器目录文本"""
-    return _build_all()[0]
-
-
-def _build_plugins() -> str:
-    """生成插件目录文本"""
-    return _build_all()[1]
+    return _dump(sdk, adapters, plugins)
 
 
 def main() -> None:
-    """生成两份目录并写到指定文件"""
-    if len(sys.argv) < 3:
-        raise RuntimeError("用法：gen_catalog.py <适配器输出路径> <插件输出路径>")
+    """生成目录并写到指定文件"""
+    if len(sys.argv) < 2:
+        raise RuntimeError("用法：gen_catalog.py <输出路径>")
 
-    adapters_text, plugins_text = _build_all()
-    for path, text in ((sys.argv[1], adapters_text), (sys.argv[2], plugins_text)):
-        with open(path, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(text)
+    with open(sys.argv[1], "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(_build_all())
     print(
         f"目录写出：接口包见 {_SECTION_SDK} 段，"
         f"适配器见 {_SECTION_ADAPTER} 段，插件见 {_SECTION_PLUGIN} 段"

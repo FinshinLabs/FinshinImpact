@@ -6,7 +6,7 @@
 - 适配器各版带自己声明的接口包区间，读不出即少这一个键
 - 陌生仓与没发版的仓跳过，发过版却缺件的当场报错
 - 内置件跳过，不占接口包段位
-- 目录文本的段名与键位与本体读侧同值
+- 生成的目录由本体直接读回，插件逐版保留各自的接口包区间
 """
 
 import base64
@@ -23,6 +23,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "packagin
 
 import gen_catalog
 import gen_release
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
+
+from system.profile_env import set_profile
+
+set_profile("tg.000000")
+
+from services import catalog as catalog_mod
 
 _SDK_REPO = "FinshinLabs/FinshinSDK"
 _TG_REPO = "FinshinLabs/FinshinAdapterTG"
@@ -148,15 +156,10 @@ class TestGenCatalog(unittest.TestCase):
         else:
             os.environ["GITHUB_REPOSITORY"] = self._owner
 
-    def _build(self, table: dict[str, Any], repos: list[dict[str, Any]]) -> str:
-        """喂假响应生成一份适配器目录文本"""
+    def _build_all(self, table: dict[str, Any], repos: list[dict[str, Any]]) -> str:
+        """用假响应生成一份目录文本"""
         with patch.object(gen_release, "_get", CatalogStub(repos, table)):
-            return gen_catalog._build()
-
-    def _build_plugins(self, table: dict[str, Any], repos: list[dict[str, Any]]) -> str:
-        """喂假响应生成一份插件目录文本"""
-        with patch.object(gen_release, "_get", CatalogStub(repos, table)):
-            return gen_catalog._build_plugins()
+            return gen_catalog._build_all()
 
     def _plugin_table(self, listed: Any = None) -> dict[str, Any]:
         """插件仓的声明与 release 假响应"""
@@ -187,7 +190,7 @@ class TestGenCatalog(unittest.TestCase):
 
     def test_two_releases_agree_with_reader(self) -> None:
         """接口包与适配器各成一段，段名键位与本体读侧同值"""
-        text = self._build(self._both(), self._two())
+        text = self._build_all(self._both(), self._two())
 
         self.assertIn("[sdk]", text)
         self.assertIn("[[adapter]]", text)
@@ -198,7 +201,7 @@ class TestGenCatalog(unittest.TestCase):
 
     def test_latest_row_carries_sdk_requires(self) -> None:
         """最新一版的行与版本条目都带接口包区间，接口包段不写"""
-        text = self._build(self._both(), self._two())
+        text = self._build_all(self._both(), self._two())
 
         sdk_part, _, adapter_part = text.partition("[[adapter]]")
         self.assertNotIn("sdk_requires", sdk_part)
@@ -219,7 +222,7 @@ class TestGenCatalog(unittest.TestCase):
         table[_decl_at(_TG_REPO, "7.7.7")] = _decl(
             "finshin-adapter-tg", ("finshin-sdk>=0.0.5,<0.0.9",)
         )
-        text = self._build(table, self._two())
+        text = self._build_all(table, self._two())
 
         self.assertEqual(text.count('sdk_requires = ">=0.0.9,<0.1.0"'), 1)
         self.assertEqual(text.count('sdk_requires = ">=0.0.5,<0.0.9"'), 1)
@@ -229,7 +232,7 @@ class TestGenCatalog(unittest.TestCase):
         older = _older("finshin-adapter-tg", "8.8.8")
         older["tag_name"] = "8.8.7"
         table = self._both([_release("finshin-adapter-tg", _TG_URL), older])
-        text = self._build(table, self._two())
+        text = self._build_all(table, self._two())
 
         self.assertIn('version = "8.8.8"', text)
         self.assertNotIn('version = "8.8.7"', text)
@@ -242,7 +245,7 @@ class TestGenCatalog(unittest.TestCase):
         ]
         table = self._both(listed)
         table[_decl_at(_TG_REPO, "0.1.0")] = None
-        text = self._build(table, self._two())
+        text = self._build_all(table, self._two())
 
         self.assertEqual(text.count("[[adapter.versions]]"), 2)
         self.assertIn('version = "0.1.0"', text)
@@ -254,7 +257,7 @@ class TestGenCatalog(unittest.TestCase):
             _release("finshin-adapter-tg", _TG_URL),
             _older("finshin-adapter-tg", "8.8.8"),
         ]
-        text = self._build(self._both(listed), self._two())
+        text = self._build_all(self._both(listed), self._two())
 
         self.assertEqual(text.count("[[adapter.versions]]"), 2)
         self.assertLess(text.index("9.9.9"), text.index("8.8.8"))
@@ -265,7 +268,7 @@ class TestGenCatalog(unittest.TestCase):
             _release("finshin-adapter-tg", _TG_URL),
             _older("finshin-adapter-tg", "8.8.8", digest=""),
         ]
-        text = self._build(self._both(listed), self._two())
+        text = self._build_all(self._both(listed), self._two())
 
         self.assertEqual(text.count("[[adapter.versions]]"), 1)
         self.assertNotIn("8.8.8", text)
@@ -277,7 +280,7 @@ class TestGenCatalog(unittest.TestCase):
             "finshin-adapter-tg", _TG_URL, digest=""
         )
         with self.assertRaises(RuntimeError):
-            self._build(table, self._two())
+            self._build_all(table, self._two())
 
     def test_version_list_not_capped(self) -> None:
         """一只发行件的版本清单不截断，多发的尽数进目录"""
@@ -285,7 +288,7 @@ class TestGenCatalog(unittest.TestCase):
             _release("finshin-adapter-tg", _TG_URL),
             *(_older("finshin-adapter-tg", f"0.{n}.0") for n in range(1, 15)),
         ]
-        text = self._build(self._both(listed), self._two())
+        text = self._build_all(self._both(listed), self._two())
 
         self.assertEqual(text.count("[[adapter.versions]]"), 15)
         self.assertIn('version = "0.14.0"', text)
@@ -301,7 +304,7 @@ class TestGenCatalog(unittest.TestCase):
         table[f"{_SDK_REPO}/releases?per_page=100&page=2"] = [
             _older("finshin-sdk", "7.0.0")
         ]
-        text = self._build(table, self._two())
+        text = self._build_all(table, self._two())
 
         self.assertEqual(text.count("[[sdk.versions]]"), 101)
         self.assertIn('version = "7.0.0"', text)
@@ -317,7 +320,7 @@ class TestGenCatalog(unittest.TestCase):
         table[f"{_SDK_REPO}/releases?per_page=100&page=2"] = None
 
         with self.assertRaises(RuntimeError):
-            self._build(table, self._two())
+            self._build_all(table, self._two())
 
     def test_draft_and_prerelease_not_listed(self) -> None:
         """草稿与预发布的 release 不进版本清单"""
@@ -326,7 +329,7 @@ class TestGenCatalog(unittest.TestCase):
             dict(_older("finshin-adapter-tg", "8.8.8"), draft=True),
             dict(_older("finshin-adapter-tg", "7.7.7"), prerelease=True),
         ]
-        text = self._build(self._both(listed), self._two())
+        text = self._build_all(self._both(listed), self._two())
 
         self.assertEqual(text.count("[[adapter.versions]]"), 1)
         self.assertNotIn("8.8.8", text)
@@ -338,7 +341,7 @@ class TestGenCatalog(unittest.TestCase):
             _release("finshin-adapter-tg", _TG_URL),
             _older("finshin-adapter-tg", "9.9.9"),
         ]
-        text = self._build(self._both(listed), self._two())
+        text = self._build_all(self._both(listed), self._two())
 
         self.assertEqual(text.count("[[adapter.versions]]"), 1)
 
@@ -346,7 +349,7 @@ class TestGenCatalog(unittest.TestCase):
         """分发名不属这一族的仓不进目录也不报错"""
         table = self._both()
         table[f"{_OTHER_REPO}/contents"] = None
-        text = self._build(
+        text = self._build_all(
             table, [_repo(_SDK_REPO), _repo(_TG_REPO), _repo(_OTHER_REPO)]
         )
 
@@ -363,7 +366,9 @@ class TestGenCatalog(unittest.TestCase):
         table[f"{_TG_REPO}/releases?"] = []
         table[f"{_XX_REPO}/releases/latest"] = xx
         table[f"{_XX_REPO}/releases?"] = [xx]
-        text = self._build(table, [_repo(_SDK_REPO), _repo(_TG_REPO), _repo(_XX_REPO)])
+        text = self._build_all(
+            table, [_repo(_SDK_REPO), _repo(_TG_REPO), _repo(_XX_REPO)]
+        )
 
         self.assertIn("[sdk]", text)
         self.assertEqual(text.count("[[adapter]]"), 1)
@@ -378,14 +383,14 @@ class TestGenCatalog(unittest.TestCase):
             f"{_SDK_REPO}/releases?": [_release("finshin-sdk", _SDK_URL)],
         }
         with self.assertRaises(RuntimeError):
-            self._build(table, [_repo(_SDK_REPO)])
+            self._build_all(table, [_repo(_SDK_REPO)])
 
     def test_missing_wheel_raises(self) -> None:
         """发过版却取不到 wheel 即报错，不出半截目录"""
         table = self._both()
         table[f"{_TG_REPO}/releases/latest"] = {"tag_name": "9.9.9", "assets": []}
         with self.assertRaises(RuntimeError) as caught:
-            self._build(table, self._two())
+            self._build_all(table, self._two())
 
         self.assertIn(_TG_REPO, str(caught.exception))
 
@@ -394,8 +399,7 @@ class TestGenCatalog(unittest.TestCase):
         table = self._both()
         table.update(self._plugin_table())
         repos = [*self._two(), _repo(_PLUGIN_REPO)]
-        text = self._build_plugins(table, repos)
-        adapter_text = self._build(table, repos)
+        text = self._build_all(table, repos)
 
         self.assertIn("[sdk]", text)
         self.assertIn("[[plugin]]", text)
@@ -403,7 +407,8 @@ class TestGenCatalog(unittest.TestCase):
         self.assertIn(f'url = "{_PLUGIN_URL}"', text)
         self.assertIn(f'sdk_requires = "{_SDK_REQUIRES}"', text)
         self.assertIn("[[plugin.versions]]", text)
-        self.assertNotIn("[[plugin]]", adapter_text)
+        self.assertLess(text.index("[[adapter]]"), text.index("[[plugin]]"))
+        self.assertEqual(text.count("[sdk]"), 1)
 
     def test_plugin_older_rows_carry_their_own_sdk_requires(self) -> None:
         """插件旧版逐版回读各自 tag 的声明"""
@@ -414,14 +419,30 @@ class TestGenCatalog(unittest.TestCase):
         table[_decl_at(_PLUGIN_REPO, "8.8.8")] = _decl(
             "finshin-plugin-demo", ("finshin-sdk>=0.0.9,<0.1.0",)
         )
-        text = self._build_plugins(table, [*self._two(), _repo(_PLUGIN_REPO)])
+        text = self._build_all(table, [*self._two(), _repo(_PLUGIN_REPO)])
 
         self.assertEqual(text.count("[[plugin.versions]]"), 2)
-        self.assertIn('sdk_requires = ">=0.0.9,<0.1.0"', text)
+        catalog = catalog_mod._parse(text)
+        self.assertEqual(catalog.rejects, ())
+        self.assertIsNotNone(catalog.sdk)
+        self.assertIn("tg", catalog.adapters)
+        row = catalog.plugins["demo"]
+        self.assertEqual(row.url, _PLUGIN_URL)
+        self.assertEqual(row.sdk_requires, _SDK_REQUIRES)
+        newest, older = row.versions
+        self.assertEqual(
+            (newest.version, newest.sdk_requires), ("9.9.9", _SDK_REQUIRES)
+        )
+        self.assertEqual(older.distribution, "finshin-plugin-demo")
+        self.assertEqual(
+            (older.version, older.sdk_requires), ("8.8.8", ">=0.0.9,<0.1.0")
+        )
+        self.assertEqual(older.sha256, _SHA)
+        self.assertIn("/8.8.8/", older.url)
 
     def test_plugin_catalog_without_plugin_still_has_sdk(self) -> None:
         """一只插件都没发版时仍写出接口包段，不拖垮适配器目录"""
-        text = self._build_plugins(self._both(), self._two())
+        text = self._build_all(self._both(), self._two())
 
         self.assertIn("[sdk]", text)
         self.assertNotIn("[[plugin]]", text)
@@ -430,7 +451,7 @@ class TestGenCatalog(unittest.TestCase):
         """内置件不进在线目录，接口包段仍是那一只"""
         table = self._both()
         table[f"{_BUNDLED_REPO}/contents"] = _decl("finshin-bundled-help", (_SDK_PIN,))
-        text = self._build(
+        text = self._build_all(
             table, [_repo(_SDK_REPO), _repo(_TG_REPO), _repo(_BUNDLED_REPO)]
         )
 
@@ -447,7 +468,7 @@ class TestGenCatalog(unittest.TestCase):
             f"{_TG_REPO}/releases?": [_release("finshin-adapter-tg", _TG_URL)],
         }
         with self.assertRaises(RuntimeError):
-            self._build(table, [_repo(_TG_REPO), _repo(_BUNDLED_REPO)])
+            self._build_all(table, [_repo(_TG_REPO), _repo(_BUNDLED_REPO)])
 
     def test_plugin_without_digest_raises(self) -> None:
         """插件最新那一版没报指纹即报错，不出半截目录"""
@@ -458,7 +479,7 @@ class TestGenCatalog(unittest.TestCase):
         )
 
         with self.assertRaises(RuntimeError):
-            self._build_plugins(table, [*self._two(), _repo(_PLUGIN_REPO)])
+            self._build_all(table, [*self._two(), _repo(_PLUGIN_REPO)])
 
     def test_no_sdk_raises(self) -> None:
         """取不到接口包即报错，缺它本体起不来"""
@@ -468,7 +489,7 @@ class TestGenCatalog(unittest.TestCase):
             f"{_TG_REPO}/releases?": [_release("finshin-adapter-tg", _TG_URL)],
         }
         with self.assertRaises(RuntimeError):
-            self._build(table, [_repo(_TG_REPO)])
+            self._build_all(table, [_repo(_TG_REPO)])
 
 
 if __name__ == "__main__":

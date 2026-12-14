@@ -82,10 +82,10 @@ uv build finshin/plugin/demo --wheel
 ## 在线目录
 
 ```powershell
-python packaging/gen_catalog.py <适配器输出路径> <插件输出路径>
+python packaging/gen_catalog.py <输出路径>
 ```
 - 账号取自 `GITHUB_REPOSITORY`，发布与刷新时机见 [子仓供件](release-workflow.md#子仓供件)。
-- 适配器目录写 `[[adapter]]` 段，插件目录写 `[[plugin]]` 段，两者共用同一份接口包段。
+- 接口包写 `[sdk]` 段，适配器与插件各写 `[[adapter]]`、`[[plugin]]` 段，三段合成一份目录。
 
 ## 构建缓存
 

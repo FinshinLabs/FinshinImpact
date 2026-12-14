@@ -8,14 +8,15 @@
 from collections.abc import Sequence
 from pathlib import Path
 
+from finshin_sdk import PLUGIN_KIND, PROJECT_NAME_PATTERN, SDK_DISTRIBUTION
 from finshin_sdk.domain import platform_of_key
 from finshin_sdk.domain.ids import PlatformCode, ProfileKey
 from skin.messages import PlatformMessage
-from system.distributions import SDK_DISTRIBUTION, installed_version
-from system.versions import requires_met
+from system.distributions import installed_version
+from system.versions import requires_met, same_requires, version_number
 
-from ..adapter_catalog import ReleaseRow
 from ..adapter_manifest import installed_adapters
+from ..catalog import ReleaseRow
 from ..profile_store import list_profiles
 from ._wheel_fetch import download_release
 from ._wheel_install import WheelFile, install_releases, sdk_requires
@@ -85,15 +86,26 @@ async def apply_updates(
 def _sdk_gap(release: ReleaseRow, path: Path) -> str:
     """这一版的件要求接口包、本机不满足时的那句
 
-    - 件里没写要求即放行
-    - 版本串读不懂也算不满足，宁可先拦下
+    - 插件的目录与实物都要有要求
+    - 目录写明的约束必须与实物一致
     """
+    label = f"{release.distribution} {release.version}"
+    if version_number(release.version) is None:
+        return f"{label} {PlatformMessage.INVALID_VERSION}"
     requires = sdk_requires(path)
-    if not requires:
-        return ""
+    match = PROJECT_NAME_PATTERN.fullmatch(release.distribution.lower())
+    plugin = match is not None and match.group("kind") == PLUGIN_KIND
+    declared = release.sdk_requires.strip()
+    if (plugin and not declared) or (
+        declared and not same_requires(declared, requires)
+    ):
+        return f"{label} {PlatformMessage.INCOMPLETE}"
 
     actual = installed_version(SDK_DISTRIBUTION)
-    if actual and requires_met(actual, requires) is True:
+    met = requires_met(actual, requires) if actual else False
+    if met is None:
+        return f"{label} {PlatformMessage.INCOMPLETE}"
+    if met:
         return ""
 
     template = (

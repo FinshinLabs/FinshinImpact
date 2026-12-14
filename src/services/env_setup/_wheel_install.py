@@ -13,8 +13,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from finshin_sdk import SDK_DISTRIBUTION
 from skin.messages import CatalogMessage, PlatformMessage
-from system.distributions import SDK_DISTRIBUTION, installed_version, requires_of
+from system.distributions import installed_version, requires_of
+from system.versions import same_version
 
 from .subprocess_ops import ProgressCallback, degraded, with_index_retry
 from .toolchain import PIP_FLAGS, WHEELS_DIR, dev_mode, uv_cmd
@@ -107,7 +109,7 @@ def install_releases(
         if item.distribution in uninstalled:
             continue
         found = installed_version(item.distribution)
-        if found != item.version:
+        if not same_version(found, item.version):
             failed.append(
                 PlatformMessage.APPLY_MISMATCH.format(
                     name=item.distribution, found=found or "没读到", wanted=item.version

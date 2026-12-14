@@ -1,16 +1,13 @@
-"""平台组件的「其他版本」窗
+"""引导面板的版本窗接线
 
-- 左清单逐版标本机状态，右栏直接摆那一版的正文
-- 取数中底部不出按钮，取回或取不到才出
-- 装不装得由面板同一条判据现算，挡住的版按钮改「不可安装」并置灰
-- 装完交回面板按最新读数重灌
+- 目录定版本与次序，发布标签只用来对齐正文
+- 接口包只读，组件安装交回面板重读本机状态
 """
 
 from collections.abc import Callable, Sequence
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QCloseEvent
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QWidget
 
 from services.env_setup.platform_rows import ComponentRow
 from services.env_setup.platform_state import (
@@ -19,148 +16,82 @@ from services.env_setup.platform_state import (
     version_entries,
 )
 from services.release_feed import ReleaseNote, version_of_tag
-from skin.messages import DialogMessage, PlatformMessage
-from skin.qss import build_release_notes_dialog_qss
-from skin.theme import RELEASE_NOTES_DIALOG, ButtonStyle
+from skin.messages import PlatformMessage
 
-from .._primitives import (
-    BaseDialog,
-    PaneEntry,
-    ReleasePanes,
-    clear_layout,
-    make_button,
-    set_margins,
-)
+from .._primitives import PaneEntry, VersionsDialog
 from ._platform_flow import install_flow
-from ._platform_text import row_note, version_state_text
+from ._platform_text import version_cells, version_state_text
 from ._tasks import retain_until_finished
 from ._versions_task import VersionsTask
 
 
-class VersionsDialog(BaseDialog):
-    """一只组件的「其他版本」窗
+def _label(entry: VersionEntry, read_only: bool) -> str:
+    """接口包只标当前版，不暗示可从本地或联网安装"""
+    if read_only and entry.state != VersionState.CURRENT:
+        return entry.release.version
+    return f"{entry.release.version}  {version_state_text(entry)}"
 
-    - 开窗即后台取这只仓的正式 release
-    - 底部安装那颗跟着选中版能不能装走
-    """
 
-    def __init__(
-        self,
-        parent: QWidget | None,
-        row: ComponentRow,
-        rows: Sequence[ComponentRow],
-        on_done: Callable[[], None],
-    ) -> None:
-        super().__init__(parent=parent, title=PlatformMessage.VERSIONS_TITLE)
-        self.setStyleSheet(build_release_notes_dialog_qss())
-        self._row = row
-        self._rows = rows
-        self._on_done = on_done
-        self._entries: tuple[VersionEntry, ...] = ()
-        self._blocked: list[str] = []
-        self._panes: ReleasePanes | None = None
+def open_versions(
+    parent: QWidget,
+    row: ComponentRow,
+    rows: Sequence[ComponentRow],
+    on_done: Callable[[], None],
+) -> None:
+    """打开一只组件的版本窗，装卸流程结束后通知面板刷新"""
+    if row.release is None:
+        return
+    entries: tuple[VersionEntry, ...] = ()
+    read_only = not row.platform
+    closed = False
 
-        layout = QVBoxLayout(self)
-        set_margins(layout, RELEASE_NOTES_DIALOG.pad)
-        layout.setSpacing(RELEASE_NOTES_DIALOG.spacing)
-        self._content = QVBoxLayout()
-        layout.addLayout(self._content, 1)
-        self._content.addWidget(QLabel(PlatformMessage.WAIT_VERSIONS, parent=self))
+    def installed() -> None:
+        dialog.accept()
+        on_done()
 
-        self._foot = QWidget(self)
-        foot = QHBoxLayout(self._foot)
-        foot.setContentsMargins(0, 0, 0, 0)
-        close = make_button(DialogMessage.BTN_CLOSE, ButtonStyle.OUTLINE)
-        close.clicked.connect(self.reject)
-        self._install = make_button(
-            PlatformMessage.BTN_INSTALL_THIS, ButtonStyle.PRIMARY
-        )
-        self._install.setEnabled(False)
-        self._install.clicked.connect(self._install_current)
-        foot.addStretch()
-        foot.addWidget(close)
-        foot.addWidget(self._install)
-        foot.addStretch()
-        self._foot.hide()
-        layout.addWidget(self._foot, alignment=Qt.AlignmentFlag.AlignCenter)
+    def install(index: int) -> None:
+        install_flow(installed, [entries[index].release])
 
-        self.setFixedSize(RELEASE_NOTES_DIALOG.width, RELEASE_NOTES_DIALOG.height)
+    def reported(notes: tuple[ReleaseNote, ...] | None, reason: str) -> None:
+        nonlocal entries
 
-        url = row.release.url if row.release is not None else ""
-        self._task = VersionsTask(url)
-        self._task.reported.connect(self._on_reported)
-        self._task.start()
-
-    def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
-        """关窗时取数未回则把线程交给模块级集合持有"""
-        if self._task.isRunning():
-            retain_until_finished(self._task)
-        super().closeEvent(event)
-
-    def _on_reported(self, notes: tuple[ReleaseNote, ...] | None, reason: str) -> None:
-        """取数回来后摆清单或那行原因"""
-        clear_layout(self._content)
-        self._foot.show()
-        if notes is None:
-            self._install.setEnabled(False)
-            self._install.setText(PlatformMessage.BTN_CANNOT_INSTALL)
-            self._content.addWidget(QLabel(reason, parent=self))
+        # 断开信号前已排进事件队列的结果仍可能送达
+        if closed:
             return
-
-        self._build(notes)
-
-    def _build(self, notes: Sequence[ReleaseNote]) -> None:
-        """按目录版本清单与取回的正文摆两栏
-
-        - 正文按版本号对回那一版
-        - 已装与挡住的几版同一种灰态
-        """
+        if notes is None:
+            dialog.show_failure(reason)
+            return
         bodies = {version_of_tag(note.tag): note.body for note in notes}
-        self._entries = version_entries(self._row)
-        self._blocked = [
-            row_note(self._rows, self._row, entry.release) if self._row.platform else ""
-            for entry in self._entries
-        ]
+        entries = version_entries(rows, row)
         panes = tuple(
             PaneEntry(
-                label=f"{entry.release.version}  {version_state_text(entry)}",
-                body=bodies.get(entry.release.version, ""),
-                dimmed=entry.state == VersionState.CURRENT or bool(blocked),
+                _label(entry, read_only),
+                bodies.get(entry.release.version) or PlatformMessage.MISSING_NOTES,
+                dimmed=bool(entry.blocked),
             )
-            for entry, blocked in zip(self._entries, self._blocked, strict=True)
+            for entry in entries
         )
-        self._panes = ReleasePanes(panes, self)
-        self._panes.current_changed.connect(self._select)
-        self._content.addWidget(self._panes, 1)
-        self._select(self._panes.current_row())
-
-    def _select(self, row: int) -> None:
-        """按选中行定底部那颗的字与可用态"""
-        if not 0 <= row < len(self._entries):
-            self._install.setEnabled(False)
-            self._install.setText(PlatformMessage.BTN_CANNOT_INSTALL)
-            return
-
-        entry = self._entries[row]
-        disabled = entry.state == VersionState.CURRENT or bool(self._blocked[row])
-        self._install.setEnabled(not disabled)
-        self._install.setText(
-            PlatformMessage.BTN_CANNOT_INSTALL
-            if disabled
-            else PlatformMessage.BTN_INSTALL_THIS
+        dialog.show_entries(
+            panes,
+            actions=tuple((entry.release.version, entry.blocked) for entry in entries),
         )
 
-    def _install_current(self) -> None:
-        """装当前选中那一版"""
-        row = self._panes.current_row() if self._panes is not None else -1
-        if not 0 <= row < len(self._entries):
-            return
+    dialog = VersionsDialog(
+        parent,
+        PlatformMessage.VERSIONS_TITLE,
+        summary="　".join(version_cells(rows, row)[0]),
+        waiting=PlatformMessage.WAIT_VERSIONS,
+        on_install=None if read_only else install,
+    )
+    task = VersionsTask(row.release.url)
+    task.reported.connect(reported, Qt.ConnectionType.QueuedConnection)
 
-        if not self._install.isEnabled():
-            return
-        install_flow(self._installed, [self._entries[row].release])
-
-    def _installed(self) -> None:
-        """装完收起本窗并交回面板重灌"""
-        self.accept()
-        self._on_done()
+    # 启动前就接好结束信号，避免关窗与线程结束同时发生时漏掉回收
+    retain_until_finished(task)
+    task.start()
+    try:
+        dialog.exec()
+    finally:
+        closed = True
+        task.reported.disconnect(reported)
+        dialog.deleteLater()

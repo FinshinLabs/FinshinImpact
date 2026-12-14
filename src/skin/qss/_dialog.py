@@ -9,7 +9,6 @@ from ..theme import (
     GLOBAL,
     LINK_DIALOG,
     PALETTE,
-    PLATFORM_DIALOG,
     RELEASE_NOTES_DIALOG,
     SETTINGS_DIALOG,
     SHUTDOWN_DIALOG,
@@ -82,25 +81,6 @@ QTextEdit#{ObjectName.RELEASE_NOTES_VIEW} {{
 }}"""
 
 
-# 平台组件窗的段名与组件块，块内留白由布局边距给
-_PLATFORM_BLOCK_QSS = f"""\
-QLabel#{ObjectName.PLATFORM_SECTION} {{
-    font-size: {PLATFORM_DIALOG.name_font_size}px;
-    font-weight: bold;
-}}
-
-QFrame#{ObjectName.PLATFORM_BLOCK} {{
-    background-color: {TOOLBAR.bg};
-    border: {SETTINGS_DIALOG.border_width}px solid {SETTINGS_DIALOG.border_color};
-    border-radius: {GLOBAL.radius}px;
-}}
-
-QLabel#{ObjectName.PLATFORM_NAME} {{
-    font-size: {PLATFORM_DIALOG.name_font_size}px;
-    font-weight: bold;
-}}"""
-
-
 # 通知窗正文滚动区：底与窗同色，不留白底
 _NOTICE_SCROLL_QSS = """\
 QScrollArea {
@@ -136,8 +116,3 @@ def build_shutdown_dialog_qss() -> Qss:
 def build_link_dialog_qss() -> Qss:
     """构建断连计时弹窗 QSS"""
     return Qss("\n\n".join([_LINK_WINDOW_QSS, build_button_qss()]))
-
-
-def build_platform_dialog_qss() -> Qss:
-    """构建平台组件面板 QSS"""
-    return with_dialog_base(_PLATFORM_BLOCK_QSS)

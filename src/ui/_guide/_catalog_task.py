@@ -7,7 +7,7 @@
 from PySide6.QtCore import Signal
 
 from finshin_sdk.exceptions import NetworkError
-from services.adapter_catalog import Catalog, load_catalog
+from services.catalog import Catalog, load_catalog
 from services.env_setup.subprocess_ops import log_ops
 from skin.messages import PlatformMessage
 

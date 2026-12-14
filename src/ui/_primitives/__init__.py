@@ -30,6 +30,11 @@ from ._release_panes import (
     PaneEntry as PaneEntry,
     ReleasePanes as ReleasePanes,
 )
+from ._search_list import (
+    SearchList as SearchList,
+    SearchRow as SearchRow,
+)
+from ._versions_dialog import VersionsDialog as VersionsDialog
 from ._stack import (
     bring_front as bring_front,
     follow_above as follow_above,

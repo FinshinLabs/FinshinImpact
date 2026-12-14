@@ -25,6 +25,7 @@ from pack_spec import (
     require_setting,
     sdk_version,
     sdk_wheel_name,
+    wheel_name_parts,
 )
 from packaging.version import InvalidVersion, Version
 from unpack import unpack_all, unpack_entry
@@ -77,19 +78,11 @@ def _bundled_wheels(root: Path) -> list[Path]:
     ]
 
 
-def _name_and_version(stem: str) -> tuple[str, str]:
-    """文件名头两段读成发行件名与版本，下划线归回连字符"""
-    parts = stem.split("-")
-    if len(parts) < 2:
-        return "", ""
-    return parts[0].replace("_", "-"), parts[1]
-
-
 def _installed_versions(runtime: Path) -> dict[str, str]:
     """运行环境里已装的发行件名与版本，按 dist-info 目录名读"""
     found: dict[str, str] = {}
     for info in (runtime / _SITE_PACKAGES).glob(_DIST_INFO_GLOB):
-        name, version = _name_and_version(info.name[: -len(_DIST_INFO_SUFFIX)])
+        name, version = wheel_name_parts(info.name[: -len(_DIST_INFO_SUFFIX)])
         if name:
             found[name] = version
     return found
@@ -100,7 +93,7 @@ def _already_enough(wheel: Path, installed: dict[str, str]) -> bool:
 
     - 同版本照装：重打不抬版本号的件只靠这一步换掉
     """
-    name, wanted = _name_and_version(wheel.stem)
+    name, wanted = wheel_name_parts(wheel.stem)
     have = installed.get(name, "")
     if not have:
         return False
@@ -113,7 +106,7 @@ def _already_enough(wheel: Path, installed: dict[str, str]) -> bool:
 def _sdk_dist(version: str) -> str:
     """接口包的发行件名"""
     wheel = sdk_wheel_name(version)
-    return _name_and_version(wheel[: -len(_WHEEL_SUFFIX)])[0]
+    return wheel_name_parts(wheel[: -len(_WHEEL_SUFFIX)])[0]
 
 
 def _dist_line(distribution: str, version: str, digest: str) -> str:
@@ -166,7 +159,7 @@ def _bundled_plan(root: Path, lines: list[str]) -> list[tuple[str, str, str]]:
 
     plan: list[tuple[str, str, str]] = []
     for wheel in wheels:
-        name, version = _name_and_version(wheel.stem)
+        name, version = wheel_name_parts(wheel.stem)
         plan.append((name, version, file_digest(wheel)))
     return plan
 
@@ -189,7 +182,7 @@ def _satisfied(wheel: Path, installed: dict[str, str]) -> bool:
     - 接口包：本机已装更高就不压回去
     - 内置件：版本一致才留下，本机更高也照装
     """
-    name, wanted = _name_and_version(wheel.stem)
+    name, wanted = wheel_name_parts(wheel.stem)
     if name.startswith(_BUNDLED_PREFIX):
         return installed.get(name, "") == wanted
     return _already_enough(wheel, installed)

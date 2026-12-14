@@ -46,7 +46,7 @@ jobs:
           "$RUNNER_TEMP/sdk/bin/pip" install --quiet "https://github.com/FinshinLabs/FinshinSDK/releases/download/${version}/finshin_sdk-${version}-py3-none-any.whl"
           mkdir site
           cp pyproject.toml site/pyproject.toml
-          "$RUNNER_TEMP/sdk/bin/python" packaging/gen_catalog.py site/adapters.toml site/plugins.toml
+          "$RUNNER_TEMP/sdk/bin/python" packaging/gen_catalog.py site/finshin.toml
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v5
         with:

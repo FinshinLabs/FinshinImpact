@@ -1,36 +1,24 @@
 """插件设置面板
 
-- 勾选即启用、取消即禁用，保存写状态与目录指纹
-- 命令名被在场插件拿走的行不给勾选框，改挂冲突按钮写明被谁拿走
-- 名字撞上先读到的那份插件即整只不装载，面板上单开一行写明被谁顶掉
-- 冲突明细与命令明细共一只定宽小窗，一行一句，放不下即在行内循环滚
-- 冲突明细里的插件名与命令名都按用户看得见的那份写
-- 行尾一颗看命令的按钮，点开逐条列出这份加载记录声明的命令名与说明
-- 保存按全局保留清单增量补装缺件，禁用不删已装库
-- 清库只走选窗「环境维护」同步，面板保存无删除动作
+- 已装插件按命令抢占结果显示勾选位，未装行只提供安装和选版
+- 重扫保留当前选择，保存时按全局保留清单增量补装缺件
 """
 
-from PySide6.QtCore import QSize, Qt
-from PySide6.QtWidgets import (
-    QCheckBox,
-    QHBoxLayout,
-    QLabel,
-    QListWidgetItem,
-    QVBoxLayout,
-    QWidget,
-)
+from PySide6.QtWidgets import QCheckBox, QLabel, QListWidgetItem, QWidget
 
 from finshin_sdk.contracts import PluginManifestDTO
 from services.env_setup.deps_install import install_deps
 from services.env_setup.deps_manifest import catalog_digest, load_manifests
 from services.env_setup.deps_startup import missing_global
+from services.env_setup.platform_rows import ComponentSource, component_rows, plugin_row
 from services.env_setup.subprocess_ops import is_pin_installed
 from services.env_setup.toolchain import dev_mode
 from services.tasks import settle_disabled
-from skin.messages import DialogMessage, PluginMessage
-from skin.qss import build_bootstrap_qss
+from skin.messages import DialogMessage, PlatformMessage, PluginMessage
 from skin.theme import GLOBAL, PANEL, ButtonStyle, ObjectName
-from system.plugin_manifest import shadowed_plugins
+from system.distributions import installed_version
+from system.plugin_manifest import display_name, shadowed_plugins
+from system.plugin_rejections import take_rejections
 from system.plugin_roster import is_plugin_enabled, resolve_claims
 from system.plugin_state import (
     StateKeys,
@@ -40,31 +28,19 @@ from system.plugin_state import (
 )
 
 from .._lifecycle import ensure_app
-from .._primitives import BaseDialog, MarqueeLabel, TickedCheckBox, make_button
-from ._conflict import (
-    claims_of,
-    clash_lines,
-    make_clash_button,
-    make_command_button,
-)
+from .._primitives import SearchRow, TickedCheckBox, make_button
+from ._catalog_dialog import CatalogDialog
+from ._conflict import claims_of, clash_lines, make_clash_button, make_command_button
+from ._platform_block import add_component
 from ._popup import show_popup
 from ._progress import run_with_progress
-from ._search import ROLE_MANIFEST, build_searchable_list, plugin_display_name
 
-MODE_AUTO = "auto"  # 自动弹出：保存并启动
-MODE_EDIT = "edit"  # 选窗按钮进入：保存回列表
-
-# Qt 自定义数据角色，行上挂冲突明细与顶掉它的那份插件名
-_ROLE_LINES = 0x0101
-_ROLE_NAME_TAKEN = 0x0102
+MODE_AUTO = "auto"
+MODE_EDIT = "edit"
 
 
 def _status_label(manifest: PluginManifestDTO) -> str:
-    """算一行行尾的状态标签
-
-    - 缺库数按加载记录里的依赖逐条查已装
-    - 开发模式只报话不动环境
-    """
+    """插件依赖状态"""
     missing = sum(1 for pin in manifest.deps if not is_pin_installed(pin))
     if not missing:
         return PluginMessage.STATUS_INSTALLED
@@ -73,132 +49,118 @@ def _status_label(manifest: PluginManifestDTO) -> str:
     return PluginMessage.STATUS_MISSING.format(count=missing)
 
 
-class _PluginPanelDialog(BaseDialog):
+def _search_fields(manifest: PluginManifestDTO) -> dict[str, str]:
+    """插件显示名与可搜索的命令名"""
+    return {
+        PlatformMessage.NAME: display_name(manifest),
+        PluginMessage.SEARCH_SCOPE_CMD: "\n".join(
+            f"/{command.cmd}"
+            for section in manifest.declaration.help
+            for command in section.commands
+        ),
+    }
+
+
+class _PluginPanelDialog(CatalogDialog):
     """插件设置面板"""
 
     def __init__(
         self, code: str, *, mode: str = MODE_AUTO, parent: QWidget | None = None
     ) -> None:
-        """按实例与来源装配面板"""
-        # code 为实例身份码，全程显式传参不读冻结值
-        super().__init__(parent=parent, title=PluginMessage.TITLE.format(code=code))
+        super().__init__(
+            parent,
+            PluginMessage.TITLE.format(code=code),
+            (PlatformMessage.NAME,),
+            placeholder=PluginMessage.SEARCH_PLACEHOLDER,
+            local_scope=PluginMessage.SEARCH_SCOPE_CMD,
+            empty_local=PluginMessage.EMPTY_LOCAL,
+            search_empty=PluginMessage.SEARCH_EMPTY,
+        )
         self._code = code
-        self._mode = mode
         self._manifests: list[PluginManifestDTO] = []
+        self._items: dict[str, QListWidgetItem] = {}
         self._titles: dict[str, str] = {}
-        self._build()
-
-    def _build(self) -> None:
-        """装配面板版面
-
-        - 标题、样式与尺寸一并定下
-        - 列表自带搜索行，行内容按加载记录与实例状态填充
-        - 底栏只摆一颗保存钮，文案随模式换
-        """
-        self.setStyleSheet(build_bootstrap_qss())
+        self._lines: dict[str, list[str]] = {}
+        self._enabled = load_instance_enabled(state_path_of(code), StateKeys.ENABLED)
         self.resize(PANEL.width, PANEL.height)
         self.setMinimumSize(PANEL.min_width, PANEL.min_height)
-
-        layout = QVBoxLayout(self)
-
-        self._list, self._search = build_searchable_list(layout)
-        self._build_rows()
-
-        buttons = QHBoxLayout()
-        save_btn = make_button(
+        self._save = make_button(
             PluginMessage.BTN_SAVE_START
-            if self._mode == MODE_AUTO
+            if mode == MODE_AUTO
             else DialogMessage.BTN_SAVE,
             ButtonStyle.PRIMARY,
             default=True,
+            on_click=self._on_save,
         )
-        save_btn.clicked.connect(self._on_save)
+        self._save.hide()
+        self._save.setEnabled(False)
+        self.body.addWidget(self._save)
 
-        buttons.addStretch()
-        buttons.addWidget(save_btn)
-        layout.addLayout(buttons)
-
-    def _build_rows(self) -> None:
-        """按加载记录与实例状态填充插件行
-
-        - 首屏就按抢占结果定勾选位形态
-        - 被同名顶掉的那一份排在整张插件列表末尾
-        """
-        self._list.clear()
-        self._manifests = []
-        self._titles = {}
-
-        enabled = load_instance_enabled(state_path_of(self._code), StateKeys.ENABLED)
+    def populate(self) -> None:
+        """按短名合并本地加载记录和在线发行件"""
+        if self._save.isEnabled():
+            self._enabled = frozenset(self._checked_names())
+        self._items.clear()
+        self.search.clear()
+        self._rows = component_rows(self.catalog)
         self._manifests = load_manifests()
-        self._titles = {
-            manifest.name: plugin_display_name(manifest) for manifest in self._manifests
+        rejected = dict(take_rejections())
+        self._titles = {m.name: display_name(m) for m in self._manifests}
+        _, conflicts = resolve_claims(claims_of(self._manifests), self._enabled)
+        self._lines = {
+            m.name: clash_lines(conflicts.get(m.name, ()), self._titles)
+            for m in self._manifests
         }
-
-        _, conflicts = resolve_claims(claims_of(self._manifests), enabled)
         for manifest in self._manifests:
             name = manifest.name
-            lines = clash_lines(conflicts.get(name, ()), self._titles)
-            self._add_row(manifest, is_plugin_enabled(name, enabled), lines)
+            widget = self._make_row(
+                manifest, is_plugin_enabled(name, self._enabled), self._lines[name]
+            )
+            self._items[name] = self.search.add_row(
+                widget, _search_fields(manifest), installed=True
+            )
         for loser, winner in shadowed_plugins():
             clash = [PluginMessage.CONFLICT_NAME.format(claimant=self._titles[winner])]
-            self._add_row(loser, False, clash, winner, PluginMessage.BTN_DUP_NAME)
-
-    def _add_row(
-        self,
-        manifest: PluginManifestDTO,
-        checked: bool,
-        lines: list[str],
-        taken_by: str = "",
-        label: str = PluginMessage.BTN_CONFLICT,
-    ) -> None:
-        """拼一行挂进插件列表
-
-        - 冲突明细、按钮名与顶掉它的那份插件名挂在行上
-        """
-        item = QListWidgetItem()
-
-        # item 默认高 25，行 widget 高 44，不显式对齐则选中高亮画在错位矩形上
-        item.setSizeHint(QSize(0, PANEL.row_height))
-        item.setData(ROLE_MANIFEST, manifest)
-        item.setData(_ROLE_LINES, lines)
-        item.setData(_ROLE_NAME_TAKEN, taken_by)
-        self._list.addItem(item)
-        self._list.setItemWidget(item, self._make_row(manifest, checked, lines, label))
+            widget = self._make_row(loser, False, clash, shadowed=True)
+            self.search.add_row(widget, _search_fields(loser), installed=True)
+        if self.catalog:
+            for name, release in self.catalog.plugins.items():
+                if name in self._titles:
+                    continue
+                version = installed_version(release.distribution)
+                source = ComponentSource.INSTALLED if version else ComponentSource.NONE
+                row = plugin_row(name, version, release, source=source)
+                widget = SearchRow(name, summary=release.distribution)
+                if version:
+                    widget.add_line(
+                        PlatformMessage.UNLOADED.format(
+                            reason=rejected.get(name, PlatformMessage.NOT_LOADED)
+                        )
+                    )
+                add_component(self, widget, row, (*self._rows, row))
+                self.search.add_row(
+                    widget,
+                    {PlatformMessage.NAME: f"{name} {release.distribution}"},
+                    installed=bool(version),
+                )
+        self._save.setEnabled(True)
+        self._save.show()
 
     def _make_row(
         self,
         manifest: PluginManifestDTO,
         checked: bool,
         lines: list[str],
-        label: str = PluginMessage.BTN_CONFLICT,
-    ) -> QWidget:
-        """拼插件单行的控件
-
-        - 名称与说明由插件作者自写，宽度放不下即循环滚，全文挂悬浮提示
-        """
-        bundled = manifest.bundled
-        title = plugin_display_name(manifest)
-
-        row = QWidget()
-        row.setFixedHeight(PANEL.row_height)
-        row.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        row_layout = QHBoxLayout(row)
-        row_layout.setContentsMargins(
-            PANEL.row_pad_h, PANEL.row_pad_v, PANEL.row_pad_h, PANEL.row_pad_v
-        )
-        row_layout.setSpacing(PANEL.col_gap)
-
-        name_label = MarqueeLabel(title)
-        name_label.setFixedWidth(PANEL.name_width)
-        desc_label = MarqueeLabel(manifest.declaration.summary)
-        status = QLabel(_status_label(manifest))
-        status.setFixedWidth(PANEL.status_width)
-        status.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-
+        *,
+        shadowed: bool = False,
+    ) -> SearchRow:
+        """装配本地插件行"""
         if lines:
+            label = (
+                PluginMessage.BTN_DUP_NAME if shadowed else PluginMessage.BTN_CONFLICT
+            )
             slot: QWidget = make_clash_button(self, lines, label)
-        elif bundled:
-            # 随包插件无勾选框，勾选位以"必选"文字占宽对齐
+        elif manifest.bundled:
             slot = QLabel(PluginMessage.ROW_BUNDLED)
             slot.setObjectName(ObjectName.ROW_BUNDLED_MARK)
         else:
@@ -207,67 +169,51 @@ class _PluginPanelDialog(BaseDialog):
             check.clicked.connect(self._apply_clashes)
             slot = check
         slot.setFixedWidth(PANEL.check_width)
-
-        row_layout.addWidget(slot, alignment=Qt.AlignmentFlag.AlignVCenter)
-        row_layout.addWidget(name_label)
-        row_layout.addWidget(desc_label, stretch=1)
-        row_layout.addWidget(status)
-        row_layout.addWidget(
-            make_command_button(self, manifest),
-            alignment=Qt.AlignmentFlag.AlignVCenter,
+        widget = SearchRow(
+            display_name(manifest),
+            leading=slot,
+            summary=manifest.declaration.summary,
         )
-        return row
+        widget.head.addWidget(QLabel(_status_label(manifest)))
+        widget.head.addWidget(make_command_button(self, manifest))
+        release = (
+            self.catalog.plugins.get(manifest.name)
+            if self.catalog and not (shadowed or manifest.bundled)
+            else None
+        )
+        source = (
+            ComponentSource.INSTALLED if manifest.version else ComponentSource.TREE_ONLY
+        )
+        row = plugin_row(manifest.name, manifest.version, release, source=source)
+        add_component(self, widget, row, (*self._rows, row))
+        return widget
 
     def _apply_clashes(self) -> None:
-        """按当前勾选重算命令名抢占
-
-        - 随包行与被同名顶掉的行不参与重算，都不跟勾选走
-        - 重拼后按当前输入补一次筛
-        - 只重拼明细有变的行
-        """
-        _, conflicts = resolve_claims(
-            claims_of(self._manifests), frozenset(self._checked_names())
-        )
-        for row in range(self._list.count()):
-            item = self._list.item(row)
-            manifest = item.data(ROLE_MANIFEST)
+        """按全表勾选更新命令冲突"""
+        enabled = frozenset(self._checked_names())
+        _, conflicts = resolve_claims(claims_of(self._manifests), enabled)
+        for manifest in self._manifests:
             name = manifest.name
-            if item.data(_ROLE_NAME_TAKEN) or manifest.bundled:
-                continue
             lines = clash_lines(conflicts.get(name, ()), self._titles)
-            if lines == item.data(_ROLE_LINES):
+            if lines == self._lines[name]:
                 continue
-            self._list.setItemWidget(
-                item, self._make_row(manifest, self._row_checked(item), lines)
-            )
-            item.setData(_ROLE_LINES, lines)
-        self._search.refresh()
-
-    def _row_checked(self, item: QListWidgetItem) -> bool:
-        """取列表项所在行的复选框勾选态"""
-        widget = self._list.itemWidget(item)
-        check = widget.findChild(QCheckBox) if widget else None
-        return bool(check and check.isChecked())
+            self._lines[name] = lines
+            widget = self._make_row(manifest, name in enabled, lines)
+            self.search.rows.setItemWidget(self._items[name], widget)
+        self.search.refresh()
 
     def _checked_names(self) -> list[str]:
-        """取当前勾选的非随包插件名"""
+        """取全部已勾选的外部插件名"""
         names: list[str] = []
-        for row in range(self._list.count()):
-            item = self._list.item(row)
-            manifest: PluginManifestDTO | None = item.data(ROLE_MANIFEST)
-            if manifest is None or manifest.bundled:
-                continue
-            if self._row_checked(item):
-                names.append(manifest.name)
+        for name, item in self._items.items():
+            widget = self.search.rows.itemWidget(item)
+            check = widget.findChild(QCheckBox) if widget else None
+            if check and check.isChecked():
+                names.append(name)
         return names
 
     def _on_save(self) -> None:
-        """保存启用集与目录指纹，按全局保留清单增量补装
-
-        - 只补缺的件，不删任何已装库
-        - 取消勾选即把该插件名下欠账判死，别的插件账不动
-        - 补装失败不挡保存，下次启动会重试
-        """
+        """保存启用集与目录指纹并补装缺件"""
         enabled = self._checked_names()
         path = state_path_of(self._code)
         previous = load_instance_enabled(path, StateKeys.ENABLED) or ()
@@ -294,10 +240,7 @@ class _PluginPanelDialog(BaseDialog):
 def open_panel(
     code: str, *, mode: str = MODE_AUTO, parent: QWidget | None = None
 ) -> bool:
-    """打开面板并返回是否保存
-
-    - 空身份码直接拒绝，不打开面板
-    """
+    """打开面板并返回是否保存"""
     if not code:
         raise ValueError(PluginMessage.PANEL_NEED_CODE)
     ensure_app()

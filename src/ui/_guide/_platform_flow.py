@@ -10,7 +10,7 @@ from collections.abc import Callable, Sequence
 from PySide6.QtWidgets import QWidget
 
 from finshin_sdk.domain.ids import PlatformCode
-from services.adapter_catalog import ReleaseRow
+from services.catalog import ReleaseRow
 from services.env_setup.deps_install import remove_distributions
 from services.env_setup.platform_apply import (
     apply_updates,
@@ -18,7 +18,6 @@ from services.env_setup.platform_apply import (
     uninstall_names,
 )
 from skin.messages import PlatformMessage
-from skin.theme import PLATFORM_DIALOG
 
 from ._popup import confirm_popup, show_popup
 from ._progress import run_with_progress
@@ -42,6 +41,7 @@ def install_flow(on_done: Callable[[], None], releases: Sequence[ReleaseRow]) ->
     if failed:
         _report_done(
             on_done,
+            PlatformMessage.INSTALL_TITLE,
             PlatformMessage.INSTALL_PART_FAIL.format(
                 notes="\n".join(str(note) for note in failed)
                 or PlatformMessage.INSTALL_BLANK,
@@ -50,7 +50,7 @@ def install_flow(on_done: Callable[[], None], releases: Sequence[ReleaseRow]) ->
         return
 
     show_popup(
-        PLATFORM_DIALOG.title,
+        PlatformMessage.INSTALL_TITLE,
         PlatformMessage.INSTALL_DONE.format(items=items),
         icon_warning=False,
     )
@@ -67,7 +67,7 @@ def uninstall_flow(
     count = instances_of(platform)
     if count:
         show_popup(
-            PLATFORM_DIALOG.title,
+            PlatformMessage.TITLE,
             PlatformMessage.UNINSTALL_BLOCKED.format(platform=platform, count=count),
         )
         return
@@ -76,7 +76,7 @@ def uninstall_flow(
     if not names:
         return
     if not confirm_popup(
-        PLATFORM_DIALOG.title,
+        PlatformMessage.TITLE,
         PlatformMessage.UNINSTALL_ASK.format(platform=platform),
         parent,
     ):
@@ -87,18 +87,20 @@ def uninstall_flow(
         lambda on_line: remove_distributions(names, on_line),
     )
     if failed:
-        _report_done(on_done, "\n".join(str(note) for note in failed))
+        _report_done(
+            on_done, PlatformMessage.TITLE, "\n".join(str(note) for note in failed)
+        )
         return
 
     show_popup(
-        PLATFORM_DIALOG.title,
+        PlatformMessage.TITLE,
         PlatformMessage.UNINSTALL_DONE.format(platform=platform),
         icon_warning=False,
     )
     on_done()
 
 
-def _report_done(on_done: Callable[[], None], body: str) -> None:
+def _report_done(on_done: Callable[[], None], title: str, body: str) -> None:
     """弹出失败明细并交回面板重灌"""
-    show_popup(PLATFORM_DIALOG.title, body)
+    show_popup(title, body)
     on_done()

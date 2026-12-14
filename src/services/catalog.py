@@ -1,18 +1,20 @@
-"""适配器在线目录读取
+"""在线目录读取
 
-- 拉 Pages 上生成的适配器目录文本并逐行验字段
+- 拉 Pages 上生成的目录文本，读接口包、适配器与插件段并逐行验字段
 - 行内嵌的版本清单逐条验形态，坏条目只丢那一条
 - 坏行与坏段收成说明列表交出
 """
 
 import tomllib
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Any
 
+from finshin_sdk import PLUGIN_KIND, PROJECT_NAME_PATTERN
 from finshin_sdk.domain.ids import PlatformCode
 from skin.messages import CatalogMessage
 from system.links import GITHUB, HTTPS_SCHEME
+from system.plugin_roster import BUNDLED_PLUGINS
 from utils.network import GitClient
 
 from .adapter_manifest import platform_of
@@ -33,6 +35,7 @@ class _RowKey(StrEnum):
     """
 
     PLATFORM = "platform"
+    PLUGIN = PLUGIN_KIND
     DISTRIBUTION = "distribution"
     VERSION = "version"
     URL = "url"
@@ -44,6 +47,7 @@ class _RowKey(StrEnum):
 # 逐段与逐条验形态时各要看的键位
 _RELEASE_KEYS = (_RowKey.DISTRIBUTION, _RowKey.VERSION, _RowKey.URL, _RowKey.SHA256)
 _ADAPTER_KEYS = (_RowKey.PLATFORM, *_RELEASE_KEYS)
+_PLUGIN_KEYS = (_RowKey.PLUGIN, *_RELEASE_KEYS)
 _VERSION_KEYS = (_RowKey.VERSION, _RowKey.URL, _RowKey.SHA256)
 
 
@@ -71,11 +75,13 @@ class Catalog:
 
     - adapters 按平台码归表，同码只留先读到的那行
     - rejects 逐条点名坏掉的那只发行件与坏的那一步
+    - plugins 按外部插件短名归表，同名只留首条有效行
     """
 
     sdk: ReleaseRow | None
     adapters: dict[PlatformCode, ReleaseRow]
     rejects: tuple[str, ...]
+    plugins: dict[str, ReleaseRow] = field(default_factory=dict)
 
 
 def _text_of(values: dict[str, Any], key: _RowKey) -> str:
@@ -92,12 +98,16 @@ def _is_sha(text: str) -> bool:
     return len(text) == _SHA256_LENGTH and all(ch in _HEX_DIGITS for ch in text.lower())
 
 
-def _row_note(values: dict[str, Any], keys: tuple[_RowKey, ...]) -> str:
+def _row_note(
+    values: dict[str, Any],
+    keys: tuple[_RowKey, ...],
+    fallback: str = CatalogMessage.NO_NAME,
+) -> str:
     """交出一行的拒收说明
 
     - 字段全合形态即交出空串
     """
-    name = _text_of(values, _RowKey.DISTRIBUTION) or CatalogMessage.NO_NAME
+    name = _text_of(values, _RowKey.DISTRIBUTION) or fallback
     for key in keys:
         if not _text_of(values, key):
             return CatalogMessage.ITEM_REJECTED.format(
@@ -217,6 +227,48 @@ def _read_adapters(
     return table, notes
 
 
+def _read_plugins(data: dict[str, Any]) -> tuple[dict[str, ReleaseRow], list[str]]:
+    """逐行读外部插件条目
+
+    - 发行名须与短名相符，随包插件的短名不开放给外部件
+    """
+    rows = data.get(_RowKey.PLUGIN, [])
+    if not isinstance(rows, list):
+        return {}, [CatalogMessage.PLUGIN_NOT_A_ROW]
+
+    table: dict[str, ReleaseRow] = {}
+    notes: list[str] = []
+    for values in rows:
+        if not isinstance(values, dict):
+            notes.append(CatalogMessage.PLUGIN_NOT_A_ROW)
+            continue
+        name = _text_of(values, _RowKey.PLUGIN)
+        note = _row_note(values, _PLUGIN_KEYS, name or CatalogMessage.PLUGIN_NO_NAME)
+        if note:
+            notes.append(note)
+            continue
+        distribution = _text_of(values, _RowKey.DISTRIBUTION)
+        match = PROJECT_NAME_PATTERN.fullmatch(distribution)
+        if (
+            match is None
+            or match.group("kind") != PLUGIN_KIND
+            or match.group("short") != name
+        ):
+            notes.append(
+                CatalogMessage.PLUGIN_MISMATCH.format(
+                    name=name, distribution=distribution
+                )
+            )
+        elif name in BUNDLED_PLUGINS:
+            notes.append(CatalogMessage.PLUGIN_RESERVED.format(name=name))
+        elif name in table:
+            notes.append(CatalogMessage.PLUGIN_DUP.format(name=name))
+        else:
+            table[name] = _build_row(values)
+
+    return table, notes
+
+
 def _parse(text: str) -> Catalog:
     """解析目录文本
 
@@ -230,7 +282,9 @@ def _parse(text: str) -> Catalog:
     sdk, sdk_notes = _read_sdk(data)
     adapters, row_notes = _read_adapters(data)
 
-    return Catalog(sdk, adapters, (*sdk_notes, *row_notes))
+    plugins, plugin_notes = _read_plugins(data)
+
+    return Catalog(sdk, adapters, (*sdk_notes, *row_notes, *plugin_notes), plugins)
 
 
 async def load_catalog() -> Catalog:

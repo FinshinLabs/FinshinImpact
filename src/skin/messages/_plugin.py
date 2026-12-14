@@ -1,6 +1,7 @@
 """插件设置面板文案"""
 
 from ._dialog import DialogMessage
+from ._platform import PlatformMessage
 
 
 class PluginMessage:
@@ -24,7 +25,7 @@ class PluginMessage:
     CONFLICT_TAKEN = "/{cmd} 已被 {claimant} 占用"
 
     # 用：ui._guide._panel 行尾状态标签
-    STATUS_INSTALLED = "已装"
+    STATUS_INSTALLED = PlatformMessage.HEAD_LOCAL
     STATUS_MISSING = "缺 {count} 个库"
     STATUS_DEV_SKIP = "开发模式请手动安装"
 
@@ -33,11 +34,10 @@ class PluginMessage:
     COMMAND_LINE = "/{cmd} {desc}"
     COMMAND_NONE = "这份插件没声明命令"
 
-    # 用：ui._guide._search 搜索行占位、筛选档与空命中提示
+    # 用：ui._guide._panel 搜索行占位、筛选档与空命中提示
     SEARCH_PLACEHOLDER = "搜索插件名或命令名"
-    SEARCH_SCOPE_ALL = "全部"
-    SEARCH_SCOPE_NAME = "只搜名字"
-    SEARCH_SCOPE_CMD = "只搜命令"
+    SEARCH_SCOPE_CMD = "命令"
+    EMPTY_LOCAL = "暂无已装插件，请切换到未装查看"
     SEARCH_EMPTY = "没有匹配的插件"
 
     # 用：ui._guide._panel 空身份码防呆

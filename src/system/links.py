@@ -32,7 +32,7 @@ class _GitHub:
     @property
     def catalog_path(self) -> str:
         """本体读的远端目录"""
-        return f"/{self.main_repo}/adapters.toml"
+        return f"/{self.main_repo}/finshin.toml"
 
     @staticmethod
     def releases_api_path(owner: str, repo: str, size: int, page: int) -> str:

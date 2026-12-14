@@ -159,12 +159,13 @@ class ServiceManager(BaseManager):
     ) -> None:
         """逐条落插件加载结果
 
+        - 先逐项后汇总，汇总带成功与失败计数
         - 失败行带映射文案
         - 成功行报插件模块的导入路径
         - 扫描期被丢弃、未进本报告的那几只按 debug 各落一行
         """
         total = len(report)
-        self.logger.info(EngineMessage.PLUGINS_DONE.format(n=total))
+        failed = sum(1 for _, error in report if error is not None)
         for index, (manifest, error) in enumerate(report, 1):
             if error is None:
                 self.logger.debug(
@@ -182,6 +183,9 @@ class ServiceManager(BaseManager):
                 ),
                 error,
             )
+        self.logger.info(
+            EngineMessage.PLUGINS_DONE.format(n=total, ok=total - failed, failed=failed)
+        )
         for name, reason in take_rejections():
             self.logger.debug(f"插件 {name} 未装载：{reason}")
 

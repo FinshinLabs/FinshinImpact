@@ -10,12 +10,13 @@ from typing import cast
 from PySide6.QtCore import QThread, Signal
 
 from exceptions import NewVersionError, VersionError, describe_error
-from services.release_feed import check_latest, release_history
+from services.release_feed import ReleaseNote, check_latest, release_history
 from skin.messages import ToolbarKey
 from skin.theme import RELEASE_NOTES_DIALOG, WAIT_DIALOG
 from utils.logger import get_logger
 
-from ..._dialogs import NoticeDialog, ReleaseNotesDialog, WaitDialog
+from ..._dialogs import NoticeDialog, WaitDialog
+from ..._primitives import PaneEntry, VersionsDialog
 from ._base import BaseController
 from ._worker import run_waiting_worker
 
@@ -89,4 +90,13 @@ class ReleaseNotesController(BaseController):
         self.logger.info(f"版本变化：{head}")
         if has_update:
             NoticeDialog.notify(msg, parent=self.gui)
-        ReleaseNotesDialog.show_release_notes(notes, parent=self.gui)
+        self._show_notes(notes)
+
+    def _show_notes(self, notes: list[ReleaseNote]) -> None:
+        """按完整发布顺序摆双栏，有内容默认选首行"""
+        entries = tuple(PaneEntry(note.tag, note.body) for note in notes)
+        initial = 0 if notes else -1
+        dialog = VersionsDialog(self.gui, RELEASE_NOTES_DIALOG.title)
+        dialog.show_entries(entries, initial)
+        dialog.exec()
+        dialog.deleteLater()

@@ -49,6 +49,11 @@ _PACKAGE_SEP = "-"
 _PACKAGE_JOIN = "_"
 
 
+def display_name(manifest: PluginManifestDTO) -> str:
+    """插件显示名，未填标题时用短名"""
+    return manifest.declaration.title or manifest.name
+
+
 def load_plugin_manifests() -> list[PluginManifestDTO]:
     """合并目录路与已装路的插件加载记录
 
@@ -121,6 +126,8 @@ def _read_installed(dist: Distribution) -> PluginManifestDTO | None:
     if identity is None:
         return note_rejection(str(dist.name or ""), "名字不合项目名形状或不是插件两族")
     name, kind, package = identity
+    if not dist.version:
+        return note_rejection(name, "发行版本缺失")
     package_dir = _installed_package_dir(dist, package)
     if package_dir is None:
         return note_rejection(name, "包内声明或入口模块缺失")
@@ -138,6 +145,7 @@ def _read_installed(dist: Distribution) -> PluginManifestDTO | None:
         declaration=declaration,
         entry=package,
         bundled=kind == BUNDLED_KIND,
+        version=dist.version,
     )
 
 

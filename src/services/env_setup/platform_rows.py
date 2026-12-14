@@ -1,26 +1,26 @@
 """平台组件行拼装
 
 - 本机读数并上在线目录行，接口包在最前
-- 归属档按本机来路、本机版本与在线版本比出来，版本串读不懂算本机已有
+- 接口包与组件按有无安装包和目录记录分档，已装适配器另判能否升级
 - 来源与发行件名按同一条规则排，接口包与适配器不分两样
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 
-from finshin_sdk import PROJECT_MANIFEST_FILE
-from system.distributions import SDK_DISTRIBUTION, installed_version
+from finshin_sdk import PROJECT_MANIFEST_FILE, SDK_DISTRIBUTION
+from system.distributions import installed_version
 from system.profile_env import ROOT_DIR
 from system.tool_settings import project_value
-from system.versions import is_upgrade
 
-from ..adapter_catalog import Catalog, ReleaseRow
 from ..adapter_manifest import (
     InstalledAdapter,
     installed_adapters,
     load_adapter_manifests,
     tree_distributions,
 )
+from ..catalog import Catalog, ReleaseRow
+from .platform_state import upgrade_target
 
 # 目录行归表时接口包占的那个空位
 _SDK_CODE = ""
@@ -47,9 +47,9 @@ class ComponentSource(StrEnum):
 class ComponentBucket(StrEnum):
     """一只组件在本页归到哪一档
 
-    - LOCAL 本机已有
-    - UPGRADABLE 在线比本机新
-    - ONLINE 只有在线有
+    - LOCAL 接口包、已装组件或没有目录记录的组件
+    - UPGRADABLE 已装适配器有可安装的更高版本
+    - ONLINE 有目录记录但未装包的组件
     """
 
     LOCAL = "local"
@@ -73,14 +73,61 @@ class ComponentRow:
     requires: str
     release: ReleaseRow | None
     bucket: ComponentBucket
+    plugin: bool = False
+
+    @property
+    def in_tree(self) -> bool:
+        """本机是否挂着源码仓"""
+        return self.source in (
+            ComponentSource.TREE_INSTALLED,
+            ComponentSource.TREE_ONLY,
+        )
+
+    @property
+    def source_protected(self) -> bool:
+        """源码是否覆盖安装包"""
+        return self.source == ComponentSource.TREE_INSTALLED or (
+            self.plugin and self.in_tree
+        )
+
+
+def _bucket(
+    platform: str, release: ReleaseRow | None, installed: str
+) -> ComponentBucket:
+    """按目录记录与安装版本划分基础档"""
+    if platform and release and not installed:
+        return ComponentBucket.ONLINE
+    return ComponentBucket.LOCAL
+
+
+def plugin_row(
+    name: str, installed: str, release: ReleaseRow | None, *, source: ComponentSource
+) -> ComponentRow:
+    """按插件短名拼本机与目录读数"""
+    return ComponentRow(
+        platform=name,
+        distribution=release.distribution if release else "",
+        source=source,
+        installed=installed,
+        requires="",
+        release=release,
+        bucket=_bucket(name, release, installed),
+        plugin=True,
+    )
 
 
 def component_rows(catalog: Catalog | None) -> tuple[ComponentRow, ...]:
-    """本机读数并上在线目录行的完整读数
+    """标出已装适配器中可升级的行
 
     - 目录交 None 即只出本机在场的那些
     """
-    return _rows(catalog)
+    rows = _rows(catalog)
+    return tuple(
+        replace(row, bucket=ComponentBucket.UPGRADABLE)
+        if upgrade_target(rows, row) is not None
+        else row
+        for row in rows
+    )
 
 
 def present_platforms() -> frozenset[str]:
@@ -167,10 +214,7 @@ def _row(
     requires: str,
     release: ReleaseRow | None,
 ) -> ComponentRow:
-    """拼一行组件
-
-    - 归属档由来路、本机版本与目录行比出来
-    """
+    """拼装接口包或适配器的基础行"""
     return ComponentRow(
         platform=platform,
         distribution=distribution,
@@ -178,36 +222,8 @@ def _row(
         installed=installed,
         requires=requires,
         release=release,
-        bucket=_bucket_of(platform, source, installed, release),
+        bucket=_bucket(platform, release, installed),
     )
-
-
-def _bucket_of(
-    platform: str,
-    source: ComponentSource,
-    installed: str,
-    release: ReleaseRow | None,
-) -> ComponentBucket:
-    """一行组件归到哪一档
-
-    - 接口包那行固定归本机已有，只报读数
-    - 目录里没有这一只即只有本机有
-    - 环境里没那只包即归网络可装，源码仓挂着也一样要先装
-    - 源码仓挂着且包已装进环境即归本机已有，再装一次换不掉源码仓那份声明
-    - 本机版本号读不懂即归本机已有，宁可不动也不按猜测装新版
-    """
-    if not platform:
-        return ComponentBucket.LOCAL
-    if release is None:
-        return ComponentBucket.LOCAL
-    if not installed:
-        return ComponentBucket.ONLINE
-    if source == ComponentSource.TREE_INSTALLED:
-        return ComponentBucket.LOCAL
-    if is_upgrade(installed, release.version) is True:
-        return ComponentBucket.UPGRADABLE
-
-    return ComponentBucket.LOCAL
 
 
 def _source_of(in_tree: bool, has_package: bool) -> ComponentSource:

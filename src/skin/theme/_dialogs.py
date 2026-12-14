@@ -258,18 +258,13 @@ class ChangeDialogTheme:
 
 @dataclass(frozen=True)
 class PlatformDialogTheme:
-    """平台组件面板专属配置
-
-    - 组件块内边距与段名字号
-    """
+    """平台组件面板专属配置"""
 
     # 尺寸配置
     width: int = 620
     height: int = 480
     pad: int = 24
     spacing: int = 12
-    block_pad: int = 10  # 组件块内边距
-    name_font_size: int = 12  # 段名与组件块首行字号
 
     # 文案配置
     title: str = PlatformMessage.TITLE

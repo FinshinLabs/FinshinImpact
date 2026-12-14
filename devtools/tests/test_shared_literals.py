@@ -36,12 +36,11 @@ import instancelock as launch_instancelock
 import pack_spec
 from launch import runtime as launch_runtime
 
-from services import adapter_catalog as catalog_mod
+from services import catalog as catalog_mod
 from services import release_feed
 from services.env_setup import _wheel_fetch, toolchain
 from system import (
     app_identity,
-    distributions,
     instance_lock,
     links,
     plugin_manifest,
@@ -68,6 +67,7 @@ class TestCatalogShape(unittest.TestCase):
             {str(key) for key in catalog_mod._RowKey},
             {
                 gen_release.KEY_PLATFORM,
+                gen_release.KEY_PLUGIN,
                 gen_release.KEY_DISTRIBUTION,
                 gen_release.KEY_VERSION,
                 gen_release.KEY_URL,
@@ -83,14 +83,13 @@ class TestCatalogShape(unittest.TestCase):
 
     def test_catalog_path_matches_workflow(self) -> None:
         """本体读的目录文件名与工作流部署的那个同名"""
+        tail = links.GITHUB.catalog_path.rpartition("/")[2]
         deployed = [
             line.strip()
             for line in _WORKFLOW.read_text(encoding="utf-8").splitlines()
-            if "site/adapters" in line
+            if f"site/{tail}" in line
         ]
         self.assertEqual(len(deployed), 1, deployed)
-        tail = links.GITHUB.catalog_path.rpartition("/")[2]
-        self.assertIn(f"site/{tail}", deployed[0])
 
 
 class TestSameValuePairs(unittest.TestCase):
@@ -129,11 +128,6 @@ class TestSameValuePairs(unittest.TestCase):
             },
             set(plugin_roster.BUNDLED_PLUGINS),
         )
-
-    def test_sdk_distribution_matches_generator(self) -> None:
-        """接口包分发名本体与目录生成侧同串"""
-        self.assertIs(SDK_DISTRIBUTION, distributions.SDK_DISTRIBUTION)
-        self.assertIs(SDK_DISTRIBUTION, gen_release.SDK_DISTRIBUTION)
 
     def test_plugin_entry_module_matches_sdk_and_packaging(self) -> None:
         """插件入口模块名宿主、打包与 SDK 同源，适配器入口仍是 entry:parts"""
@@ -195,6 +189,15 @@ class TestEndpoints(unittest.TestCase):
 
 class TestNaming(unittest.TestCase):
     """分发名与包内目录名"""
+
+    def test_sdk_distribution_matches_generator(self) -> None:
+        """目录生成侧直接取接口包的发行名"""
+        self.assertIs(SDK_DISTRIBUTION, gen_release.SDK_DISTRIBUTION)
+
+    def test_sdk_distribution_matches_project_name(self) -> None:
+        """包名派生的发行名与 SDK 项目声明同值"""
+        name = pack_spec.project_name(ROOT / "finshin" / "sdk")
+        self.assertEqual(SDK_DISTRIBUTION, name)
 
     def test_distribution_names_match_dev_sources(self) -> None:
         """开发工具清单里的本地源码都落在接口包认的那三族里"""

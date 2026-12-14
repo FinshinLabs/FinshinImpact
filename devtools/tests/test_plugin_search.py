@@ -1,27 +1,24 @@
-"""面板搜索件与命令明细的单元测试
+"""组件面板的搜索与安装刷新
 
-- 名字一列比的是面板上看得见的显示名，没填标题即目录名
-- 命令名带斜杠与不带斜杠都算命中，比的是子串包含
-- 输入串先转小写再比，大小写不影响命中
-- 筛选档决定比哪一列，只搜名字不认命令名，只搜命令不认名字
-- 搜索只切每行显隐，行上挂的那件跟着行一起隐
-- 一只都没命中时顶一句提示，输入串清空即整表恢复显示
-- 命令明细逐条写成一行，一条都没声明只交一句说明
+- 名称与命令按列匹配，命令可带斜杠，隐藏行保留选择
+- 安装刷新保留输入、勾选与滚动位置，在线行不参与冲突和保存
+- 随包、源码、同名和拒载行不作为未装件
+- 离线仍能保存，接口包只读，适配器可按版本查找
 """
 
+import os
 import sys
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import patch
 
-SRC_DIR = Path(__file__).resolve().parents[2] / "src"
-if str(SRC_DIR) not in sys.path:
-    sys.path.insert(0, str(SRC_DIR))
-
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from system.profile_env import set_profile
 
 set_profile("tg.000000")
+
+from PySide6.QtWidgets import QApplication, QCheckBox, QPushButton
 
 from finshin_sdk.contracts import (
     CommandHelp,
@@ -29,163 +26,273 @@ from finshin_sdk.contracts import (
     PluginManifestDTO,
     SectionHelp,
 )
-from skin.messages import PluginMessage
-from ui._guide._conflict import _command_lines
-from ui._guide._search import (
-    _SCOPE_ALL,
-    _SCOPE_CMD,
-    _SCOPE_NAME,
-    ROLE_MANIFEST,
-    _matches,
-    _PluginSearch,
+from services.catalog import Catalog, ReleaseRow
+from services.env_setup.platform_rows import (
+    ComponentBucket,
+    ComponentRow,
+    ComponentSource,
 )
+from skin.messages import PlatformMessage as M
+from skin.messages import PluginMessage as P
+from ui._guide import _panel, _platform, _platform_block
+from ui._guide._catalog_dialog import CatalogTask
+from ui._guide._conflict import _command_lines
+from ui._primitives import MarqueeLabel, SearchRow
 
 
-def _manifest(title: str, cmds: tuple[tuple[str, str], ...]) -> PluginManifestDTO:
-    """造一份搜索与明细要读的加载记录"""
+def _manifest(
+    name: str, cmd: str = "", *, version: str = "1.0", bundled: bool = False
+) -> PluginManifestDTO:
+    commands = (CommandHelp(cmd=cmd, desc="回一声"),) if cmd else ()
     declaration = PluginDeclaration(
-        title=title,
-        summary="搜索用例",
-        help=(
-            SectionHelp(
-                section="样例",
-                commands=tuple(CommandHelp(cmd=cmd, desc=desc) for cmd, desc in cmds),
-            ),
-        ),
+        title=name,
+        summary="测试",
+        help=(SectionHelp(section="样例", commands=commands),),
     )
-    return PluginManifestDTO(name="ping_a", deps=(), declaration=declaration)
+    return PluginManifestDTO(name, (), declaration, bundled=bundled, version=version)
 
 
-class TestMatchScope(unittest.TestCase):
-    """命中判定：比哪一列、命令名带不带斜杠"""
-
-    def test_display_name_beats_dir_name(self) -> None:
-        """显示名命中即留，目录名压根不比"""
-        manifest = _manifest("撞名 1", (("ping", "回一声"),))
-
-        self.assertTrue(_matches(manifest, "撞名 1", _SCOPE_ALL))
-        self.assertFalse(_matches(manifest, "ping_a", _SCOPE_ALL))
-
-    def test_blank_title_and_desc_rules(self) -> None:
-        """没填标题时显示名就是目录名，命令说明不参与搜索"""
-        cases = (
-            ("", "ping_a", _SCOPE_NAME, True),
-            ("撞名 1", "回一声", _SCOPE_ALL, False),
-        )
-        for title, query, scope, want in cases:
-            with self.subTest(query=query):
-                manifest = _manifest(title, (("ping", "回一声"),))
-
-                self.assertEqual(_matches(manifest, query, scope), want)
-
-    def test_command_hits_with_and_without_slash(self) -> None:
-        """命令名带不带斜杠都算命中"""
-        manifest = _manifest("撞名 1", (("Ping", "回一声"),))
-
-        for query in ("ping", "/ping", "pin", "/pi"):
-            with self.subTest(query=query):
-                self.assertTrue(_matches(manifest, query, _SCOPE_ALL))
-
-    def test_scope_picks_the_column_compared(self) -> None:
-        """档位限定列：只搜名字不认命令名，只搜命令不认名字"""
-        manifest = _manifest("撞名 1", (("ping", "回一声"),))
-
-        self.assertTrue(_matches(manifest, "撞名", _SCOPE_NAME))
-        self.assertFalse(_matches(manifest, "ping", _SCOPE_NAME))
-        self.assertTrue(_matches(manifest, "ping", _SCOPE_CMD))
-        self.assertFalse(_matches(manifest, "撞名", _SCOPE_CMD))
+def _release(name: str, requires: str = ">=0.4") -> ReleaseRow:
+    return ReleaseRow(f"finshin-plugin-{name}", "1.9", "", "1" * 64, requires)
 
 
-class TestCommandLines(unittest.TestCase):
-    """行尾看命令的明细文案"""
-
-    def test_one_line_per_command(self) -> None:
-        """每条命令写成一行，命令名与说明同现"""
-        manifest = _manifest("撞名 1", (("ping", "回一声"), ("pong", "回两声")))
-
-        self.assertEqual(
-            _command_lines(manifest),
-            [
-                PluginMessage.COMMAND_LINE.format(cmd="ping", desc="回一声"),
-                PluginMessage.COMMAND_LINE.format(cmd="pong", desc="回两声"),
-            ],
-        )
-
-    def test_no_declaration_yields_one_note(self) -> None:
-        """一条都没声明时只交一句说明，明细窗不至于空着"""
-        manifest = _manifest("撞名 1", ())
-
-        self.assertEqual(_command_lines(manifest), [PluginMessage.COMMAND_NONE])
-
-
-class TestRowVisibility(unittest.TestCase):
-    """显隐成对与零命中提示"""
+class TestPanel(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.app = QApplication.instance() or QApplication([])
 
     def setUp(self) -> None:
-        self.items = [MagicMock(), MagicMock(), MagicMock()]
-        self.widgets = {item: MagicMock() for item in self.items}
-        for index, manifest in enumerate(
-            (
-                _manifest("撞名 1", (("ping", "回一声"),)),
-                _manifest("撞名 2", (("pong", "回两声"),)),
-                _manifest("撞名 3", ()),
+        self.local = [
+            _manifest("甲", "Ping"),
+            _manifest("乙", "Ping"),
+            _manifest("源码", version=""),
+            _manifest("help", bundled=True),
+        ]
+        self.sdk = ComponentRow(
+            "",
+            "finshin-sdk",
+            ComponentSource.INSTALLED,
+            "0.4.0",
+            "",
+            _release("sdk"),
+            ComponentBucket.LOCAL,
+        )
+        self.catalog = Catalog(
+            self.sdk.release,
+            {},
+            (),
+            {
+                "demo": _release("demo"),
+                "bad": _release("bad", ""),
+                "broken": _release("broken"),
+            },
+        )
+        self.enterContext(
+            patch.object(CatalogTask, "start", lambda task: task.finished.emit())
+        )
+        self.enterContext(
+            patch.object(_panel, "component_rows", return_value=(self.sdk,))
+        )
+        self.enterContext(
+            patch.object(_panel, "load_manifests", return_value=self.local)
+        )
+        self.enterContext(
+            patch.object(_panel, "load_instance_enabled", return_value=frozenset())
+        )
+        self.enterContext(
+            patch.object(_panel, "state_path_of", return_value=Path("unused"))
+        )
+        self.enterContext(
+            patch.object(
+                _panel,
+                "installed_version",
+                side_effect=lambda name: "1.0" if name.endswith("broken") else "",
             )
+        )
+        self.enterContext(
+            patch.object(
+                _panel, "take_rejections", return_value=[("broken", "声明不合法")]
+            )
+        )
+        self.enterContext(
+            patch.object(
+                _panel, "shadowed_plugins", return_value=[(_manifest("甲"), "甲")]
+            )
+        )
+        self.dialog = _panel._PluginPanelDialog("tg.000000")
+        self.dialog.show()
+        self.addCleanup(self.dialog.reject)
+        self.search = self.dialog.search
+        self.rows = self.search.rows
+        self.assertFalse(self.dialog._save.isEnabled())
+
+    def _read(self) -> None:
+        self.dialog._task.reported.emit(self.catalog, "")
+        self.app.processEvents()
+
+    def _visible(self) -> list[str]:
+        return [
+            self.rows.item(i).text() or "*"
+            for i in range(self.rows.count())
+            if not self.rows.item(i).isHidden()
+        ]
+
+    def _check(self, name: str) -> QCheckBox:
+        return self.rows.itemWidget(self.dialog._items[name]).findChild(QCheckBox)
+
+    def test_minimum_row_height(self) -> None:
+        self.dialog.resize(self.dialog.minimumSize())
+        self._read()
+        self.search._status.setCurrentText(M.ALL)
+        self.app.processEvents()
+        for row in self.rows.findChildren(SearchRow):
+            for label in row.findChildren(MarqueeLabel):
+                self.assertGreaterEqual(
+                    label.height(), label.sizeHint().height(), label.toolTip()
+                )
+
+    def test_names_and_commands(self) -> None:
+        self._read()
+        self.assertEqual(self._visible(), [M.HEAD_LOCAL] + ["*"] * 6)
+        self.search._scope.setCurrentText(P.SEARCH_SCOPE_CMD)
+        for query in ("  PI  ", "/pin", "ping"):
+            self.search._edit.setText(query)
+            self.assertEqual(self._visible(), [M.HEAD_LOCAL, "*", "*"])
+        self.search._scope.setCurrentText(M.NAME)
+        self.assertTrue(self.search._tip.isVisible())
+        self.assertEqual(self.search._tip.text(), P.SEARCH_EMPTY)
+        self.search._edit.clear()
+        self.assertFalse(self.search._tip.isVisible())
+        self.search._status.setCurrentText(M.ALL)
+        self.search._edit.setText("e")
+        self.assertEqual(self._visible(), [M.HEAD_LOCAL, "*", "*", M.HEAD_ONLINE, "*"])
+        self.search._status.setCurrentText(M.HEAD_ONLINE)
+        self.assertEqual(self.search._scope.findText(P.SEARCH_SCOPE_CMD), -1)
+        self.assertTrue(self.rows.itemWidget(self.dialog._items["甲"]).isHidden())
+
+    def test_conflicts_and_save(self) -> None:
+        self._read()
+        self._check("甲").click()
+        self.assertIsNone(self._check("乙"))
+        self.assertIsNone(self._check("help"))
+        self.assertEqual(self.dialog._checked_names(), ["甲"])
+        self._check("甲").click()
+        self.assertIsNotNone(self._check("乙"))
+        self._check("乙").click()
+        self.search._status.setCurrentText(M.HEAD_ONLINE)
+        with (
+            patch.object(_panel, "save_state") as save,
+            patch.object(_panel, "settle_disabled"),
+            patch.object(_panel, "dev_mode", return_value=True),
         ):
-            self.items[index].data.return_value = manifest
-        self.tip = MagicMock()
+            self.dialog._save.click()
+        self.assertEqual(save.call_args.args[1], ["乙"])
+        self.assertEqual(save.call_args.args[2], _panel.catalog_digest(self.local))
 
-    def _refresh(self, query: str, scope: str = _SCOPE_ALL) -> None:
-        """用假件跑一次刷新，加载记录与输入都换成替身"""
-        rows = SimpleNamespace(
-            count=lambda: len(self.items),
-            item=lambda index: self.items[index],
-            itemWidget=self.widgets.__getitem__,
+    def test_install_and_refresh(self) -> None:
+        self.local.extend(_manifest(f"demo{i}") for i in range(15))
+        self._read()
+        self._check("甲").click()
+        self.search._status.setCurrentText(M.ALL)
+        self.search._edit.setText("demo")
+        self.app.processEvents()
+        bar = self.rows.verticalScrollBar()
+        bar.setValue(60)
+        self.assertEqual(bar.value(), 60)
+
+        def install(done, targets):
+            self.assertEqual(targets, [self.catalog.plugins["demo"]])
+            self.local.append(_manifest("demo", version="1.9"))
+            done()
+
+        with patch.object(_platform_block, "install_flow", side_effect=install) as flow:
+            button = next(
+                b
+                for b in self.rows.findChildren(QPushButton)
+                if b.text() == M.BTN_INSTALL and b.isVisible()
+            )
+            button.click()
+            flow.assert_called_once()
+        self.app.processEvents()
+        self.assertEqual(bar.value(), 60)
+        self.assertEqual(self.search._edit.text(), "demo")
+        self.assertEqual(self.dialog._checked_names(), ["甲"])
+        self.assertFalse(self._check("demo").isChecked())
+        self.assertNotIn(M.HEAD_ONLINE, self._visible())
+
+    def test_rejected_source_missing_requirement(self) -> None:
+        self._read()
+        labels = [
+            w.toolTip()
+            for row in self.rows.findChildren(SearchRow)
+            for w in row.findChildren(MarqueeLabel)
+        ]
+        self.assertTrue(any("声明不合法" in label for label in labels))
+        self.assertIn(M.INCOMPLETE, labels)
+        self.assertTrue(any(M.SOURCE in label for label in labels))
+        self.search._status.setCurrentText(M.HEAD_ONLINE)
+        self.assertEqual(self._visible(), [M.HEAD_ONLINE, "*", "*"])
+        self.assertEqual(
+            sorted(
+                b.isEnabled()
+                for b in self.rows.findChildren(QPushButton)
+                if b.isVisible() and b.text() == M.BTN_INSTALL
+            ),
+            [False, True],
         )
-        search = SimpleNamespace(
-            _edit=MagicMock(**{"text.return_value": query}),
-            _scope=MagicMock(**{"currentData.return_value": scope}),
-            _rows=rows,
-            _tip=self.tip,
+
+    def test_empty_local(self) -> None:
+        self.local.clear()
+        with (
+            patch.object(_panel, "shadowed_plugins", return_value=[]),
+            patch.object(_panel, "installed_version", return_value=""),
+        ):
+            self._read()
+        self.assertTrue(self.search._tip.isVisible())
+        self.assertEqual(self.search._tip.text(), P.EMPTY_LOCAL)
+
+    def test_offline(self) -> None:
+        self.dialog._task.reported.emit(None, "离线")
+        self.assertTrue(self.dialog._save.isEnabled())
+        self.assertNotIn(M.HEAD_ONLINE, self.search._groups)
+        self.assertEqual(self.dialog._note.text(), "离线")
+
+    def test_platform_filter(self) -> None:
+        row = ComponentRow(
+            "tg",
+            "finshin-adapter-tg",
+            ComponentSource.TREE_ONLY,
+            "",
+            "",
+            _release("tg"),
+            ComponentBucket.LOCAL,
         )
-        _PluginSearch.refresh(search)
+        with patch.object(_platform, "component_rows", return_value=(self.sdk, row)):
+            dialog = _platform._PlatformDialog()
+            dialog.show()
+            self.addCleanup(dialog.reject)
+            dialog._task.reported.emit(self.catalog, "")
+            self.app.processEvents()
+            self.assertEqual(
+                [
+                    b.text()
+                    for b in dialog.search.rows.findChildren(QPushButton)
+                    if b.isVisible()
+                ],
+                [M.BTN_OTHER_VERSIONS],
+            )
+            dialog.search._status.setCurrentText(M.HEAD_ONLINE)
+            dialog.search._scope.setCurrentText(M.LABEL_VERSION)
+            dialog.search._edit.setText("1.9")
+            self.assertFalse(dialog.search._tip.isVisible())
+            dialog.search._edit.setText(M.LOCAL_VERSION)
+            self.assertTrue(dialog.search._tip.isVisible())
+            dialog.search._edit.setText("tg")
+            self.assertTrue(dialog.search._tip.isVisible())
 
-    def test_blank_query_restores_every_row(self) -> None:
-        """清空输入即整表恢复显示"""
-        self._refresh("")
-
-        for item in self.items:
-            item.setHidden.assert_called_once_with(False)
-            self.widgets[item].setHidden.assert_called_once_with(False)
-        self.tip.setVisible.assert_called_once_with(False)
-
-    def test_widget_hides_with_its_row(self) -> None:
-        """不匹配的行隐掉，行上挂的那件跟着隐"""
-        self._refresh("pong")
-
-        self.items[0].setHidden.assert_called_once_with(True)
-        self.widgets[self.items[0]].setHidden.assert_called_once_with(True)
-        self.items[1].setHidden.assert_called_once_with(False)
-        self.widgets[self.items[1]].setHidden.assert_called_once_with(False)
-
-    def test_query_is_trimmed_and_folded(self) -> None:
-        """输入串去掉首尾空格再转小写，大写照样命中"""
-        self._refresh("  PONG  ")
-
-        self.items[1].setHidden.assert_called_once_with(False)
-
-    def test_zero_hit_raises_tip(self) -> None:
-        """一只都没命中时在列表下方顶一句提示"""
-        self._refresh("nobody")
-
-        self.tip.setVisible.assert_called_once_with(True)
-
-    def test_rows_are_read_through_manifest_role(self) -> None:
-        """筛选读的是行上那份加载记录，角色取错就整表隐掉"""
-        self._refresh("ping")
-
-        for item in self.items:
-            item.data.assert_called_once_with(ROLE_MANIFEST)
-
-
-if __name__ == "__main__":
-    unittest.main()
+    def test_commands(self) -> None:
+        self.assertEqual(
+            _command_lines(self.local[0]),
+            [P.COMMAND_LINE.format(cmd="Ping", desc="回一声")],
+        )
+        self.assertEqual(_command_lines(self.local[2]), [P.COMMAND_NONE])

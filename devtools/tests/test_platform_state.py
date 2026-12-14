@@ -2,7 +2,7 @@
 
 - 行的拼装、归属档与装挡判定同一条链路，两份模块一起过
 - 版本串读不懂、在线不比本机新、源码仓挂着且已装包都算本机已有
-- 该装的那批只收本机没有与在线更新的两档
+- 批量只收本机已装且可升的适配器
 - 接口包那行只报读数，固定归本机已有且没有该装的一版
 - 接口包没到位或高出上限时适配器那颗不给装
 - 适配器那颗按要装那一版声明的要求挡，那一版没写要求即回落已装声明
@@ -30,10 +30,11 @@ from system.profile_env import set_profile
 set_profile("tg.000000")
 
 from finshin_sdk.domain.ids import PlatformCode
-from services.adapter_catalog import Catalog, ReleaseRow
 from services.adapter_manifest import InstalledAdapter
+from services.catalog import Catalog, ReleaseRow
 from services.env_setup import platform_rows as rows_mod
 from services.env_setup import platform_state as mod
+from skin.messages import PlatformMessage
 
 _ADAPTER = "finshin-adapter-tg"
 _SDK = "finshin-sdk"
@@ -77,7 +78,7 @@ def _tg_row(installed: str, online: str, tree: bool = False) -> rows_mod.Compone
         ),
         patch.object(rows_mod, "tree_distributions", lambda: tree_names),
         patch.object(rows_mod, "load_adapter_manifests", lambda: {}),
-        patch.object(rows_mod, "installed_version", lambda name: ""),
+        patch.object(rows_mod, "installed_version", lambda name: "0.1.0"),
         patch.object(rows_mod, "project_value", lambda key, path: ""),
     ):
         rows = rows_mod.component_rows(_catalog(online))
@@ -85,7 +86,9 @@ def _tg_row(installed: str, online: str, tree: bool = False) -> rows_mod.Compone
     return next(row for row in rows if row.platform == str(PlatformCode("tg")))
 
 
-def _rows(sdk: str, adapter: str) -> tuple[rows_mod.ComponentRow, ...]:
+def _rows(
+    sdk: str, adapter: str, *, catalog: Catalog | None = None
+) -> tuple[rows_mod.ComponentRow, ...]:
     """接口包与 Telegram 各一行读数，本机在场版本按点名给"""
     item = _adapter(adapter) if adapter else None
     with (
@@ -97,7 +100,7 @@ def _rows(sdk: str, adapter: str) -> tuple[rows_mod.ComponentRow, ...]:
         patch.object(rows_mod, "installed_version", lambda name: sdk),
         patch.object(rows_mod, "project_value", lambda key, path: ""),
     ):
-        return rows_mod.component_rows(_catalog("0.1.0"))
+        return rows_mod.component_rows(catalog or _catalog("0.1.0"))
 
 
 def _adapter_row(rows: tuple[rows_mod.ComponentRow, ...]) -> rows_mod.ComponentRow:
@@ -220,7 +223,7 @@ class TestVersionEntries(unittest.TestCase):
     def _entries(self, row: rows_mod.ComponentRow) -> tuple[mod.VersionEntry, ...]:
         """按临时目录盘一遍"""
         with patch.object(mod, "WHEELS_DIR", self._root):
-            return mod.version_entries(row)
+            return mod.version_entries([_component("", _SDK, "1", ""), row], row)
 
     def test_all_versions_are_listed(self) -> None:
         """清单逐版全摆，最新一版也在里面"""
@@ -300,6 +303,99 @@ class TestUpdateTarget(unittest.TestCase):
 
         self.assertEqual(target.version, "0.1.1")
 
+    def test_numeric_highest_and_compatible_cache(self) -> None:
+        """乱序清单按版本取最高，缓存与批量跟随兼容最高版"""
+        sdk = _component("", _SDK, "1", "")
+        high = replace(_release_row("2", _SHA), sdk_requires=">=2")
+        target = _release_row("1.10", _SHA)
+        row = _multi_row(
+            "1.8", _release_row("1.9", _SHA), high, target, _release_row("坏", _SHA)
+        )
+        rows = [sdk, row]
+        self.assertIs(mod.latest_release(row), high)
+        self.assertIs(mod.update_target(rows, row), target)
+        self.assertEqual(mod.target_note(rows, row), "")
+        self.assertEqual(mod.update_targets(rows), [target])
+        with patch.object(mod, "is_cached", return_value=True) as cached:
+            self.assertEqual(mod.source_origin(rows, row), mod.InstallOrigin.WHEEL)
+            cached.assert_called_once_with(target, mod.WHEELS_DIR)
+
+    def test_no_automatic_downgrade(self) -> None:
+        """同版优先主行，低版只能手选，不可比较与未装也不进批量"""
+        sdk = _component("", _SDK, "1", "")
+        main = _release_row("1.10", _SHA)
+        older = _release_row("1.9", _SHA)
+        for installed in ("1.10.0", "2", "坏", ""):
+            with self.subTest(installed=installed):
+                row = _multi_row(installed, main, older, _release_row("1.10.0", _SHA))
+                rows = [sdk, row]
+                self.assertIs(mod.update_target(rows, row), main)
+                self.assertEqual(mod.update_targets(rows), [])
+                entries = mod.version_entries(rows, row)
+                self.assertEqual(entries[1].blocked, "")
+                if installed == "1.10.0":
+                    self.assertEqual(
+                        entries[0].blocked, PlatformMessage.VERSION_CURRENT
+                    )
+                    self.assertEqual(entries[0].state, mod.VersionState.CURRENT)
+
+    def test_reasons_without_target(self) -> None:
+        """逐版报真实原因，混合冲突与离线分开"""
+        sdk = _component("", _SDK, "1", "")
+        item = _release_row("2", _SHA)
+        row = _multi_row(
+            "",
+            replace(item, sdk_requires=">=2"),
+            replace(item, version="1", sdk_requires="<1"),
+            replace(item, version="0", sdk_requires="坏"),
+            replace(item, version="坏"),
+        )
+        rows = [sdk, row]
+        self.assertIsNone(mod.update_target(rows, row))
+        self.assertEqual(mod.target_note(rows, row), PlatformMessage.NO_MATCH)
+        self.assertEqual(mod.target_note(rows, replace(row, release=None)), "")
+        self.assertEqual(
+            [entry.blocked for entry in mod.version_entries(rows, row)],
+            [
+                PlatformMessage.NEED_SDK_UPDATE,
+                PlatformMessage.SDK_TOO_NEW,
+                PlatformMessage.INCOMPLETE,
+                PlatformMessage.INVALID_VERSION,
+            ],
+        )
+        self.assertEqual(
+            mod.target_note([row], replace(row, release=item)),
+            PlatformMessage.NEED_SDK_INSTALL,
+        )
+
+    def test_plugin_needs_own_requirement(self) -> None:
+        """插件不借其他版的要求，源码覆盖不可改装"""
+        sdk = _component("", _SDK, "1", "")
+        latest = _release_row("3", _SHA, "finshin-plugin-demo")
+        valid = replace(latest, version="2", sdk_requires=">=1")
+        row = rows_mod.plugin_row(
+            "demo",
+            "1",
+            replace(latest, versions=(latest, valid)),
+            source=rows_mod.ComponentSource.INSTALLED,
+        )
+        rows = [sdk, row]
+        self.assertEqual(row.platform, "demo")
+        self.assertEqual(
+            mod.version_entries(rows, row)[0].blocked, PlatformMessage.INCOMPLETE
+        )
+        self.assertIs(mod.update_target(rows, row), valid)
+        self.assertEqual(mod.update_targets(rows), [])
+        for source in (
+            rows_mod.ComponentSource.TREE_ONLY,
+            rows_mod.ComponentSource.TREE_INSTALLED,
+        ):
+            protected = replace(row, source=source)
+            self.assertIsNone(mod.update_target(rows, protected))
+            self.assertEqual(
+                mod.target_note(rows, protected), PlatformMessage.SOURCE_PLUGIN
+            )
+
 
 class TestBucket(unittest.TestCase):
     """一行组件归到哪一档"""
@@ -314,6 +410,30 @@ class TestBucket(unittest.TestCase):
             with self.subTest(want=want):
                 self.assertEqual(row.bucket, want)
 
+    def test_bucket_follows_compatible_target(self) -> None:
+        """首版被挡时按历史兼容版分档，缺接口包不报可升"""
+        main = replace(_release_row("3", _SHA), sdk_requires=">=2")
+        history = _release_row("2", _SHA)
+        catalog = Catalog(
+            sdk=None,
+            adapters={PlatformCode("tg"): replace(main, versions=(main, history))},
+            rejects=(),
+        )
+        for sdk, local, expected in (
+            ("1", "1", rows_mod.ComponentBucket.UPGRADABLE),
+            ("1", "2", rows_mod.ComponentBucket.LOCAL),
+            ("", "1", rows_mod.ComponentBucket.LOCAL),
+        ):
+            with self.subTest(sdk=sdk, local=local):
+                rows = _rows(sdk, local, catalog=catalog)
+                self.assertEqual(_adapter_row(rows).bucket, expected)
+                self.assertEqual(
+                    mod.update_targets(rows),
+                    [history]
+                    if expected == rows_mod.ComponentBucket.UPGRADABLE
+                    else [],
+                )
+
     def test_same_or_older_online_is_local(self) -> None:
         """版本相等、在线更旧或本机串读不懂都算已到位，不提示降级"""
         cases = (("0.1.0", "0.1.0"), ("0.2.0", "0.1.0"), ("最新", "0.1.0"))
@@ -322,6 +442,12 @@ class TestBucket(unittest.TestCase):
                 self.assertEqual(
                     _tg_row(local, online).bucket, rows_mod.ComponentBucket.LOCAL
                 )
+
+    def test_source_adapter_blocks_install(self) -> None:
+        row = _tg_row("0.1.0", "0.1.1", tree=True)
+        self.assertEqual(
+            mod.target_note((row,), row), PlatformMessage.SOURCE_TREE_TAKEN
+        )
 
     def test_tree_bucket_depends_on_package(self) -> None:
         """源码仓挂着且已装包即本机已有，没装包即仍算只在网络"""
@@ -392,7 +518,7 @@ class TestOrigin(unittest.TestCase):
     def _origin(self, row: rows_mod.ComponentRow) -> mod.InstallOrigin:
         """按临时目录那份件算来路"""
         with patch.object(mod, "WHEELS_DIR", self._root):
-            return mod.source_origin([row], row)
+            return mod.source_origin([_component("", _SDK, "1", ""), row], row)
 
     def test_cached_file_is_the_source(self) -> None:
         """盘上那份件指纹对得上目录即算本机已下载的件"""
@@ -491,8 +617,8 @@ class TestInstallBlocked(unittest.TestCase):
     def test_sdk_range_decides_the_adapter(self) -> None:
         """接口包低于下限、高出上限都挡，落在区间内即放行"""
         cases = (
-            (">=9.9.9", "0.1.0", "接口包太旧，新版程序才带"),
-            ("<0.0.1", "0.1.0", "接口包太新，适配器等新版"),
+            (">=9.9.9", "0.1.0", PlatformMessage.NEED_SDK_UPDATE),
+            ("<0.0.1", "0.1.0", PlatformMessage.SDK_TOO_NEW),
             (">=0.1.0,<0.2.0", "0.1.5", ""),
         )
         for spec, sdk, want in cases:
@@ -516,7 +642,7 @@ class TestInstallBlocked(unittest.TestCase):
         target = replace(self._TARGET, sdk_requires="<0.0.1")
 
         self.assertEqual(
-            mod.release_blocked(rows, row, target), "接口包太新，适配器等新版"
+            mod.release_blocked(rows, row, target), PlatformMessage.SDK_TOO_NEW
         )
         self.assertEqual(mod.release_blocked(rows, row, self._TARGET), "")
 

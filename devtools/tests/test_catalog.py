@@ -4,6 +4,7 @@
 - 平台码只认目录里写的那一值，分发名与仓名都不参与判定
 - 下载直链按独立整串收下，换 host 与换分发名互不影响
 - 整份读不出与接口包段缺失各出一条说明，不牵动其余行
+- 插件短名须与外部发行名一致，随包短名拒收，同名只留首条有效行
 - 行内版本清单逐条验形态，坏条目只丢那一条
 - 接口包区间是可选键，缺了即空串，不进必填校验
 - 老读法只看行级五键，多嵌那段不进判定
@@ -22,7 +23,7 @@ from system.profile_env import set_profile
 set_profile("tg.000000")
 
 from finshin_sdk.domain.ids import PlatformCode
-from services import adapter_catalog as catalog_mod
+from services import catalog as catalog_mod
 from skin.messages import CatalogMessage
 
 # 夹具一律合成值，线上发新版不许把用例改红
@@ -37,7 +38,15 @@ _TG_OLD_URL = (
 )
 _SHA_OLD = "2" * 64
 
-_ORDER = ("platform", "distribution", "version", "url", "sha256", "sdk_requires")
+_ORDER = (
+    "platform",
+    "plugin",
+    "distribution",
+    "version",
+    "url",
+    "sha256",
+    "sdk_requires",
+)
 _VERSION_ORDER = ("version", "url", "sha256", "sdk_requires")
 _SDK_REQUIRES = ">=0.1.0,<0.2.0"
 
@@ -57,9 +66,18 @@ _TG_FIELDS = {
 }
 
 
+_PLUGIN_FIELDS = {
+    "plugin": "demo",
+    "distribution": "finshin-plugin-demo",
+    "version": "9.9.9",
+    "url": "https://example.invalid/demo.whl",
+    "sha256": "A" * 64,
+}
+
+
 def _section(name: str, **fields: str) -> str:
     """按固定键序拼一段目录文本"""
-    header = f"[[{name}]]" if name == catalog_mod._SECTION_ADAPTER else f"[{name}]"
+    header = f"[{name}]" if name == catalog_mod._SECTION_SDK else f"[[{name}]]"
     rows = [f'{key} = "{fields[key]}"' for key in _ORDER if key in fields]
 
     return "\n".join([header] + rows)
@@ -127,6 +145,76 @@ class TestCatalogParse(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(catalog.sdk.distribution, "finshin-sdk")
         self.assertEqual(catalog.sdk.sha256, _SHA_SDK)
         self.assertEqual(catalog.adapters[PlatformCode("tg")].url, _TG_URL)
+
+        self.assertEqual(catalog.plugins, {})
+
+    def test_plugin_required_fields(self) -> None:
+        """插件缺任一必填键只拒该行"""
+        for key in _PLUGIN_FIELDS:
+            with self.subTest(key=key):
+                fields = _PLUGIN_FIELDS.copy()
+                del fields[key]
+                catalog = catalog_mod._parse(
+                    _full_text() + _section("plugin", **fields)
+                )
+                self.assertEqual(catalog.plugins, {})
+                self.assertEqual(len(catalog.rejects), 1)
+                self.assertIn(
+                    CatalogMessage.MISS_FIELD.format(field=key), catalog.rejects[0]
+                )
+                self.assertIsNotNone(catalog.sdk)
+                self.assertIn(PlatformCode("tg"), catalog.adapters)
+
+    def test_plugin_identity_and_shape(self) -> None:
+        """非表、错族、短名不符、随包保留与坏直链都拒收"""
+        cases = (
+            ({"distribution": "other"}, CatalogMessage.PLUGIN_MISMATCH),
+            ({"distribution": "finshin-adapter-demo"}, CatalogMessage.PLUGIN_MISMATCH),
+            ({"distribution": "finshin-bundled-demo"}, CatalogMessage.PLUGIN_MISMATCH),
+            ({"plugin": "other"}, CatalogMessage.PLUGIN_MISMATCH),
+            (
+                {"plugin": "help", "distribution": "finshin-plugin-help"},
+                CatalogMessage.PLUGIN_RESERVED,
+            ),
+            ({"url": "http://example.invalid"}, CatalogMessage.BAD_URL),
+        )
+        for overrides, reason in cases:
+            with self.subTest(overrides=overrides):
+                fields = _PLUGIN_FIELDS | overrides
+                catalog = catalog_mod._parse(_sdk_text() + _section("plugin", **fields))
+                self.assertEqual(catalog.plugins, {})
+                self.assertEqual(len(catalog.rejects), 1)
+                self.assertIn(
+                    reason.format(
+                        name=fields["plugin"], distribution=fields["distribution"]
+                    ),
+                    catalog.rejects[0],
+                )
+        catalog = catalog_mod._parse("plugin = [1]\n" + _sdk_text())
+        self.assertEqual(catalog.rejects, (CatalogMessage.PLUGIN_NOT_A_ROW,))
+
+    def test_plugin_first_valid_row_and_versions(self) -> None:
+        """坏行不占短名，坏版与重复版不挤掉有效版本"""
+        text = (
+            _sdk_text()
+            + _section("plugin", **dict(_PLUGIN_FIELDS, sha256="bad"))
+            + "\n"
+        )
+        text += _section("plugin", **_PLUGIN_FIELDS)
+        text += _version_block(
+            "plugin", _PLUGIN_FIELDS, _older(sha256="bad"), _older(), _older()
+        )
+        text += _section("plugin", **dict(_PLUGIN_FIELDS, version="1.0.0"))
+        catalog = catalog_mod._parse(text)
+        self.assertEqual(len(catalog.rejects), 2)
+        self.assertIn(CatalogMessage.BAD_SHA, catalog.rejects[0])
+        self.assertEqual(
+            catalog.rejects[1], CatalogMessage.PLUGIN_DUP.format(name="demo")
+        )
+        row = catalog.plugins["demo"]
+        self.assertEqual(row.sha256, "a" * 64)
+        self.assertEqual(row.sdk_requires, "")
+        self.assertEqual([item.version for item in row.versions], ["9.9.9", "8.8.8"])
 
     async def test_sdk_requires_read(self) -> None:
         """适配器行读到接口包区间，接口包段没写这一键即空串"""

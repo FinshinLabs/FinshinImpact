@@ -18,11 +18,12 @@ from finshin_sdk import (
     ADAPTER_KIND,
     PROJECT_MANIFEST_FILE,
     PROJECT_NAME_PATTERN,
+    SDK_DISTRIBUTION,
 )
 from finshin_sdk.domain import ADAPTER_ENTRY_ATTR, ADAPTER_ENTRY_GROUP
 from finshin_sdk.domain.ids import PlatformCode
 from finshin_sdk.dto import AdapterManifestDTO
-from system.distributions import SDK_DISTRIBUTION, requires_of
+from system.distributions import requires_of
 from system.profile_env import ROOT_DIR
 from system.toml_read import read_toml
 from system.tool_settings import declared_dependencies

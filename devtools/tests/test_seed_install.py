@@ -1,5 +1,6 @@
 """随包 wheel 补装判定的单元测试
 
+- 发行件名与版本从文件名读取，段数低于下限交出空串，下划线还原为连字符
 - 本机已装高于待装那版即不进装单，同版本照装，接口件不压新版
 - 内置件本机更高也照装，同版本才留在装单外
 - 免装指纹里记发行件名、版本与指纹，接口包与内置件各一行
@@ -17,6 +18,7 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "packaging"))
 
 from launch import runtime as mod
+from pack_spec import wheel_name_parts
 
 from system.digest import file_digest
 
@@ -33,6 +35,20 @@ def _seed(root: Path, *names: str) -> Path:
     for name in names:
         (seed / name).write_bytes(name.encode())
     return seed
+
+
+class TestWheelNameParts(unittest.TestCase):
+    """发行件名与版本解析"""
+
+    def test_minimum_parts_and_normalization(self) -> None:
+        """按段数下限筛选文件名并将发行件名中的下划线还原为连字符"""
+        expected = ("finshin-sdk", "0.1.0")
+        self.assertEqual(wheel_name_parts("finshin_sdk"), ("", ""))
+        self.assertEqual(wheel_name_parts("finshin_sdk-0.1.0"), expected)
+        self.assertEqual(
+            wheel_name_parts("finshin_sdk-0.1.0-py3-any.whl", min_parts=5), ("", "")
+        )
+        self.assertEqual(wheel_name_parts(_WHEEL, min_parts=5), expected)
 
 
 class TestAlreadyEnough(unittest.TestCase):

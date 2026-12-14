@@ -107,12 +107,7 @@ def register_plugins(
     for manifest in manifests:
         bundled = manifest.bundled
         try:
-            plugin = _LOADED.get(manifest.name)
-            if plugin is None:
-                plugin = _load_plugin(manifest)
-                _LOADED[manifest.name] = plugin
-            if bundled and _bundled_tools is not None:
-                plugin.bind_bundled_tools(_bundled_tools)
+            plugin = plugin_instance(manifest)
             bind_plugin_config(manifest, plugin)
             contract = _collect(plugin)
             routes = _checked_routes(contract.routes)
@@ -164,13 +159,25 @@ def register_plugins(
     return report, tuple(backgrounds), tuple(handlers), tuple(subscriptions)
 
 
+def plugin_instance(manifest: PluginManifestDTO) -> BasePlugin:
+    """取已装实例，没有就按清单导入一只
+
+    - 随包插件顺手绑上宿主注入件，交 contract 前就能取到
+    """
+    plugin = _LOADED.get(manifest.name)
+    if plugin is None:
+        plugin = _load_plugin(manifest)
+        _LOADED[manifest.name] = plugin
+    if manifest.bundled and _bundled_tools is not None:
+        plugin.bind_bundled_tools(_bundled_tools)
+    return plugin
+
+
 def bind_plugin_config(
     manifest: PluginManifestDTO, plugin: BasePlugin | None = None
 ) -> BasePlugin:
     """把当前来源视图交给运行中的插件实例"""
-    bound = plugin or _LOADED.get(manifest.name)
-    if bound is None:
-        bound = _load_plugin(manifest)
+    bound = plugin or plugin_instance(manifest)
     source = source_identity(SourceKind.PLUGIN, manifest.name)
     bound.bind_config(config_view(source, plugin_code_dir(manifest)))
     _LOADED[manifest.name] = bound

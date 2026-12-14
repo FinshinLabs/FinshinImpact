@@ -1,176 +1,65 @@
 """平台组件面板
 
-- 开窗先出等待读数并按秒正计时，在线目录取到才按三档摆读数
-- 面板只摆读数与发起动作
-- 取数失败只在屏上留一行原因，装卸才走进度窗
+- 已装与未装按组展示，一键更新按完整清单执行
 """
 
-import time
-
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QCloseEvent
-from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QWidget
 
-from services.adapter_catalog import Catalog
-from services.env_setup.platform_rows import (
-    ComponentBucket,
-    ComponentRow,
-    component_rows,
-)
+from services.env_setup.platform_rows import ComponentBucket, component_rows
 from services.env_setup.platform_state import update_targets
 from skin.messages import PlatformMessage
-from skin.qss import build_platform_dialog_qss
-from skin.theme import GLOBAL, PLATFORM_DIALOG, ButtonStyle, ObjectName
+from skin.theme import PLATFORM_DIALOG, ButtonStyle
 
-from .._lifecycle import Ticker, ensure_app
-from .._primitives import (
-    BaseDialog,
-    clear_layout,
-    make_button,
-    make_scroller,
-    set_margins,
-)
-from ._catalog_task import CatalogTask
-from ._platform_block import ComponentBlock
+from .._lifecycle import ensure_app
+from .._primitives import SearchRow, make_button, set_margins
+from ._catalog_dialog import CatalogDialog
+from ._platform_block import add_component
 from ._platform_flow import install_flow
-from ._platform_text import elapsed_seconds
-from ._tasks import retain_until_finished
-
-# 三档的先后次序与段名
-_SECTIONS = (
-    (ComponentBucket.LOCAL, PlatformMessage.HEAD_LOCAL),
-    (ComponentBucket.UPGRADABLE, PlatformMessage.HEAD_UPGRADABLE),
-    (ComponentBucket.ONLINE, PlatformMessage.HEAD_ONLINE),
-)
+from ._platform_text import name_text
 
 
-class _PlatformDialog(BaseDialog):
-    """平台组件面板
-
-    - 动作按钮就地起装卸，跑完按最新读数重灌
-    - 在线目录缺位时只出本机已有那一档
-    """
+class _PlatformDialog(CatalogDialog):
+    """平台组件面板"""
 
     def __init__(self, parent: QWidget | None = None) -> None:
-        super().__init__(parent, PLATFORM_DIALOG.title)
-        self._catalog: Catalog | None = None
-        self._note = ""
-        self._reading = True
-        self._start = time.monotonic()
-        self._wait_label: QLabel | None = None
-        self.setStyleSheet(build_platform_dialog_qss())
-
-        layout = QVBoxLayout(self)
-        set_margins(layout, PLATFORM_DIALOG.pad)
-        layout.setSpacing(PLATFORM_DIALOG.spacing)
-
-        # 组件块逐只往下堆，读不完的部分交给滚动条接住
-        self._body = QVBoxLayout()
-        host = QWidget(parent=self)
-        host.setLayout(self._body)
-        layout.addWidget(make_scroller(host), 1)
-
-        self._all = make_button(PlatformMessage.BTN_UPDATE_ALL, ButtonStyle.PRIMARY)
-        self._all.clicked.connect(
-            lambda: install_flow(self._render, update_targets(self._rows()))
+        super().__init__(
+            parent,
+            PLATFORM_DIALOG.title,
+            (PlatformMessage.NAME, PlatformMessage.LABEL_VERSION),
+            placeholder=PlatformMessage.SEARCH_PLACEHOLDER,
         )
-        layout.addWidget(self._all, alignment=Qt.AlignmentFlag.AlignCenter)
-
+        set_margins(self.body, PLATFORM_DIALOG.pad)
+        self.body.setSpacing(PLATFORM_DIALOG.spacing)
+        self._all = make_button(PlatformMessage.BTN_UPDATE_ALL, ButtonStyle.PRIMARY)
+        self._all.clicked.connect(self._update_all)
+        self.body.addWidget(self._all, alignment=Qt.AlignmentFlag.AlignCenter)
+        self._all.hide()
         self.setFixedSize(PLATFORM_DIALOG.width, PLATFORM_DIALOG.height)
-        self._render()
 
-        self._ticker = Ticker(self, GLOBAL.tick_ms, self._advance)
-        self._ticker.start()
+    def _update_all(self) -> None:
+        """按当前环境重新核对整批目标"""
+        install_flow(self.refresh_rows, update_targets(component_rows(self.catalog)))
 
-        self._task = CatalogTask()
-        self._task.reported.connect(self._on_reported)
-        self._task.start()
-
-    def _advance(self) -> None:
-        """等待读数跳秒"""
-        if not self._reading:
-            self._ticker.stop()
-            return
-        if self._wait_label is not None:
-            self._wait_label.setText(self._waiting_text())
-
-    def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
-        """关窗时取数未回则把线程交给模块级集合持有"""
-        if self._task.isRunning():
-            retain_until_finished(self._task)
-        super().closeEvent(event)
-
-    def _on_reported(self, catalog: Catalog | None, note: str) -> None:
-        """取数回来后重灌读数
-
-        - 同时停掉正计时，目录与失败原因各摆一处
-        """
-        self._catalog = catalog
-        self._note = note
-        self._reading = False
-        self._ticker.stop()
-        self._render()
-
-    def _rows(self) -> tuple[ComponentRow, ...]:
-        """当前读数"""
-        return component_rows(self._catalog)
-
-    def _waiting_text(self) -> str:
-        """等待读数正文
-
-        - 带起窗至今的秒数
-        - 取数期间正文只出这一行
-        """
-        return PlatformMessage.WAIT_CATALOG.format(seconds=elapsed_seconds(self._start))
-
-    def _render(self) -> None:
-        """按三档重建组件块
-
-        - 段内没行即整段不出
-        - 失败原因行与拒收条目照样摆出
-        - 没有可更新项即藏掉全部更新按钮
-        """
-        self._clear_body()
-        self._all.setVisible(False)
-        if self._reading:
-            self._wait_label = QLabel(self._waiting_text(), parent=self)
-            self._body.addWidget(self._wait_label)
-            self._body.addStretch()
-            return
-
-        rows = self._rows()
-        if self._note:
-            self._body.addWidget(QLabel(self._note, parent=self))
-
-        for bucket, text in _SECTIONS:
-            block = [row for row in rows if row.bucket == bucket]
-            if not block:
-                continue
-            head = QLabel(text, parent=self)
-            head.setObjectName(ObjectName.PLATFORM_SECTION)
-            self._body.addWidget(head)
-            for row in block:
-                self._body.addWidget(ComponentBlock(self, row, rows, self._render))
-
-        rejects = () if self._catalog is None else self._catalog.rejects
-        if rejects:
-            self._body.addWidget(QLabel(PlatformMessage.REJECTS_HEAD, parent=self))
-            for note in rejects:
-                self._body.addWidget(QLabel(note, parent=self))
-
-        self._all.setVisible(bool(update_targets(rows)))
-        self._body.addStretch()
-
-    def _clear_body(self) -> None:
-        """丢掉等待读数的引用再拆控件"""
-        self._wait_label = None
-        clear_layout(self._body)
+    def populate(self) -> None:
+        """列出接口包及各适配器"""
+        self.search.clear()
+        rows = component_rows(self.catalog)
+        for row in rows:
+            name = name_text(row)
+            widget = SearchRow(name)
+            version = add_component(self, widget, row, rows)
+            self.search.add_row(
+                widget,
+                {PlatformMessage.NAME: name, PlatformMessage.LABEL_VERSION: version},
+                installed=bool(row.installed),
+            )
+        self._all.setVisible(
+            any(row.bucket == ComponentBucket.UPGRADABLE for row in rows)
+        )
 
 
 def open_platform_dialog(parent: QWidget | None = None) -> None:
-    """打开平台组件面板
-
-    - 在线目录在窗内后台取
-    """
+    """打开平台组件面板"""
     ensure_app()
     _PlatformDialog(parent).exec()

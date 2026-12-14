@@ -14,7 +14,7 @@ from typing import Any
 
 import net_channel
 import pack_spec
-from pack_spec import PROJECT_MANIFEST_FILE
+from pack_spec import PROJECT_MANIFEST_FILE, wheel_name_parts
 
 from finshin_sdk import BUNDLED_KIND, PROJECT_NAME_PATTERN, SDK_DISTRIBUTION
 
@@ -22,7 +22,7 @@ _TIMEOUT = 20.0  # 单次请求超时 20 秒
 _PER_PAGE = 100  # 列仓与列 release 的单页条数
 _RELEASE_MAX_PAGES = 10  # 翻页保护，与本体版本比对那侧同值，两处改名必须同步
 _ACCEPT = "application/vnd.github+json"  # 取件要的响应格式
-_WHEEL_PARTS = 5  # wheel 文件名的段数，版本是第二段
+_WHEEL_PARTS = 5  # 完整 wheel 文件名的最少段数
 
 # 目录行与版本条目的键位，与本体读目录那侧同值，两处改名必须同步
 KEY_PLATFORM = "platform"
@@ -155,6 +155,8 @@ def _sdk_requires(data: dict[str, Any] | None) -> str:
 
     - 只认以接口包分发名开头的那一条，包名之后剩下的约束串原样交出
     - 附加功能名与 `;` 之后的环境条件不算版本要求
+    - 发布环境只装接口包，导入不到宿主包，同一算法在宿主侧另留副本
+    - 宿主副本见 `system.distributions.requires_of`，两处改动须同步
     """
     project = (data or {}).get(_DECL_PROJECT)
     pins = project.get(_DECL_DEPENDENCIES) if isinstance(project, dict) else None
@@ -193,12 +195,6 @@ def _wheel_of(release: dict[str, Any], distribution: str) -> tuple[str, str, str
     return "", "", ""
 
 
-def _version_in_name(name: str) -> str:
-    """取 wheel 文件名第二段版本号，段数不对交出空串"""
-    parts = name.split("-")
-    return parts[1] if len(parts) >= _WHEEL_PARTS else ""
-
-
 def _versions(
     name: str, distribution: str, newest_tag: str, newest: dict[str, Any]
 ) -> list[dict[str, Any]]:
@@ -232,7 +228,7 @@ def _older_row(
     - 适配器与插件回读这一版的声明取接口包版本要求，读不出就少这一个键
     """
     asset, url, sha256 = _wheel_of(release, distribution)
-    version = _version_in_name(asset)
+    version = wheel_name_parts(asset, min_parts=_WHEEL_PARTS)[1]
     if not version:
         return None
 

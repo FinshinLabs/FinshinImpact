@@ -19,7 +19,7 @@ from system.digest import file_digest
 from system.links import mirror_sources
 from utils.network import GitClient
 
-from ..adapter_catalog import ReleaseRow
+from ..catalog import ReleaseRow
 
 # wheel 附件名后缀，与生成侧同值，两处改名必须同步
 _WHEEL_SUFFIX = ".whl"

@@ -1,33 +1,38 @@
-"""平台组件的装与挡
+"""组件版本与安装判定
 
-- 一键更新的那批只收在线比本机新、且目标版挡装判据放行的行
-- 适配器要接口包已在本机，且落在要装那一版声明的要求之内
-- 接口包要求那一行的说法按本机接口包版本定
-- 版本窗逐版只报本机状态，挡不挡由同一条判据现算
+- 发布最高与兼容最高都按有效版本号取值
+- 批量更新只收已装且可升的适配器
+- 版本窗保留逐版来路与挡装原因
 """
 
-from collections.abc import Sequence
+from __future__ import annotations
+
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import TYPE_CHECKING
 
+from finshin_sdk import SDK_DISTRIBUTION
 from skin.messages import PlatformMessage
-from system.distributions import SDK_DISTRIBUTION, installed_version
-from system.versions import over_ceiling, requires_met
+from system.distributions import installed_version
+from system.versions import (
+    is_upgrade,
+    over_ceiling,
+    requires_met,
+    same_version,
+    version_number,
+)
 
-from ..adapter_catalog import ReleaseRow
+from ..catalog import ReleaseRow
 from ._wheel_fetch import is_cached
-from .platform_rows import ComponentBucket, ComponentRow, ComponentSource
 from .toolchain import WHEELS_DIR
+
+if TYPE_CHECKING:
+    from .platform_rows import ComponentRow
 
 
 class InstallOrigin(StrEnum):
-    """一行摆的内容从哪儿取到
-
-    - WHEEL 盘上那份件指纹对得上目录，装它不联网
-    - CATALOG 只有在线目录的直链，装它要走网络
-    - TREE 没有目录行，只有挂载的源码仓在场
-    - NONE 本机既没有目录行也没有源码仓
-    """
+    """目标版的取件来路"""
 
     WHEEL = "wheel"
     CATALOG = "catalog"
@@ -36,12 +41,7 @@ class InstallOrigin(StrEnum):
 
 
 class VersionState(StrEnum):
-    """一版在本机的状态
-
-    - CURRENT 环境里就是这一版
-    - LOCAL 盘上那份件指纹核过，装它从本机取
-    - NETWORK 盘上没有这一版，只能从网络装
-    """
+    """一版在本机的状态"""
 
     CURRENT = "current"
     LOCAL = "local"
@@ -52,119 +52,174 @@ class VersionState(StrEnum):
 class VersionEntry:
     """版本窗里一版的读数
 
-    - state 按环境里是不是这一版、盘上那份件核没核到指纹定
+    - blocked 非空时只能查看
     """
 
     release: ReleaseRow
     state: VersionState
+    blocked: str
 
 
-def update_targets(rows: Sequence[ComponentRow]) -> list[ReleaseRow]:
-    """一键更新的那批目录行
+def _versions(row: ComponentRow) -> tuple[ReleaseRow, ...]:
+    """以目录主行为首的版本清单"""
+    release = row.release
+    if release is None:
+        return ()
 
-    - 只收在线比本机新的
-    - 本机没装过的不进这一批
-    - 目标版挡装判据不放行的不进这一批
+    return release.versions or (release,)
+
+
+def _highest(releases: Iterable[ReleaseRow]) -> ReleaseRow | None:
+    """有效版本号最高的发行件
+
+    - 同号留先读到的那一版
     """
-    targets: list[ReleaseRow] = []
-    for row in rows:
-        if row.bucket != ComponentBucket.UPGRADABLE:
-            continue
-        target = update_target(rows, row)
-        if target is not None and not release_blocked(rows, row, target):
-            targets.append(target)
+    best = None
+    highest = None
+    for release in releases:
+        number = version_number(release.version)
+        if number is not None and (highest is None or number > highest):
+            highest = number
+            best = release
 
-    return targets
+    return best
+
+
+def latest_release(row: ComponentRow) -> ReleaseRow | None:
+    """发布版本号最高的发行件"""
+    return _highest(_versions(row))
 
 
 def update_target(rows: Sequence[ComponentRow], row: ComponentRow) -> ReleaseRow | None:
-    """这一行该装的那一版
+    """本机兼容的最高版本
 
-    - 接口包那行只报读数，交出 None
-    - 适配器那行取目录最新一版
+    - 当前版和旧版也参与比较
+    - 接口包只报发布读数
     """
     if not row.platform:
         return None
 
-    return row.release
+    return _highest(
+        item for item in _versions(row) if not release_blocked(rows, row, item)
+    )
+
+
+def upgrade_target(
+    rows: Sequence[ComponentRow], row: ComponentRow
+) -> ReleaseRow | None:
+    """已装组件可自动升级到的版本"""
+    if not row.installed:
+        return None
+    target = update_target(rows, row)
+    if target is not None and is_upgrade(row.installed, target.version) is True:
+        return target
+
+    return None
+
+
+def update_targets(rows: Sequence[ComponentRow]) -> list[ReleaseRow]:
+    """批量更新的适配器发行件"""
+    return [
+        target
+        for row in rows
+        if not row.plugin and (target := upgrade_target(rows, row)) is not None
+    ]
+
+
+def target_note(rows: Sequence[ComponentRow], row: ComponentRow) -> str:
+    """没有兼容版本的原因
+
+    - 各版原因不同时只报无匹配
+    - 无目录与只读接口包不报冲突
+    """
+    if not row.platform or row.release is None:
+        return ""
+    reasons = {release_blocked(rows, row, item) for item in _versions(row)}
+    if "" in reasons:
+        return ""
+
+    return reasons.pop() if len(reasons) == 1 else PlatformMessage.NO_MATCH
 
 
 def release_blocked(
     rows: Sequence[ComponentRow], row: ComponentRow, release: ReleaseRow
 ) -> str:
-    """适配器这一版的挡装理由
+    """指定版本的挡装原因
 
-    - 能装交出空串
-    - 要接口包已在本机，且落在要装那一版声明的要求之内
-    - 那一版没写要求即按本机已装适配器的声明判
-    - 版本串读不懂算没到位
+    - 适配器缺要求时回落本机声明，插件只认该版声明
+    - 源码插件与源码覆盖的已装适配器不改装
     """
-    sdk = next((item for item in rows if not item.platform), None)
-    if sdk is None or not sdk.installed:
+    if version_number(release.version) is None:
+        return PlatformMessage.INVALID_VERSION
+    if not row.platform:
+        return ""
+    if row.source_protected:
+        return (
+            PlatformMessage.SOURCE_PLUGIN
+            if row.plugin
+            else PlatformMessage.SOURCE_TREE_TAKEN
+        )
+    if row.plugin and not release.sdk_requires.strip():
+        return PlatformMessage.INCOMPLETE
+    actual = next((item.installed for item in rows if not item.platform), "")
+    if not actual:
         return PlatformMessage.NEED_SDK_INSTALL
     requires = release.sdk_requires or row.requires
-    if requires_met(sdk.installed, requires):
+    met = requires_met(actual, requires)
+    if met is None:
+        return PlatformMessage.INCOMPLETE
+    if met:
         return ""
-    if over_ceiling(sdk.installed, requires):
+    if over_ceiling(actual, requires):
         return PlatformMessage.SDK_TOO_NEW
 
     return PlatformMessage.NEED_SDK_UPDATE
 
 
 def source_origin(rows: Sequence[ComponentRow], row: ComponentRow) -> InstallOrigin:
-    """一行内容的来路
-
-    - 按该装的那一版的件在不在盘上定
-    - 没有该装的那一版时，源码仓挂着只说明声明读得到
-    """
+    """兼容最高版的取件来路"""
     target = update_target(rows, row)
     if target is None:
-        in_tree = row.source in (
-            ComponentSource.TREE_INSTALLED,
-            ComponentSource.TREE_ONLY,
-        )
-        return InstallOrigin.TREE if in_tree else InstallOrigin.NONE
+        return InstallOrigin.TREE if row.in_tree else InstallOrigin.NONE
     if is_cached(target, WHEELS_DIR):
         return InstallOrigin.WHEEL
 
     return InstallOrigin.CATALOG
 
 
-def version_entries(row: ComponentRow) -> tuple[VersionEntry, ...]:
-    """版本窗里逐版的读数
+def version_entries(
+    rows: Sequence[ComponentRow], row: ComponentRow
+) -> tuple[VersionEntry, ...]:
+    """版本窗的逐版读数与挡装原因"""
+    entries: list[VersionEntry] = []
+    for item in _versions(row):
+        state = _version_state(item, row)
+        blocked = (
+            PlatformMessage.VERSION_CURRENT
+            if state == VersionState.CURRENT
+            else release_blocked(rows, row, item)
+        )
+        entries.append(VersionEntry(item, state, blocked))
 
-    - 没有目录行即没有清单可列
-    - 逐版按本机环境与盘上那份件定
-    """
-    if row.release is None:
-        return ()
-
-    return tuple(
-        VersionEntry(release=item, state=_version_state(item, row))
-        for item in row.release.versions
-    )
+    return tuple(entries)
 
 
 def _version_state(item: ReleaseRow, row: ComponentRow) -> VersionState:
     """一版在本机的状态
 
-    - 环境里就是这一版优先于盘上那份件
+    - 接口包只读，不查安装缓存
     """
-    if row.installed and item.version == row.installed:
+    if same_version(item.version, row.installed):
         return VersionState.CURRENT
-    if is_cached(item, WHEELS_DIR):
+    if row.platform and is_cached(item, WHEELS_DIR):
         return VersionState.LOCAL
 
     return VersionState.NETWORK
 
 
 def deps_text(row: ComponentRow) -> str:
-    """接口包要求那一行的正文
-
-    - 说法按本机接口包版本定
-    - 本机没在场的行没有要求可报
-    """
-    if row.source == ComponentSource.NONE:
+    """本机在场适配器声明的接口包要求，只挂源码仓的行也算"""
+    if row.plugin or not (row.installed or row.in_tree):
         return ""
     if not row.requires:
         return PlatformMessage.REQUIRES_NONE

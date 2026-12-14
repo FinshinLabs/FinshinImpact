@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 import zipfile
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -20,8 +21,9 @@ from system.profile_env import set_profile
 set_profile("tg.000000")
 
 from finshin_sdk.domain.ids import PlatformCode
-from services.adapter_catalog import ReleaseRow
 from services.adapter_manifest import InstalledAdapter
+from services.catalog import ReleaseRow
+from services.env_setup import _wheel_install as wheel_mod
 from services.env_setup import platform_apply as mod
 
 _ADAPTER = "finshin-adapter-tg"
@@ -126,9 +128,49 @@ class TestSdkGap(unittest.TestCase):
                         mod._sdk_gap(self._release(), self._wheel(requires)), ""
                     )
 
+    def test_plugin_requires_matching_metadata(self) -> None:
+        """插件两边都要有要求，子句调序不算冲突"""
+        release = replace(
+            self._release(), distribution="finshin-plugin-demo", sdk_requires="<2,>=1"
+        )
+        with patch.object(mod, "installed_version", return_value="1.5"):
+            for requires in ("", ">=1", ">=1,<3", "坏"):
+                with self.subTest(requires=requires):
+                    self.assertIn(
+                        mod.PlatformMessage.INCOMPLETE,
+                        mod._sdk_gap(release, self._wheel(requires)),
+                    )
+            wheel = self._wheel(">=1,<2")
+            self.assertEqual(mod._sdk_gap(release, wheel), "")
+            self.assertTrue(mod._sdk_gap(replace(release, sdk_requires=""), wheel))
+            self.assertTrue(
+                mod._sdk_gap(replace(release, sdk_requires=""), self._wheel(""))
+            )
+
+    def test_adapter_declared_requirement_checked(self) -> None:
+        """适配器目录写明要求时实物不能缺失或改写"""
+        release = replace(self._release(), sdk_requires=">=1")
+        with patch.object(mod, "installed_version", return_value="2"):
+            for requires in ("", ">=2"):
+                self.assertTrue(mod._sdk_gap(release, self._wheel(requires)))
+
 
 class TestApplyUpdates(unittest.IsolatedAsyncioTestCase):
     """取件之后先验接口包要求再交装机"""
+
+    def test_installed_version_equivalence(self) -> None:
+        """复核实装版本接受等价写法，不接受错版或坏版本"""
+        item = wheel_mod.WheelFile(_ADAPTER, "1.0", Path("demo.whl"))
+        with (
+            patch.object(wheel_mod, "dev_mode", return_value=False),
+            patch.object(wheel_mod, "with_index_retry", return_value=(0, False)),
+            patch.object(
+                wheel_mod, "installed_version", side_effect=["1.0.0", "2", "坏"]
+            ),
+        ):
+            self.assertEqual(wheel_mod.install_releases([item]), [])
+            self.assertTrue(wheel_mod.install_releases([item]))
+            self.assertTrue(wheel_mod.install_releases([item]))
 
     async def test_gapped_release_not_installed(self) -> None:
         """接口包不满足的那只不进装机那批，只交一句说明"""

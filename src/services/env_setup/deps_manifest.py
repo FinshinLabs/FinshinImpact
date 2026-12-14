@@ -10,7 +10,7 @@ from typing import Any
 
 from finshin_sdk.contracts import PluginManifestDTO
 from system.digest import lines_digest
-from system.plugin_manifest import load_plugin_manifests
+from system.plugin_manifest import display_name, load_plugin_manifests
 from system.plugin_state import StateKeys, load_instance_catalog, state_path_of
 
 # 依赖 pin 串顶层包名截断符，"playwright>=1.40" 切出 "playwright"
@@ -45,10 +45,9 @@ def _sort_key(manifest: PluginManifestDTO) -> tuple[Any, ...]:
     """拼面板行序的排序键
 
     - 先按是否随包分两组，组内按显示名的拼音序
-    - 显示名取标题，没填标题时退化成插件短名
     - 拼音相同再比显示名整串，仍相同比插件短名
     """
-    display = manifest.declaration.title or manifest.name
+    display = display_name(manifest)
     return (
         not manifest.bundled,
         _pinyin_key(display),

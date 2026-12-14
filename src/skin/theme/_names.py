@@ -30,6 +30,3 @@ class ObjectName(StrEnum):
     LAUNCH_NOTE = "launch_note"
     ROW_BUNDLED_MARK = "row_bundled_mark"
     PROGRESS_LOG = "progress_log"
-    PLATFORM_SECTION = "platform_section"
-    PLATFORM_BLOCK = "platform_block"
-    PLATFORM_NAME = "platform_name"

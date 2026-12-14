@@ -9,6 +9,7 @@ from ._manifest import (
 )
 from ._register import (
     bind_plugin_config as bind_plugin_config,
+    plugin_instance as plugin_instance,
     register_plugins as register_plugins,
     set_bundled_tools as set_bundled_tools,
 )

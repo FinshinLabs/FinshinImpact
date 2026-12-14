@@ -10,6 +10,28 @@ from packaging.version import InvalidVersion, Version
 _CEILING_OPS = ("<", "<=")
 
 
+def version_number(text: str) -> Version | None:
+    """可排序的版本号"""
+    try:
+        return Version(text)
+    except InvalidVersion:
+        return None
+
+
+def same_version(left: str, right: str) -> bool:
+    """两边是否为同一有效版本"""
+    number = version_number(left)
+    return number is not None and number == version_number(right)
+
+
+def same_requires(left: str, right: str) -> bool:
+    """两份有效要求是否声明同一组约束"""
+    try:
+        return SpecifierSet(left) == SpecifierSet(right)
+    except InvalidSpecifier:
+        return False
+
+
 def is_upgrade(local: str, remote: str) -> bool | None:
     """在线版本是否比本机新
 
