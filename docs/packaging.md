@@ -16,7 +16,8 @@ FinshinImpact\
 ```
 
 - 首启按指定版本取接口包并核指纹，准备运行环境、迁移旧配置后拉起主程序，插件依赖与浏览器内核由引导层在启动前按需安装，不在首装链路。
-- 旧配置迁移按形状判定，写回前留 `config.toml.bak`（已有则不覆盖），单份失败只跳过。
+- 接口包版本与取件地址来自 `pyproject.toml` 的 `[tool.finshin-impact]`：`sdk-version` 钉版本，`github-base` 是仓内相对下载路径的官方根，`github-mirrors` 是发行件下载镜像序列。版本与指纹记在本机标记里，下次启动比对，缺版或指纹不符即重取。
+- 配置备份与迁移失败时的处理见 [执行顺序与失败](development-migration.md#执行顺序与失败)。
 
 ### 升级换源码与启动器
 
@@ -59,6 +60,7 @@ python packaging\build.py
 
 ## 子仓构建
 
+- 作者该怎样组织包根见 [插件作者](development-plugin.md#插件目录与基类) 与 [适配器作者](development-adapter.md#包根形状)，本节只写构建后 wheel 必须包含什么。
 - 子仓挂载见 [挂载子仓](development.md#挂载子仓)，版本号与附件要求见 [子仓供件](release-workflow.md#子仓供件)。
 
 ```powershell
@@ -73,11 +75,11 @@ uv build finshin/plugin/demo --wheel
 ```
 
 - 适配器产物名形如 `finshin_adapter_tg-<版本>-py3-none-any.whl`，构建只核 `pyproject.toml` 钉死的接口包版本能走镜像从 GitHub release 取到且指纹一致，不把 wheel 打进发布包。
-- 有 `src/migration/` 的适配器，`pyproject.toml` 的 `packages` 列出 `<包名>.migration`，点号版本目录按带引号的包数据键收进 wheel，装了要能看到 `<包名>/migration/<版本>/__init__.py`。
+- 子仓用 `package-dir` 把导入包名映射到 `src`。普通子包自动进 wheel，不在 `packages` 里单列。插件与适配器的点号版本目录需要另按包数据收录，例如在 `[tool.setuptools.package-data]` 下写 `"finshin_adapter_tg.migration" = ["0.4.0/*.py"]`。
 - 宿主发布包按 `src` 整树拷贝，`src/migration/` 与执行器一并带上，不单独打 wheel。
 - 插件产物名形如 `finshin_plugin_demo-<版本>-py3-none-any.whl`，模板随包进 `assets/`，测试目录不进 wheel。
 - 插件 wheel 必须含 `<包名>/entry.py` 与 `<包名>/declaration.py`，包名由项目名连字符换下划线推出，缺任一不发。内置件由发布构建逐只开包核入口与声明，有迁移目录时另核登记表与每个登记版本门面。
-- 有 `src/migration/` 的插件，wheel 还须含 `<包名>/migration/__init__.py` 与每个登记版本目录的 `__init__.py`，点号版本目录按包数据收进 wheel。
+- 有 `src/migration/` 的插件和适配器，wheel 还须含 `<包名>/migration/__init__.py` 与每个登记版本目录的 `__init__.py`。
 
 ## 在线目录
 
@@ -85,7 +87,11 @@ uv build finshin/plugin/demo --wheel
 python packaging/gen_catalog.py <输出路径>
 ```
 - 账号取自 `GITHUB_REPOSITORY`，发布与刷新时机见 [子仓供件](release-workflow.md#子仓供件)。
-- 接口包写 `[sdk]` 段，适配器与插件各写 `[[adapter]]`、`[[plugin]]` 段，三段合成一份目录。
+- 在线目录是单个 `finshin.toml` 文件。接口包写 `[sdk]`，适配器按平台码写 `[[adapter]]`，外部插件按短名写 `[[plugin]]`。
+- 每项列出分发名、最新版本、完整下载地址与 SHA-256 指纹。版本清单按新版在前排列，每版各带地址与指纹。没有版本清单时只认当前一版。
+- 只收正式发布的版本，排除草稿与预发布版。旧版版本号取自 wheel 文件名，缺少指纹的旧版不列入清单。
+- 接口包要求写在各版的 `sdk_requires`。适配器可以不写，插件必须在目录与 wheel 元数据两处都写。安装时，目录声明的区间必须与 wheel 一致。
+- 外部插件短名必须与分发名尾段一致，不得占用随包插件名。重复短名只收第一条有效记录。
 
 ## 构建缓存
 

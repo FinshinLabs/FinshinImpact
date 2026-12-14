@@ -1,20 +1,19 @@
 # 测试
 
-用例分三处：本体在 `devtools/tests/`，各平台适配器随子仓带在 `finshin/adapter/<平台>/tests/`，接口包在 `finshin/sdk/tests/` 单独跑，一份文件对一个主题，命名 `test_<主题>.py`。
+本体用例放在 `devtools/tests/`，子仓用例放在各仓的 `tests/`。一份文件对应一个主题，命名为 `test_<主题>.py`。
 条文见 [代码规范](coding-style.md)，静态检查见 [规范扫描器](style-checker.md)，发布前检查顺序见 [发布工作流](release-workflow.md#五项闸门提交与发布前跑齐)。
 
 ## 跑法
 
 ```powershell
-# 跑本体与各平台适配器
-python -m pytest
+# 在主仓根目录跑本体与已挂载子仓
+.venv\Scripts\python.exe -m pytest
 
 # 只跑一组，逐条列用例名
-python -m pytest devtools/tests/test_grant_access.py -v
+.venv\Scripts\python.exe -m pytest devtools/tests/test_public_pieces.py -v
 ```
 
-- 项目根一条命令跑完本体、接口包与各平台适配器，单独跑接口包用例用 `python -m pytest finshin/sdk/tests`。
-- 收集范围写在 `pytest.ini` 的 `testpaths`，列出 `devtools/tests` 与整棵 `finshin` 挂载根：sdk、各平台适配器、bundled 与 plugin 下的用例都随挂载自动收到，没挂载时少收也不报错。
+`pytest.ini` 的 `testpaths` 包含 `devtools/tests` 和整个 `finshin` 挂载目录。接口包、适配器、随包插件和外部插件的测例都随挂载收集。只测某个子仓时，在命令末尾指定该仓的 `tests/` 路径。修改子仓源码后先按 [挂载子仓](development.md#挂载子仓) 重装。
 
 ## 文件规矩
 
