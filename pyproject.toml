@@ -31,6 +31,7 @@ uv-index-urls = [
     "https://pypi.tuna.tsinghua.edu.cn/simple",
 ]
 uv-cache-dir = "uv-cache"
+github-base = "https://github.com/"
 github-mirrors = [
     "https://gh-proxy.com/",
     "https://ghproxy.net/",

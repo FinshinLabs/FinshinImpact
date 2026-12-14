@@ -7,7 +7,6 @@
 - 每个源的坏法各记一句，合进一条点名到发行件的说明
 """
 
-import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -20,15 +19,13 @@ from system.links import mirror_sources
 from utils.network import GitClient
 
 from ..catalog import ReleaseRow
+from ._digest_index import record_digest as _record_digest
 
 # wheel 附件名后缀，与生成侧同值，两处改名必须同步
 _WHEEL_SUFFIX = ".whl"
 _PART_SUFFIX = ".part"
 
 _TIMEOUT_DOWNLOAD = 120.0  # 单只发行件下载超时 2 分钟
-
-# 本机指纹索引的文件名，跟着 wheel 同进同出
-_INDEX_NAME = "downloaded.json"
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,47 +50,6 @@ def _file_name_of(url: str) -> str:
     if not name.endswith(_WHEEL_SUFFIX) or "\\" in name:
         return ""
     return name
-
-
-def _recorded_digests(target_dir: Path) -> dict[str, str]:
-    """本机记过的件与指纹
-
-    - 索引不在场或读不出即空
-    """
-    path = target_dir / _INDEX_NAME
-    if not path.is_file():
-        return {}
-    try:
-        table = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    if not isinstance(table, dict):
-        return {}
-
-    return {
-        name: value
-        for name, value in table.items()
-        if isinstance(name, str) and isinstance(value, str)
-    }
-
-
-def _record_digest(target_dir: Path, name: str, sha256: str) -> bool:
-    """把核过的指纹记进本机索引
-
-    - 写不进即不记
-    - 读数按没记处理
-    """
-    table = _recorded_digests(target_dir)
-    table[name] = sha256
-    try:
-        target_dir.mkdir(parents=True, exist_ok=True)
-        (target_dir / _INDEX_NAME).write_text(
-            json.dumps(table, sort_keys=True, indent=1) + "\n", encoding="utf-8"
-        )
-    except OSError:
-        return False
-
-    return True
 
 
 def is_cached(row: ReleaseRow, target_dir: Path) -> bool:

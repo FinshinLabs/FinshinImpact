@@ -47,11 +47,8 @@ def _manifest(
 
 _FFMPEG = ToolSpec(
     name="ffmpeg",
-    url="https://example.invalid/tools/ffmpeg.zip",
-    sha256="0" * 64,
-    archive="zip",
+    path="owner/repo/releases/download/v1/ffmpeg.zip",
     member="bin/ffmpeg",
-    exe="ffmpeg",
 )
 _WEB = _manifest(
     "webshot",

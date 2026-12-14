@@ -171,6 +171,10 @@ class TestEndpoints(unittest.TestCase):
             tuple(toolchain.GITHUB_MIRRORS), tuple(pack_spec.release_mirrors())
         )
 
+    def test_download_host_matches_tool_setting(self) -> None:
+        """下载件基址与打包脚本的下载主机同值"""
+        self.assertEqual(pack_spec.DOWNLOAD_HOST, toolchain.GITHUB_BASE.rstrip("/"))
+
     def test_sdk_release_url_is_built_from_constants(self) -> None:
         """接口包地址由常量拼出，取件序列逐条拼镜像前缀"""
         version = pack_spec.sdk_version()

@@ -111,12 +111,13 @@ DECLARATION = PluginDeclaration(
 
 ### 下载件
 
-- 没有模块安装器的独立工具走 `PluginDeclaration.tools`，每件一条 `ToolSpec`，字段是工具名 `name`、直链 `url`、指纹 `sha256`、解包方式 `archive`、包内路径 `member` 与落位后的可执行名 `exe`。
-- `archive` 留空即单文件直下，填 `zip`、`tar.gz`、`tgz` 或 `tar` 即从压缩包里只取 `member` 那一份，其余成员不落盘。
-- 直链或指纹为空、`archive` 不在上述取值，判声明非法。填了 `archive` 时 `member` 为空或含反斜杠、绝对路径、上跳段，同样判非法。非法声明直接点名该件，不发起下载。
-- 取回的件先核 `sha256`，不符换下一镜像。
-- 核过的件落位到随包的 `runtime/tools`，Windows 按 `exe` 补 `.exe`，其余平台置为可执行。`exe` 留空时落位名取 `member` 的文件名或直链末段名。
-- 判定已装时先认 `runtime/tools` 里声明的可执行名，不在场再沿系统搜索路径找同名可执行文件。
+- 没有模块安装器的独立工具走 `PluginDeclaration.tools`，每件一条 `ToolSpec`，字段是工具名 `name`、GitHub 仓内相对路径 `path` 与包内路径 `member`。
+- `path` 写成 `owner/repo/releases/download/tag/file`，不带主机名，v1 只支持 GitHub。下载地址由仓根 `pyproject.toml` 的 `github-base` 与配置镜像拼出。
+- `path` 末段后缀为 `.zip`、`.tar.gz`、`.tgz` 或 `.tar` 即从压缩包里只取 `member` 那一份，其余成员不落盘。单文件时 `member` 留空。
+- `name` 只许字母、数字、下划线、点与短横，且不能是 `.` 或 `..`。`path` 不合上述形状、含 `.` 或 `..` 段、压缩包缺 `member`、单文件写了 `member`、`member` 含反斜杠、绝对路径、盘符相对路径、上跳段或 NUL，都判声明非法，直接点名该件，不发起下载。
+- 完整性按轮子同法。取件先查本机索引里的记录，没有记录才取 GitHub Release API 里该资产自报的 sha256 摘要，两者都没有就按下载内容自算并记入 `runtime/tools/downloaded.json`。单文件判已装时按索引记录核对，索引无记录也算已装。压缩包只认落位件在场，因为索引记的是包体摘要而非解出的那一份。
+- 核过的件落位到随包的 `runtime/tools`，落位名就是 `name`，Windows 补 `.exe`，其余平台置为可执行。
+- 判定已装时先认 `runtime/tools` 里有同名可执行件，不在场再沿系统搜索路径找同名可执行文件。
 - 下载件取不回与资源装不上同办：失败项并入启动结算，命中的启用插件移出启用集并弹窗。
 
 ### 装卸纪律

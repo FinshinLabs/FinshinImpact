@@ -33,6 +33,9 @@ UV_INDEX_URLS = tuple(tool_setting("uv-index-urls"))
 # 内核下载只走配置镜像
 PLAYWRIGHT_CDN = str(tool_setting("playwright-cdn"))
 
+# GitHub 仓内相对路径对应的官方下载根地址
+GITHUB_BASE = str(tool_setting("github-base"))
+
 # GitHub 发行件下载按序轮询配置镜像
 GITHUB_MIRRORS = tuple(tool_setting("github-mirrors"))
 

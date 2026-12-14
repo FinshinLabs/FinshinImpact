@@ -1,9 +1,10 @@
 """下载件取回落位的单元测试
 
-- 单文件直下与压缩包取一份两种落法，核过指纹才落位
+- 单文件直下与压缩包取一份两种落法，有指纹先核对，没有就按内容记账
 - 镜像按序轮询，指纹不符换下一源
 - 全部源失手即记失败，半截件不留盘
 - 包内路径只认精确成员，不存在或带上跳段一律拒收
+- 声明非法即点名，不查已装也不联网
 - 已装的先认宿主落位，再认系统搜索路径
 """
 
@@ -27,7 +28,8 @@ from finshin_sdk.contracts import ToolSpec
 from finshin_sdk.exceptions import NetworkError
 from services.env_setup import tools
 
-_OFFICIAL = "https://example.invalid/tools/ffmpeg-release.zip"
+_PATH = "owner/repo/releases/download/v1/ffmpeg"
+_OFFICIAL = f"https://github.com/{_PATH}"
 _MIRROR = "https://gh-proxy.com/"
 _MIRROR2 = "https://ghproxy.net/"
 _MIRRORS = (_MIRROR, _MIRROR2)
@@ -37,11 +39,8 @@ def _spec(**overrides: str) -> ToolSpec:
     """拼一份下载件声明，未写的取默认值"""
     fields = {
         "name": "ffmpeg",
-        "url": _OFFICIAL,
-        "sha256": "0" * 64,
-        "archive": "",
+        "path": _PATH,
         "member": "",
-        "exe": "ffmpeg",
     }
     fields.update(overrides)
     return ToolSpec(**fields)
@@ -79,9 +78,15 @@ class _InstallBase(unittest.TestCase):
         self.addCleanup(patcher.stop)
         self.on_line = []
 
-    def _install(self, fetch: AsyncMock, spec: ToolSpec) -> list[str]:
-        """喂取件替跑一遍安装"""
-        with patch.object(tools.GitClient, "get_file", fetch):
+    def _install(
+        self, fetch: AsyncMock, spec: ToolSpec, api: AsyncMock | None = None
+    ) -> list[str]:
+        """喂 API 与取件替跑一遍安装"""
+        api = api or AsyncMock(return_value={})
+        with (
+            patch.object(tools.GitClient, "get_file", fetch),
+            patch.object(tools.GitClient, "get_api", api),
+        ):
             return tools.install_tools([spec], self.on_line.append)
 
 
@@ -89,21 +94,24 @@ class TestInstallSingleFile(_InstallBase):
     """单文件直下"""
 
     def test_single_file_lands(self) -> None:
-        """指纹相符的单文件落位且内容一致"""
+        """无 API 指纹的单文件直接落位并写入索引"""
         body = b"ffmpeg binary for tests"
         fetch = AsyncMock(return_value=body)
-        failed = self._install(fetch, _spec(sha256=hashlib.sha256(body).hexdigest()))
+        failed = self._install(fetch, _spec())
 
         self.assertEqual(failed, [])
         name = tools._tool_file_name(_spec())
         self.assertEqual((self.tools_dir / name).read_bytes(), body)
-        self.assertEqual(sorted(item.name for item in self.tools_dir.iterdir()), [name])
+        self.assertEqual(
+            sorted(item.name for item in self.tools_dir.iterdir()),
+            ["downloaded.json", name],
+        )
 
     def test_first_source_prefixed_by_mirror(self) -> None:
         """首个取件地址由首发镜像拼出"""
         body = b"mirror bytes"
         fetch = AsyncMock(return_value=body)
-        self._install(fetch, _spec(sha256=hashlib.sha256(body).hexdigest()))
+        self._install(fetch, _spec())
 
         self.assertEqual(fetch.call_args.args[0], f"{_MIRROR}{_OFFICIAL}")
 
@@ -112,7 +120,10 @@ class TestInstallSingleFile(_InstallBase):
         body = b"good bytes"
         good = hashlib.sha256(body).hexdigest()
         fetch = AsyncMock(side_effect=[b"wrong bytes", body])
-        failed = self._install(fetch, _spec(sha256=good))
+        api = AsyncMock(
+            return_value={"assets": [{"name": "ffmpeg", "digest": f"sha256:{good}"}]}
+        )
+        failed = self._install(fetch, _spec(), api)
 
         self.assertEqual(failed, [])
         self.assertEqual(fetch.await_count, 2)
@@ -124,19 +135,80 @@ class TestInstallSingleFile(_InstallBase):
     def test_all_sources_failed_no_residue(self) -> None:
         """全源取不回即记失败，半截件不留盘"""
         fetch = AsyncMock(side_effect=NetworkError("取不回"))
-        failed = self._install(fetch, _spec(sha256="f" * 64))
+        failed = self._install(fetch, _spec())
 
         self.assertEqual(failed, ["ffmpeg"])
         remaining = list(self.tools_dir.iterdir()) if self.tools_dir.exists() else []
         self.assertEqual(remaining, [])
 
-    def test_missing_sha_fails_without_network(self) -> None:
-        """声明缺指纹即直接记失败，不发网络请求"""
-        fetch = AsyncMock(return_value=b"anything")
-        failed = self._install(fetch, _spec(sha256=""))
+    def test_api_digest_fallback_is_recorded_and_reused(self) -> None:
+        """API 无指纹时记下本地计算值，复装按记录核验"""
+        body = b"calculated locally"
+        fetch = AsyncMock(return_value=body)
+        api = AsyncMock(return_value={"assets": [{"name": "ffmpeg"}]})
 
-        self.assertEqual(failed, ["ffmpeg"])
+        self.assertEqual(self._install(fetch, _spec(), api), [])
+        recorded = tools._recorded_digests(self.tools_dir)["ffmpeg"]
+        self.assertEqual(recorded, hashlib.sha256(body).hexdigest())
+        target = self.tools_dir / tools._tool_file_name(_spec())
+        target.unlink()
+
+        fetch = AsyncMock(side_effect=[b"wrong bytes", body])
+        api = AsyncMock(side_effect=AssertionError("recorded digest should be reused"))
+        self.assertEqual(self._install(fetch, _spec(), api), [])
+        self.assertEqual(fetch.await_count, 2)
+        self.assertEqual(target.read_bytes(), body)
+        api.assert_not_awaited()
+
+
+class TestInstallDeclarations(_InstallBase):
+    """声明非法即点名，不联网"""
+
+    def _assert_bad(self, spec: ToolSpec) -> None:
+        """断言点名失败且取件与查摘要都没发起"""
+        fetch = AsyncMock(return_value=b"anything")
+        api = AsyncMock(return_value={})
+        self.assertEqual(self._install(fetch, spec, api), [spec.name])
         fetch.assert_not_awaited()
+        api.assert_not_awaited()
+
+    def test_name_with_separator_rejected(self) -> None:
+        """工具名带分隔符即非法"""
+        self._assert_bad(_spec(name="bin/ffmpeg"))
+
+    def test_path_with_host_rejected(self) -> None:
+        """path 带主机名即非法"""
+        self._assert_bad(_spec(path="https://example.com/ffmpeg"))
+
+    def test_path_with_parent_segment_rejected(self) -> None:
+        """path 含上跳段即非法"""
+        self._assert_bad(_spec(path="owner/repo/releases/download/../ffmpeg"))
+
+    def test_single_file_with_member_rejected(self) -> None:
+        """单文件写了 member 即非法"""
+        self._assert_bad(_spec(member="bin/ffmpeg"))
+
+    def test_archive_without_member_rejected(self) -> None:
+        """压缩包缺 member 即非法"""
+        self._assert_bad(_spec(path="owner/repo/releases/download/v1/ffmpeg.zip"))
+
+    def test_member_with_drive_rejected(self) -> None:
+        """成员带盘符即非法"""
+        self._assert_bad(
+            _spec(
+                path="owner/repo/releases/download/v1/ffmpeg.zip",
+                member="C:ffmpeg",
+            )
+        )
+
+    def test_member_with_nul_rejected(self) -> None:
+        """成员含 NUL 即非法"""
+        self._assert_bad(
+            _spec(
+                path="owner/repo/releases/download/v1/ffmpeg.zip",
+                member="bin/ff\x00mpeg",
+            )
+        )
 
 
 class TestInstallArchive(_InstallBase):
@@ -152,9 +224,7 @@ class TestInstallArchive(_InstallBase):
         failed = self._install(
             fetch,
             _spec(
-                url="https://example.invalid/tools/ffmpeg.zip",
-                sha256=hashlib.sha256(body).hexdigest(),
-                archive="zip",
+                path="owner/repo/releases/download/v1/ffmpeg.zip",
                 member="bin/ffmpeg",
             ),
         )
@@ -162,7 +232,10 @@ class TestInstallArchive(_InstallBase):
         self.assertEqual(failed, [])
         name = tools._tool_file_name(_spec())
         self.assertEqual((self.tools_dir / name).read_bytes(), payload)
-        self.assertEqual(sorted(item.name for item in self.tools_dir.iterdir()), [name])
+        self.assertEqual(
+            sorted(item.name for item in self.tools_dir.iterdir()),
+            ["downloaded.json", name],
+        )
 
     def test_tar_member_lands(self) -> None:
         """tar.gz 同样只取声明的那一份"""
@@ -172,9 +245,7 @@ class TestInstallArchive(_InstallBase):
         failed = self._install(
             fetch,
             _spec(
-                url="https://example.invalid/tools/ffmpeg.tar.gz",
-                sha256=hashlib.sha256(body).hexdigest(),
-                archive="tar.gz",
+                path="owner/repo/releases/download/v1/ffmpeg.tar.gz",
                 member="release/ffmpeg",
             ),
         )
@@ -191,9 +262,7 @@ class TestInstallArchive(_InstallBase):
         failed = self._install(
             fetch,
             _spec(
-                url="https://example.invalid/tools/ffmpeg.zip",
-                sha256=hashlib.sha256(body).hexdigest(),
-                archive="zip",
+                path="owner/repo/releases/download/v1/ffmpeg.zip",
                 member="bin/absent",
             ),
         )
@@ -207,9 +276,7 @@ class TestInstallArchive(_InstallBase):
         failed = self._install(
             fetch,
             _spec(
-                url="https://example.invalid/tools/ffmpeg.zip",
-                sha256="0" * 64,
-                archive="zip",
+                path="owner/repo/releases/download/v1/ffmpeg.zip",
                 member="../escape",
             ),
         )
