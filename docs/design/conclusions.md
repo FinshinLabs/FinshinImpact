@@ -49,7 +49,6 @@
 - 命令权限：`/grant`／`/ungrant` 只 OWNER，`/history`／`/clear` 要 ADMIN；`/grant` 只认模板来的数字 id，mention／@ 解析不做；不带 id 时按 `principal.key` 挂分步待输入，只认正整数，`-1` 取消。分步遇重名、撤销不存在 id、写库失败都不终止，只有名单真变动或取消才结束；直带 id 失败也保留待输入，无超时，模块级 dict 重启自然清空。授权键只用本平台用户 id、不分容器；判档走 `role_of`，命令用 `require_role`。
 - 插件档位进契约：`PluginDeclaration.priority` 用 `PluginPriority` 的 `FIRST`／`NORMAL`／`LAST`，只有 `finshin-bundled-*` 可写非 `NORMAL`；宿主按声明排序，不用写死表。
 - 四死字段全删：`PluginManifestDTO.module`／`distribution`／`version`、`TaskItem.sequence`；`module` 两读方改读 `entry`，`installed_plugins` 排序改 `item.name`，SQL 列 `task.sequence` 不动。
-- SDK 0.4.0 未发，破坏性变更集中在这一次。
 - 下载件声明（2026-12-14 拍定）：`ToolSpec` 只留 `name`／`path`／`member`；`name` 兼落位文件名（Windows 补 `.exe`），`path` 是 GitHub 仓内相对路径、末段后缀定解包方式，`member` 仅压缩包用。基址与镜像从根 pyproject 取，v1 只支持 GitHub；删作者写的 `sha256`，完整性按轮子同法——取 GitHub 自报的资产 digest 核，取不到再自算记本机索引，不写串。
 
 ## 6. 适配器、命令与媒体形状
@@ -105,7 +104,6 @@
 ## 9. 发布与流程
 
 - 发布链去 `v`：`release_feed` 的 `v` 前缀容忍在正式号前撤，并清运行目录缓存。
-- 版本：SDK 0.4.0；本体 dev10 为 `1.0.0.alpha.7.dev10`；四只新仓首发顺序仍待拍（`F-219`）。
 - 依赖节律：每季度一次全量升级、每月 `pip list --outdated`；每次发版前（dev 预发布／正式号切版前）再加一次全量升级窗，过五项闸门再走发布链。`uv.lock` 与升级窗同笔删 `.gitignore:28` 并入仓，只作开发环境基线。跨大版上界（httpx、pillow、aiohttp-socks）单独一轮破。内置 Python 3.11.9 是否抬版未定，单独拍（`F-220`）。
 - commit 文案：正文带 `-` 要点、不用全角分号；新笔按 `docs/release-workflow.md` 写，旧史重写并入历史整理。
 - CHANGELOG：用户无感清理默认不写；发布前对照最终 diff 修未发布段。
@@ -135,3 +133,10 @@
 - **AI 校验复用是公开契约**：SDK `ConnectionPlan.reuse_key` 写明「反映影响检查结论的输入，相同即可免测」；宿主 `_settings.py` 按 `ProbeRecord.reuse_key` 复用上次通过记录；AI 插件在 `build_api_plan` 把 `(base_url, api_key, model)` 交作 `reuse_key`。这不是 AI 插件私有写死，不需要另开公开面。
 - **上游可用性变化不在当前 reuse_key 内**：同一 key 上游分组或模型可用性变化时，现有链仍复用上次生效记录，不自动重探；失效策略（TTL、失败后强制重验或配置项）待拍，见 `pending` 的 `F-237`。
 - **运行期字段异常自动 setup 目前没有统一契约**：现有 `field_errors` 只走探测路径，宿主 `error_guard` 只接配置路径异常；插件运行期抛错不会自动定位字段并弹 setup。已定方向（2026-12-15 用户定）：插件决定用什么异常定位到哪个字段，SDK 定异常形状与报错，宿主收到后开 setup 并定位字段；施工排进 dev11 `workplan`。
+
+## 14. 测试分组与 gates 菜单（2026-12-15）
+
+- 测试分三组，单一清单 `devtools/test_groups.toml` 管分组与默认组：`core` 核心功能（长期稳定的对外行为与核心流程）、`shape` 形状回归（实现镜像、夹具堆叠、细分支与架构守卫）、`release` 本地发版（打包、装库、升级、GUI 与端到端重型用例）。
+- 清单按 `order` 顺序首次认领文件，同一文件只归一组。新增的 `test_*.py` 没被 `core` 点名时自动归 `shape`；核心组只收能说清「这条红了说明什么」的长期契约与主流程，形状类放可选组，形状变了先改形状组而非拖慢默认闸门。
+- `release` 组文件落在 `devtools/local_tests/`，该目录被版本库忽略，不进 `pytest.ini` 的 `testpaths`，并豁免 pyright、ruff 与规范扫描器；只由 `release` 组或直接点名路径跑，换机后按需重建。
+- 默认 `python devtools/gates.py` 仍跑五步且 pytest 只跑 `core` 组；`--list` 动态列各组文件数与条数，`--menu` 数字选组，`--group` 指定组，可配 `--only pytest` 单跑；无交互参数保持默认标准闸门，自动化不受影响。

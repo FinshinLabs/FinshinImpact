@@ -6,19 +6,17 @@
 
 ## 1. 排序
 
-- dev11 发布前普查排在 0.4.0 发版写窗之后；发版尾部四项排在所有写窗之后。
+- 施工项按本档顺序推进；dev11 发布前普查接在随包插件与运行期异常两项之后，发版尾部四项排在所有写窗之后。
 
 ## 2. 施工项
 
 ### 批注整改剩余项（保留）
 
-- tg 0.1.0 的笔若要真强推须用户点头（0.1.0 tag 已在远端，wheel 不含 CHANGELOG，旧轮子不受影响）。
 - `devtools/gates.py` 子仓范围入口「再议」。
 
 ### 随包插件版本管理（2026-12-15 用户定）
 
-- 启动种子逻辑统一：`packaging/launch/runtime.py` 一条 seed 安装链；SDK 钉死，随包 seed 只作推荐版本，已装兼容版本不压回，安装前核 `finshin-sdk` 区间；同步 seed 用例与 `docs/packaging.md`。
-- 随包插件进在线目录与版本面板：目录生成与解析放开 bundled 族并保留短名保留位；面板与安装链对随包开放选版与更新；安装链硬核 SDK 区间；同步文档与用例。第一件收笔后在这支窗续作。
+- 随包插件进在线目录与版本面板：目录生成与解析放开 bundled 族并保留短名保留位；面板与安装链对随包开放选版与更新；安装链硬核 SDK 区间；同步文档与用例。
 
 ### 插件运行期字段异常定位与自动 setup（2026-12-15 用户定方向）
 
@@ -43,8 +41,7 @@
 
 - 组名：真机升级、外部 demo 装／启／配／卸、三条失败路径、构建 dry run。
 - 方案原档：[`reports/plan/plugin-wheel-plan-2026-12-06.md`](reports/plan/plugin-wheel-plan-2026-12-06.md)（12-05 版已被它取代）。
-- demo 未完成先不发：等用户定完功能，并补一份假的迁移示例；名单见 `pending` 的 `F-235`。
-- 待拍与点名：`F-035` 及用户当次点名；未点名不排。
+- demo `0.1.0` 已发布；待拍与点名：`F-035` 及用户当次点名，未点名不排。
 
 ### 计划 11 发版前全量依赖升级
 
@@ -56,7 +53,7 @@
 - 组名：节点审查、dev11 预发布、正式号；正式号前撤 `release_feed` 的 `v` 前缀容忍并清运行目录缓存（B5）。
 - 材料：一次性清理清单 [`reports/plan/pre-release-sweep-list.md`](reports/plan/pre-release-sweep-list.md)（文件内脚本路径仍是旧数据层，取用时先现读重核）。
 - 子仓形状与发布内容：逐仓核挂载点、版本、tag、wheel、CHANGELOG、依赖声明、发布件内容、README/AGENTS；底表见 [`reference/migration-shape-ledger-2026-12-11.md`](reference/migration-shape-ledger-2026-12-11.md)、[`reports/audit/package-audit-2026-12-08/D-裁清单.md`](reports/audit/package-audit-2026-12-08/D-裁清单.md)、[`reports/audit/package-audit-2026-12-08/S12-packaging-plugin-shells.md`](reports/audit/package-audit-2026-12-08/S12-packaging-plugin-shells.md) 与各仓文档。
-- 关联号：`F-219` 四仓首发顺序、`F-220` 内置 Python 是否抬版、`F-235` demo 首发内容；未拍前不写死发版顺序与版本。
+- 关联号：`F-220` 内置 Python 是否抬版；未拍前不写死版本。
 - 依赖：计划 10、11 与发布链收口。
 
 ### 推迟项
