@@ -77,14 +77,15 @@ class TestInstancesOf(unittest.TestCase):
 class TestSdkGap(unittest.TestCase):
     """取回的件要的接口包本机不满足即不装"""
 
-    def _wheel(self, requires: str) -> Path:
+    def _wheel(self, requires: str, *extra: str) -> Path:
         """临时目录里造一只带接口包要求的 wheel"""
         holder = tempfile.TemporaryDirectory()
         self.addCleanup(holder.cleanup)
         path = Path(holder.name) / "finshin_adapter_tg-0.1.0-py3-none-any.whl"
         metadata = "Metadata-Version: 2.1\nName: finshin-adapter-tg\n"
-        if requires:
-            metadata += f"Requires-Dist: finshin-sdk ({requires})\n"
+        for spec in (requires, *extra):
+            if spec or extra:
+                metadata += f"Requires-Dist: finshin-sdk {spec}\n"
         with zipfile.ZipFile(path, "w") as archive:
             archive.writestr("finshin_adapter_tg-0.1.0.dist-info/METADATA", metadata)
 
@@ -146,6 +147,14 @@ class TestSdkGap(unittest.TestCase):
             self.assertTrue(
                 mod._sdk_gap(replace(release, sdk_requires=""), self._wheel(""))
             )
+
+    def test_invalid_or_conflicting_metadata_blocks(self) -> None:
+        """无效或多条生效要求冲突的实物都不进装单"""
+        with patch.object(mod, "installed_version", return_value="1.5"):
+            for extra in (">=bad", "<1", ""):
+                with self.subTest(extra=extra):
+                    wheel = self._wheel(">=1", extra)
+                    self.assertTrue(mod._sdk_gap(self._release(), wheel))
 
     def test_adapter_declared_requirement_checked(self) -> None:
         """适配器目录写明要求时实物不能缺失或改写"""

@@ -153,10 +153,9 @@ def _short_of(data: dict[str, Any] | None, kind: str) -> str:
 def _sdk_requires(data: dict[str, Any] | None) -> str:
     """取声明里对接口包的版本要求，没写即交空串
 
-    - 只认以接口包分发名开头的那一条，包名之后剩下的约束串原样交出
-    - 附加功能名与 `;` 之后的环境条件不算版本要求
-    - 发布环境只装接口包，导入不到宿主包，同一算法在宿主侧另留副本
-    - 宿主副本见 `system.distributions.requires_of`，两处改动须同步
+    - 只读首条以接口包分发名开头的依赖声明
+    - 去掉附加功能名和环境条件，保留约束原文与顺序
+    - 发布环境只装接口包，宿主副本见 `system.distributions.requires_of`，两处改动须同步
     """
     project = (data or {}).get(_DECL_PROJECT)
     pins = project.get(_DECL_DEPENDENCIES) if isinstance(project, dict) else None

@@ -35,6 +35,7 @@ from pack_spec import (
     remote_sdk_digest,
     sdk_version,
     sdk_wheel_name,
+    wheel_supports_sdk,
 )
 
 from finshin_sdk.domain import (
@@ -43,6 +44,9 @@ from finshin_sdk.domain import (
 )
 
 _PACKAGING_DIR = "packaging"
+
+# 首装前解析依赖，冻结分析看不到 system 的导入
+_LAUNCHER_IMPORT_ARGS = ("--hidden-import", "packaging.requirements")
 
 # 内置插件源码仓根，构建按干净树就地打 wheel
 _BUNDLED_ROOT = ROOT / "finshin" / "bundled"
@@ -121,8 +125,7 @@ def _launcher_sources() -> list[Path]:
 def _launcher_fingerprint() -> str:
     """启动器产物指纹
 
-    - 源码与图标一并计入，只换图标也会重编译
-    - 入口、共享规格与 launch 域全部计入，域代码变更同样重编译
+    - 启动器源码、图标或隐藏导入参数变化时重编译
     """
     from system.digest import bytes_digest
 
@@ -130,7 +133,8 @@ def _launcher_fingerprint() -> str:
     blob = b"".join(
         f"=={p.name}==\n".encode() + p.read_bytes() for p in _launcher_sources()
     )
-    return bytes_digest(blob + _require_icon())
+    import_args = "\0".join(_LAUNCHER_IMPORT_ARGS).encode()
+    return bytes_digest(blob + _require_icon() + import_args)
 
 
 def _build_launcher() -> Path:
@@ -144,7 +148,7 @@ def _build_launcher() -> Path:
     stamp = DIST / "_launcher" / ".launcher_sha"
     fp = _launcher_fingerprint()
     if (out / EXE_NAME).exists() and stamp.exists() and stamp.read_text() == fp:
-        print("启动器源码与图标未变，复用已编译启动器")
+        print("启动器指纹未变，复用已编译启动器")
         return out
     subprocess.run(
         [
@@ -155,6 +159,7 @@ def _build_launcher() -> Path:
             "--clean",
             "--exclude-module",
             "system",  # 别把 system 打进 exe，运行时用包根那份源码
+            *_LAUNCHER_IMPORT_ARGS,
             "--onedir",
             "--noconsole",
             "--name",
@@ -310,11 +315,13 @@ def _build_bundled_wheels(seed: Path) -> list[Path]:
     - 子仓树不净即中止，产物会混进未定稿代码
     - 产出的 wheel 文件名对不上声明里的项目名与版本即中止
     - wheel 内缺包内固定模块或声明即中止
+    - 随包插件 wheel 未声明接口包版本要求或指定版本不满足要求即中止
     - 有迁移目录的 wheel 缺登记表或登记版本门面即中止
     """
     repos = sorted(p for p in _BUNDLED_ROOT.iterdir() if p.is_dir())
     if not repos:
         raise SystemExit(f"找不到内置插件源码仓：{_BUNDLED_ROOT}")
+    sdk = sdk_version(ROOT)
     built: list[Path] = []
     for repo in repos:
         if not _git_clean(repo):
@@ -331,6 +338,10 @@ def _build_bundled_wheels(seed: Path) -> list[Path]:
         if not wheel.is_file():
             raise SystemExit(f"内置插件 {name} 构建产出缺 {wheel.name}")
         _check_wheel_payload(wheel, name, repo)
+        if not wheel_supports_sdk(wheel, (sdk,)):
+            raise SystemExit(
+                f"内置插件 {wheel.name} 缺接口包版本要求或与 SDK {sdk} 不兼容"
+            )
         built.append(wheel)
 
     # uv 在输出目录放一只忽略 wheel 的 .gitignore，随包发出去没有意义

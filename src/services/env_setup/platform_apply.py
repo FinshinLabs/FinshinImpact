@@ -93,6 +93,8 @@ def _sdk_gap(release: ReleaseRow, path: Path) -> str:
     if version_number(release.version) is None:
         return f"{label} {PlatformMessage.INVALID_VERSION}"
     requires = sdk_requires(path)
+    if requires is None:
+        return f"{label} {PlatformMessage.INCOMPLETE}"
     match = PROJECT_NAME_PATTERN.fullmatch(release.distribution.lower())
     plugin = match is not None and match.group("kind") == PLUGIN_KIND
     declared = release.sdk_requires.strip()

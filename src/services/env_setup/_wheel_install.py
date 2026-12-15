@@ -8,14 +8,13 @@
 - 另交一只 wheel 元数据里声明的接口包要求，装机前先按它拦
 """
 
-import zipfile
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from finshin_sdk import SDK_DISTRIBUTION
 from skin.messages import CatalogMessage, PlatformMessage
-from system.distributions import installed_version, requires_of
+from system.distributions import installed_version, metadata_requires, wheel_metadata
 from system.versions import same_version
 
 from .subprocess_ops import ProgressCallback, degraded, with_index_retry
@@ -119,31 +118,9 @@ def install_releases(
     return failed
 
 
-def sdk_requires(path: Path) -> str:
+def sdk_requires(path: Path) -> str | None:
     """wheel 元数据里声明的接口包要求
 
-    - 元数据读不出或没声明要求即交空串
+    - 元数据读不出或没声明要求时返回空串，声明无效时返回 None
     """
-    try:
-        with zipfile.ZipFile(path) as archive:
-            name = next(
-                (
-                    item
-                    for item in archive.namelist()
-                    if item.endswith(".dist-info/METADATA")
-                ),
-                "",
-            )
-            if not name:
-                return ""
-            text = archive.read(name).decode("utf-8", "replace")
-    except (OSError, KeyError, zipfile.BadZipFile):
-        return ""
-
-    pins: list[str] = []
-    for line in text.splitlines():
-        key, _, value = line.partition(":")
-        if key.strip().lower() == "requires-dist":
-            pins.append(value.strip())
-
-    return requires_of(pins, SDK_DISTRIBUTION)
+    return metadata_requires(wheel_metadata(path), SDK_DISTRIBUTION)

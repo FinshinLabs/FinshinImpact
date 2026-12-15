@@ -10,18 +10,24 @@
 FinshinImpact\
 ├── FinshinImpact.exe   启动器（用户双击这个）
 ├── _internal\          启动器运行库
+├── _finshin\           接口包与三个随包插件的 wheel
 ├── main.py             程序入口，走引导层
 ├── runtime\            嵌入式 Python 原料，首启自装于此
 └── src\                代码文件
 ```
 
-- 首启按指定版本取接口包并核指纹，准备运行环境、迁移旧配置后拉起主程序，插件依赖与浏览器内核由引导层在启动前按需安装，不在首装链路。
-- 接口包版本与取件地址来自 `pyproject.toml` 的 `[tool.finshin-impact]`：`sdk-version` 钉版本，`github-base` 是仓内相对下载路径的官方根，`github-mirrors` 是发行件下载镜像序列。版本与指纹记在本机标记里，下次启动比对，缺版或指纹不符即重取。
+- 首启从 `_finshin\` 安装接口包与 help、grant、ai 三个随包插件，准备运行环境、迁移旧配置后拉起主程序。
+- 接口包版本由 `pyproject.toml` 的 `[tool.finshin-impact].sdk-version` 指定。构建时通过镜像下载接口包并核对 GitHub Release 附件自报的 SHA-256 指纹，取不到指纹或核验不符即中止。
+- 启动器核对接口包附件指纹，不符时重新下载。断网时使用包内 wheel 的指纹。
+- 构建和安装前都检查随包插件 wheel 的 `METADATA`。`Requires-Dist` 必须声明 `finshin-sdk` 的版本区间，且包含指定的接口包版本。
+- 安装成功后删除 `_finshin\`，失败时保留供下次续装。
 - 配置备份与迁移失败时的处理见 [执行顺序与失败](development-migration.md#执行顺序与失败)。
 
 ### 升级换源码与启动器
 
-- 启动器按版本与指纹补装接口包，成功清临时件，失败保留供续装，升级时同指纹跳过。
+- 升级包带回接口包 wheel 时，同版本也会重装，本机版本更高时保留。
+- 随包插件的 wheel 只提供推荐版本。已装插件兼容就保留，不论版本高低。缺失或不兼容时只补装对应插件。本机保留更高版本的接口包时，插件须同时兼容指定版本与本机保留的更高版本。
+- 需要补装却缺少对应 wheel、待装插件不兼容、装完仍有插件缺失或不兼容时，启动器会列出插件名并停止启动。
 - 启动器随升级换壳，新壳慢时旧壳兜底，接管失败下次重试，运行环境保留在原目录。
 - 更新入口与触发方式见 [更新方式](development.md#更新方式)。
 
@@ -31,7 +37,8 @@ FinshinImpact\
 
 ### 依赖清单
 
-- 要装的库出自 `pyproject.toml` 的核心依赖，`runtime\.installed` 记清单摘要，清单没变下次跳过安装。
+- `runtime\.installed` 记录核心依赖清单与安装过的种子 wheel 指纹，每个 wheel 一行，格式为 `分发名==版本#SHA-256`。
+- 每次启动都读取三个随包插件的已装元数据。包内没有待装 wheel、运行环境已就绪、核心依赖清单未变、接口包版本和指纹核对通过、三个插件齐全且兼容时跳过安装。插件指纹行不限制已装版本。
 - 启动器装依赖只追加，删库入口见 [装卸纪律](development-plugin.md#装卸纪律)，下载缓存放 `runtime\uv-cache`，装完不删，手动清理走选窗"环境维护"里的"清理下载缓存"。
 
 ## 构建
@@ -56,7 +63,7 @@ python packaging\build.py
 ### 参数
 
 - `--no-launcher`：跳过编译环节。
-- `--check`：逐行打印本地版本号、远端 tag、本地 zip（大小与 sha256 前缀）、在线版本页、发布包 gh-proxy 与 ghproxy.net 的镜像，远端资产大小与本地包一致才算上传闭环，推 tag 前报"tag 缺失"、发布前报"不可达"属正常。
+- `--check`：逐行打印本地版本号、远端 tag、本地 zip（大小与 sha256 前缀）、在线版本页、发布包 gh-proxy 与 ghproxy.net 的镜像，远端资产大小与本地包一致才算上传闭环，推 tag 前报"缺失，先 push tag"、发布前报"不可达"属正常。
 
 ## 子仓构建
 
@@ -74,7 +81,7 @@ uv build finshin/sdk --wheel
 uv build finshin/plugin/demo --wheel
 ```
 
-- 适配器产物名形如 `finshin_adapter_tg-<版本>-py3-none-any.whl`，构建只核 `pyproject.toml` 钉死的接口包版本能走镜像从 GitHub release 取到且指纹一致，不把 wheel 打进发布包。
+- 适配器产物名形如 `finshin_adapter_tg-<版本>-py3-none-any.whl`，适配器 wheel 不进发布包。接口包与随包插件的打包要求见 [原理](#原理)。
 - 子仓用 `package-dir` 把导入包名映射到 `src`。普通子包自动进 wheel，不在 `packages` 里单列。插件与适配器的点号版本目录需要另按包数据收录，例如在 `[tool.setuptools.package-data]` 下写 `"finshin_adapter_tg.migration" = ["0.4.0/*.py"]`。
 - 宿主发布包按 `src` 整树拷贝，`src/migration/` 与执行器一并带上，不单独打 wheel。
 - 插件产物名形如 `finshin_plugin_demo-<版本>-py3-none-any.whl`，模板随包进 `assets/`，测试目录不进 wheel。
@@ -95,7 +102,8 @@ python packaging/gen_catalog.py <输出路径>
 
 ## 构建缓存
 
-- **启动器指纹复用**：编译前比对 `launcher.py` 源码与 `assets\app.ico` 的合并哈希，未变即跳过 PyInstaller 复用旧包，**原料缓存**放 `dist\_cache`，清缓存就删该目录，缓存名带版本号，升级 `_EMBED_VERSION` 或 `_UV_VERSION` 后失效。
+- **启动器指纹**包含启动器入口、共享规格、网络通道、解包模块、`launch` 目录下的 Python 源码、`assets\app.ico` 和 PyInstaller 隐藏导入参数。已有启动器且指纹未变时跳过编译。
+- **原料缓存**放 `dist\_cache`，清缓存就删该目录，缓存名带版本号，升级 `_EMBED_VERSION` 或 `_UV_VERSION` 后失效。
 
 ## 本地测试
 
@@ -117,7 +125,7 @@ python packaging/gen_catalog.py <输出路径>
 
 | 现象 | 处置 |
 | :--- | :--- |
-| 进度窗红色报错 | 无需处理，程序自动换源/回退重试，有"已自动换源"即正常 |
+| 进度窗红色报错 | 无需处理，程序自动换源重试，出现"上方报错无需处理，程序正在自动切换镜像源"即正常 |
 | 环境安装失败 | 三源全部失败才会弹。看进度窗尾部输出，恢复网络重双击即可续装 |
 | 升级失败 | 进度窗打印失败原因并按当前版本启动。镜像全部失败才会触发，稍后重试即可 |
 | 内嵌运行环境包损坏 | zip 被截断，重下重传 |

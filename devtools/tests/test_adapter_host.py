@@ -433,7 +433,7 @@ class TestAdapterHost(unittest.TestCase):
         self.assertNotIn("AdapterMissingError", msg)
 
     def test_sdk_requires_read_from_deps(self) -> None:
-        """接口包版本要求从依赖声明里整条读，下限在前排好，没写即空串"""
+        """接口包版本要求保留声明顺序，没写即空串"""
         card = self._scan(
             _manifest(
                 project='dependencies = ["aiogram", "finshin-sdk>=0.2.0"]\n',
@@ -453,7 +453,7 @@ class TestAdapterHost(unittest.TestCase):
                 project='dependencies = ["finshin-sdk<0.3.0,>=0.2.0"]\n',
             )
         )
-        self.assertEqual(flipped[PlatformCode("tg")].sdk_requires, ">=0.2.0,<0.3.0")
+        self.assertEqual(flipped[PlatformCode("tg")].sdk_requires, "<0.3.0,>=0.2.0")
 
         bare = self._scan(_manifest())
         self.assertEqual(bare[PlatformCode("tg")].sdk_requires, "")

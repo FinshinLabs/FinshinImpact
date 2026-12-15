@@ -1,8 +1,9 @@
 """发布组装与打包规格读取的单元测试
 
 - 内置件从干净子仓构建后落进随包 wheel 目录，树不净或产出对不上即中止
-- 接口包核过指纹后落同一处
+- 接口包核过指纹后落同一处，内置件缺接口包版本要求或与指定版本冲突即中止
 - 打包规格的 TOML 读取走共用读法，文件读不出即报错
+- 启动器隐藏导入参数变化时重编译
 """
 
 import subprocess
@@ -39,6 +40,29 @@ class TestPackSpecRead(unittest.TestCase):
             )
             self.assertEqual(pack_spec.project_name(root), "finshin-bundled-x")
             self.assertEqual(pack_spec.local_version(root), "1.2.3")
+
+
+class TestLauncherCache(unittest.TestCase):
+    """启动器编译缓存"""
+
+    def test_hidden_import_change_rebuilds_launcher(self) -> None:
+        """只改隐藏导入就触发编译，相同参数命中缓存"""
+        with TemporaryDirectory() as raw, patch.object(build, "DIST", Path(raw)):
+            out = build.DIST / "_launcher" / build.APP_NAME
+            out.mkdir(parents=True)
+            (out / build.EXE_NAME).touch()
+            with (
+                patch.object(build, "_require_icon", return_value=b"icon"),
+                patch.object(build.subprocess, "run") as compile_launcher,
+            ):
+                build._build_launcher()
+                build._build_launcher()
+                compile_launcher.assert_called_once()
+                args = ("--hidden-import", "packaging.markers")
+                with patch.object(build, "_LAUNCHER_IMPORT_ARGS", args):
+                    build._build_launcher()
+                self.assertEqual(compile_launcher.call_count, 2)
+                self.assertIn(args[1], compile_launcher.call_args.args[0])
 
 
 class TestPlaceSdkWheel(unittest.TestCase):
@@ -82,13 +106,12 @@ class TestBundledWheels(unittest.TestCase):
         """按项目名与版本拼出 wheel 文件位置"""
         return out / f"{name.replace('-', '_')}-{version}-py3-none-any.whl"
 
-    def _write_wheel(self, path: Path, *, files: tuple[str, ...]) -> None:
-        """写一只只有给定条目的 wheel"""
-        with zipfile.ZipFile(path, "w") as archive:
-            for entry in files:
-                archive.writestr(entry, "")
+    def setUp(self) -> None:
+        self.enterContext(patch.object(build, "sdk_version", return_value="0.4.0"))
 
-    def _fake_run(self, dirty: str = "", *, payload: bool = True):
+    def _fake_run(
+        self, dirty: str = "", *, payload: bool = True, requires: str = ">=0.4,<0.5"
+    ):
         """git 状态按给定输出回，uv 构建写出一只 wheel"""
 
         def run(args: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
@@ -105,7 +128,13 @@ class TestBundledWheels(unittest.TestCase):
                 if payload
                 else (f"{package}/entry.py",)
             )
-            self._write_wheel(wheel, files=entries)
+            with zipfile.ZipFile(wheel, "w") as archive:
+                for entry in entries:
+                    archive.writestr(entry, "")
+                archive.writestr(
+                    f"{package}-{version}.dist-info/METADATA",
+                    f"Requires-Dist: finshin-sdk{requires}\n",
+                )
             (out / ".gitignore").write_text("*", encoding="utf-8")
             return subprocess.CompletedProcess(args, 0, "", "")
 
@@ -137,6 +166,27 @@ class TestBundledWheels(unittest.TestCase):
                 "finshin_bundled_help-0.1.0-py3-none-any.whl",
             ],
         )
+
+    def test_missing_or_conflicting_sdk_requirement_stops(self) -> None:
+        """缺版本区间或指定 SDK 不满足时点名拒绝打包"""
+        for requires in ("", ">=0.5", "<0.4"):
+            with self.subTest(requires=requires), TemporaryDirectory() as raw:
+                root = Path(raw)
+                repos = root / "bundled"
+                repos.mkdir()
+                self._repo(repos, "help", "finshin-bundled-help", "1.0.0")
+                seed = root / "seed"
+                seed.mkdir()
+                with (
+                    patch.object(build, "_BUNDLED_ROOT", repos),
+                    patch.object(
+                        build.subprocess, "run", self._fake_run(requires=requires)
+                    ),
+                    self.assertRaisesRegex(
+                        SystemExit, "finshin_bundled_help.*SDK 0.4.0"
+                    ),
+                ):
+                    build._build_bundled_wheels(seed)
 
     def test_dirty_repo_stops(self) -> None:
         """子仓树不净即中止，点名那只仓"""

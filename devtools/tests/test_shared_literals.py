@@ -25,6 +25,7 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "packaging"))
 sys.path.insert(0, str(ROOT / "packaging" / "launch"))
 
+from system.distributions import requires_of
 from system.profile_env import set_profile
 
 set_profile("tg.000000")
@@ -193,6 +194,26 @@ class TestEndpoints(unittest.TestCase):
 
 class TestNaming(unittest.TestCase):
     """分发名与包内目录名"""
+
+    def test_sdk_requirement_matches_generator(self) -> None:
+        """宿主与发布工具只取首条匹配声明，保留原文且不求值"""
+        cases = (
+            ([], ""),
+            (["Finshin_SDK>=1", "other-finshin-sdk>=1"], ""),
+            (["other", " finshin-sdk[extra] <2,>=1 ; python_version < '2'"], "<2,>=1"),
+            (["finshin-sdk>=1", "finshin-sdk<2"], ">=1"),
+            (["finshin-sdk", "finshin-sdk>=2"], ""),
+            (["finshin-sdk>=bad"], ">=bad"),
+        )
+        for pins, expected in cases:
+            with self.subTest(pins=pins):
+                data = {"project": {"dependencies": pins}}
+                self.assertEqual(gen_release._sdk_requires(data), expected)
+                self.assertEqual(requires_of(pins, SDK_DISTRIBUTION), expected)
+
+    def test_sdk_distribution_matches_launcher(self) -> None:
+        """启动器在接口包装好前使用的发行名与接口包同值"""
+        self.assertEqual(pack_spec.SDK_DIST, SDK_DISTRIBUTION)
 
     def test_sdk_distribution_matches_generator(self) -> None:
         """目录生成侧直接取接口包的发行名"""

@@ -86,8 +86,9 @@ RELEASE_ZIP_URL = (
     + f"/{_ACCOUNT}/{_MAIN_REPO}/releases/download/{{ver}}/{APP_NAME}-{{ver}}.zip"
 )
 
-# 接口包发行件名与直链，版本由配置表钉死
-_SDK_WHEEL_NAME = "finshin_sdk-{ver}-py3-none-any.whl"
+# 启动器取件时接口包尚未安装，发行名与 finshin_sdk.SDK_DISTRIBUTION 同值
+SDK_DIST = "finshin-sdk"
+_SDK_WHEEL_NAME = SDK_DIST.replace("-", "_") + "-{ver}-py3-none-any.whl"
 SDK_RELEASE_URL = (
     DOWNLOAD_HOST
     + f"/{_ACCOUNT}/{_SDK_REPO}/releases/download/{{ver}}/{_SDK_WHEEL_NAME}"
@@ -258,6 +259,33 @@ def wheel_name_parts(name: str, *, min_parts: int = 2) -> tuple[str, str]:
 def sdk_wheel_name(version: str) -> str:
     """接口包指定版本的发行件文件名"""
     return _SDK_WHEEL_NAME.format(ver=version)
+
+
+def metadata_supports_sdk(metadata: bytes, versions: tuple[str, ...]) -> bool:
+    """核元数据中的接口包版本要求
+
+    - 检查环境标记生效的全部 Requires-Dist，接口包要求缺失、无效或冲突时返回 False
+    - 未给出版本或任一给定版本不在要求区间内时返回 False
+    """
+    from system.distributions import metadata_requires
+    from system.versions import requires_met
+
+    if not versions:
+        return False
+    requires = metadata_requires(metadata, SDK_DIST)
+    if not requires:
+        return False
+    return all(requires_met(version, requires) is True for version in versions)
+
+
+def wheel_supports_sdk(wheel: Path, versions: tuple[str, ...]) -> bool:
+    """核随包插件 wheel 的接口包要求
+
+    - 元数据读不出时返回 False
+    """
+    from system.distributions import wheel_metadata
+
+    return metadata_supports_sdk(wheel_metadata(wheel), versions)
 
 
 def remote_sdk_digest(version: str) -> str:
