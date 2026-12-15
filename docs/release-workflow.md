@@ -39,7 +39,7 @@
 - 适配器与插件发版只在子仓，本体发布链不含它们的版本：
   - 插件 wheel 必须含 `<包名>/entry.py` 与 `<包名>/declaration.py`，包名由项目名连字符换下划线推出，缺任一不发。
   - release 附件只放 wheel，正文不写下载直链，直链与指纹取 GitHub 记在 wheel 附件上的值，release 建完即定稿，旧版附件不撤。
-  - 正文标题行写 `🐳 仓名-版本号`，其下空一行直接铺条目，不带段名行，末条写"要求接口包 `finshin-sdk>=X1.Y1.Z1,<X2.Y2.Z2`。"，随版本只换数字。
+  - 正文标题行写 `## 🐳 仓名-版本号`，其下空一行按 [正文与比较链接](#正文与比较链接) 的分类铺条目，末条写"要求接口包 `finshin-sdk>=X1.Y1.Z1,<X2.Y2.Z2`。"，随版本只换数字。
 - 在线目录由本体 Pages 工作流按账号下各仓声明聚合，与版本页一起部署，子仓单独发版后最长等本体一次 push 或每日定时重建，"工作区干净"算本体与每只子仓。
 
 ## CHANGELOG
@@ -134,23 +134,28 @@ git push origin main X.Y.Z
 ### 正文与比较链接
 
 - 正文条目从 CHANGELOG 对应版本段提炼改写，段名行与下载直链行不带句号，比较链接由 Generate release notes 生成，形状 `**Full Changelog**: https://github.com/FinshinLabs/FinshinImpact/compare/<上一版>...<X.Y.Z>`。
+- 正文标题行写 `## 🐳 仓名-版本号`，其下空一行按 CHANGELOG 段名分类，顺序固定为 `### ⚠️ Breaking Changes`、`### ✨ Added`、`### 🔧 Changed`、`### 🐛 Fixed`、`### 🗑️ Removed`，空段省略。
+- `### 📌 注意` 排在分类之后，仅升级路径或行为有特殊约束时写，无则整段省略。
+- 每条写成 `- **主题**：说明。`，长条目拆子项，子项紧贴父条目，主题与标点见 [条目与排版](writing-style.md#条目与排版) 与 [行尾与分号](writing-style.md#行尾与分号)。
 - 正式号取上一个**正式号**，覆盖整条预发布线，dev 取紧邻上一个号，只覆盖这一次增量，首版没有上一版 tag，比较链接那行写本版 tag 的提交链接。
 
 ### 首发正文（发布日，带 zip）
 
 ```text
-🐳 FinshinImpact-X.Y.Z
+## 🐳 FinshinImpact-X.Y.Z
 
 - 国内加速1：https://gh-proxy.com/https://github.com/FinshinLabs/FinshinImpact/releases/download/X.Y.Z/FinshinImpact-X.Y.Z.zip
 - 国内加速2：https://ghproxy.net/https://github.com/FinshinLabs/FinshinImpact/releases/download/X.Y.Z/FinshinImpact-X.Y.Z.zip
 
-变化
-- 条目一（用户视角，2~5 条）。
-- 条目二。
+### ✨ Added
 
-注意（仅升级路径或行为有特殊约束时写，无则整段省略）
-- 只写事实与用户需要的动作，一句一条，禁口语、修辞、情绪化措辞。
-- 有破坏性变更时提示用户如何操作。
+- **主题一**：说明（用户视角，2~5 条）。
+- **主题二**：说明。
+
+### 📌 注意
+
+- **主题**：只写事实与用户需要的动作，一句一条，禁口语、修辞、情绪化措辞。
+- **主题**：有破坏性变更时提示用户如何操作。
 ```
 
 - 正式号各留一条 release，长期保留，dev 段 release 只在预发布期挂着供当时下载，正式号发出时把各 dev 变化汇总进正式号，再删 dev 的 release 条目，汇总写法与 CHANGELOG 正式段同一口径。
@@ -161,14 +166,16 @@ git push origin main X.Y.Z
 被取代的旧版只删发布包、留条目，正文不写下载行，GitHub 每条 release 页自动挂 `Source code (zip)` 与 `Source code (tar.gz)`：
 
 ```text
-🐳 FinshinImpact-X.Y.Z
+## 🐳 FinshinImpact-X.Y.Z
 
-变化
-- 条目一。
-- 条目二。
+### ✨ Added
 
-注意
-- 条目一。
+- **主题一**：说明。
+- **主题二**：说明。
+
+### 📌 注意
+
+- **主题**：说明。
 
 **Full Changelog**: https://github.com/FinshinLabs/FinshinImpact/compare/<上一版>...<X.Y.Z>
 ```
