@@ -45,8 +45,13 @@ from finshin_sdk.domain import (
 
 _PACKAGING_DIR = "packaging"
 
-# 首装前解析依赖，冻结分析看不到 system 的导入
-_LAUNCHER_IMPORT_ARGS = ("--hidden-import", "packaging.requirements")
+# 冻结分析看不到 system 的导入：首装前解析依赖，迁移要用 sqlite3
+_LAUNCHER_IMPORT_ARGS = (
+    "--hidden-import",
+    "packaging.requirements",
+    "--hidden-import",
+    "sqlite3",
+)
 
 # 内置插件源码仓根，构建按干净树就地打 wheel
 _BUNDLED_ROOT = ROOT / "finshin" / "bundled"
