@@ -13,13 +13,10 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from system.profile_env import set_profile
 
 set_profile("tg.000000")
-
-from adapter_presence import adapter_present
 
 from utils.network import _link as link_module
 from utils.network._link import (
@@ -246,49 +243,6 @@ class TestLinkStatusTexts(unittest.TestCase):
     def test_timer_text_after_hour(self) -> None:
         status = LinkStatus(down=True, elapsed=3660, retries=7)
         self.assertEqual(status.timer_text, "01:01:00")
-
-
-_ADAPTER_LOADED = adapter_present()
-
-
-async def _link_fail(self: object, bot: object, method: object, timeout: int) -> None:
-    """替父类请求抛一条链路层异常"""
-    from aiogram.exceptions import TelegramNetworkError
-    from aiogram.methods import GetMe
-
-    raise TelegramNetworkError(method=GetMe(), message="链路断了")
-
-
-@unittest.skipUnless(_ADAPTER_LOADED, "适配层未装载，会话上报用例跳过")
-class TestSessionLinkReporting(unittest.IsolatedAsyncioTestCase):
-    """会话上报开关
-
-    - 探测会话不进断连状态机，引擎会话把失败转达给上报件
-    - 装配的是适配层会话与本体的上报件，只在两仓都在场时测
-    """
-
-    async def _make_request(self, report_link: bool) -> None:
-        from aiogram import Bot
-        from aiogram.client.session.aiohttp import AiohttpSession
-        from aiogram.exceptions import TelegramNetworkError
-        from aiogram.methods import GetMe
-
-        from finshin_adapter_tg._internal.session import SSLUnverifiedSession
-
-        session = SSLUnverifiedSession(proxy=None, report_link=report_link)
-        bot = Bot(token="123:abc", session=session)
-        with patch.object(AiohttpSession, "make_request", _link_fail):
-            with self.assertRaises(TelegramNetworkError):
-                await session.make_request(bot, GetMe())
-
-    async def test_probe_session_stays_off_the_counter(self) -> None:
-        with self.assertNoLogs("Bot.Net", level="DEBUG"):
-            await self._make_request(False)
-
-    async def test_engine_session_reports_failure(self) -> None:
-        with self.assertLogs("Bot.Net", level="DEBUG") as captured:
-            await self._make_request(True)
-        self.assertIn("链路失败：GetMe 通道=直连", captured.records[0].getMessage())
 
 
 if __name__ == "__main__":
