@@ -29,7 +29,7 @@
 
 - 一轮改动五项闸门全绿即分组 commit，本地攒着不 push，半成品不入库，push、tag 只在发布日动。
 - 未 push 期间随便整历史，已 push 的笔日常不改写，改动折回原笔，同主题并笔、reword 修措辞，CHANGELOG 跟行为改动一起交，整完验 `git diff 整备前位置 HEAD` 为空。
-- 历史整备期允许一次全量重写，条件是 release 附件与 zip 不动、全部 tag 删旧重打并钉 tagger 日期、镜像仓重灌、`git diff 重写前位置 HEAD` 为空。
+- 历史整备期允许一次全量重写，条件是 release 附件与 zip 不动、全部 tag 删旧重打并钉 tagger 日期、镜像仓重灌、`git diff 重写前位置 HEAD` 除整备声明的 CHANGELOG 清洗与 README 旧克隆提示外为空。
 
 ## 子仓供件
 
