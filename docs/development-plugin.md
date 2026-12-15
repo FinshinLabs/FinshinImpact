@@ -143,6 +143,13 @@ DECLARATION = PluginDeclaration(
 
 - 禁用只改启用集，不删已装库，删库只由选窗"环境维护"里的手动依赖同步执行。
 
+### README
+
+- 每只插件仓根放 `README.md`，形状以 [示例插件 README](https://github.com/FinshinLabs/FinshinPluginDemo/blob/main/README.md) 为准，标题、徽章、摘要、用法分节、开发节与底部链接行逐段对齐。
+- 开头依次是一级标题、主仓与接口包两行徽章、一句功能摘要。中间按插件实际能力写面向用户的用法、命令表、配置、资源或下载件等分节，不抄内部实现。
+- `## 开发` 固定收尾：写插件所在目录 `finshin/<bundled|plugin>/<短名>/`、源码在 `src/`，给出「分发名／导入包名／短名」表、重装与 pytest 命令，最后一行照示例插件放共用链接行。
+- 徽章、链接行、表格与命令块不各写变形，新增插件复制示例插件 README 后替换名称、摘要与用户向内容。
+
 ## 外部插件
 
 1. 建目录 `finshin/plugin/<短名>/`，骨架同上，`[project].name` 写 `finshin-plugin-<短名>`，仓根 `src/` 即包根，`entry.py` 交类 `Plugin`，`declaration.py` 交 `DECLARATION`。
