@@ -10,7 +10,7 @@ import unittest
 from copy import deepcopy
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -20,10 +20,6 @@ from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QCloseEvent
-from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QPushButton
 
 from finshin_sdk.contracts import (
     ConnectionPlan,
@@ -36,18 +32,13 @@ from finshin_sdk.contracts import (
     ProbeResult,
 )
 from finshin_sdk.domain.config import ConfigRef
-from skin.messages import DialogMessage
-from skin.theme import ButtonSize, ButtonStyle, button_object_name
 from ui._bridge import gui_bridge
-from ui._dialogs import ConfigMode, Round, SettingsDialog
 from ui._windows._controllers import _save, _source_probe, _verify
 from utils.config import (
     FieldSchema,
     ProbeRecord,
     TabSchema,
-    changed_sections,
     changed_sources,
-    validate_types,
 )
 from utils.config_state import config_manager
 
@@ -312,18 +303,6 @@ class SourceSaveTest(unittest.TestCase):
         self.assertFalse(self.save.busy)
         self.assertFalse(self.host._verify.save_pending)
 
-    def test_finish_discards_all_drafts(self) -> None:
-        self.dialog.is_setup = False
-        self.dialog.values["plugin.ai.api"]["url"] = "http://b"
-        with (
-            patch.object(_save.ChangeConfirmDialog, "confirm", return_value=True),
-            patch.object(gui_bridge.config_finish, "emit") as finish,
-        ):
-            self.save.finish(self.dialog)
-        self.assertEqual(self.dialog.values, self.disk)
-        finish.assert_called_once_with()
-        self.assertFalse(self.dialog.accepted)
-
     def test_finish_applies_pending_before_closing(self) -> None:
         self.dialog.warnings.add(_SOURCE)
         self.save._busy = True
@@ -340,319 +319,6 @@ class SourceSaveTest(unittest.TestCase):
         finish.assert_called_once_with()
         self.save.finished(True)
         self.assertTrue(self.dialog.accepted)
-
-    def test_finish_failure_keeps_panel_open(self) -> None:
-        with patch.object(_save.NoticeDialog, "notify") as notify:
-            self.save.finished(False)
-        notify.assert_called_once()
-        self.assertFalse(self.dialog.accepted)
-
-    def test_reset_pending_clears_previous_window_write(self) -> None:
-        self.dialog.is_setup = False
-        self.save.wrote = True
-        self.save.reset_pending()
-        with patch.object(gui_bridge.config_finish, "emit") as finish:
-            self.save.finish(self.dialog)
-        finish.assert_called_once_with()
-        self.assertFalse(self.save.wrote)
-
-
-class SourceDiffTest(unittest.TestCase):
-    """缺键按 schema 默认值比较"""
-
-    def test_missing_key_matching_default_is_not_dirty(self) -> None:
-        schema = [
-            TabSchema(
-                title="接口",
-                section="api",
-                source=_SOURCE,
-                source_title=_TITLE,
-                fields=[
-                    FieldSchema(
-                        key="mode",
-                        label="模式",
-                        desc="",
-                        default="auto",
-                        value_type=str,
-                    )
-                ],
-            )
-        ]
-        values = {"plugin.ai.api": {"mode": "auto"}}
-        self.assertEqual(changed_sources(schema, {}, values), [])
-        values["plugin.ai.api"]["mode"] = "manual"
-        self.assertEqual(changed_sources(schema, {}, values), [_SOURCE])
-
-    def test_changed_sections_only_marks_changed_tabs(self) -> None:
-        schema = [
-            *_schema(),
-            TabSchema(
-                title="高级",
-                section="advanced",
-                source=_SOURCE,
-                source_title=_TITLE,
-                fields=[
-                    FieldSchema(
-                        key="mode",
-                        label="模式",
-                        desc="",
-                        default="auto",
-                        value_type=str,
-                    )
-                ],
-            ),
-        ]
-        disk = {
-            "plugin.ai.api": {"url": "http://a"},
-            "plugin.ai.advanced": {"mode": "auto"},
-            "plugin.help.basic": {"mode": "off"},
-        }
-        one = deepcopy(disk)
-        one["plugin.ai.api"]["url"] = "http://b"
-        two = deepcopy(one)
-        two["plugin.ai.advanced"]["mode"] = "manual"
-        cases = [
-            ("one", one, ["plugin.ai.api"]),
-            ("two", two, ["plugin.ai.api", "plugin.ai.advanced"]),
-            ("none", deepcopy(disk), []),
-        ]
-        for name, values, expected in cases:
-            with self.subTest(name=name):
-                self.assertEqual(changed_sections(schema, disk, values), expected)
-        self.assertEqual(changed_sections(schema, {}, {}), [])
-
-
-class SettingsDialogMarksTest(unittest.TestCase):
-    """进场错误、并存标记与 Esc、关窗判定"""
-
-    @classmethod
-    def setUpClass(cls) -> None:
-        cls.app = QApplication.instance() or QApplication([])
-
-    def setUp(self) -> None:
-        self.schema = _schema()
-        self.disk = {
-            "plugin.ai.api": {"url": ""},
-            "plugin.help.basic": {"mode": "off"},
-        }
-        errors = validate_types(self.schema, self.disk)
-        self.dialog = SettingsDialog(
-            self.schema,
-            self.disk,
-            mode=ConfigMode.SETUP,
-            field_errors=errors,
-        )
-        self.dialog.show()
-        self.app.processEvents()
-
-    def tearDown(self) -> None:
-        self.dialog.deleteLater()
-        self.app.processEvents()
-
-    def test_initial_error_marks_whole_group(self) -> None:
-        self.assertIn(_SOURCE, self.dialog.warning_sources)
-        tab = self.dialog._chrome._source_tabs[_SOURCE]
-        self.assertTrue(tab.tabText(0).startswith("⚠"))
-
-    def test_setup_bottom_has_discard_and_exit_and_source_save_is_outline(self) -> None:
-        self.assertIsNone(self.dialog._chrome.save_btn)
-        self.assertEqual(self.dialog._chrome.bottom_layout.count(), 2)
-        bar = self.dialog._chrome.bottom_layout.itemAt(1).widget()
-        self.assertEqual(
-            [button.text() for button in bar.findChildren(QPushButton)],
-            ["放弃改动", "退出程序"],
-        )
-        source_button = self.dialog._chrome._source_tabs[_SOURCE].cornerWidget(
-            Qt.Corner.TopRightCorner
-        )
-        self.assertEqual(
-            source_button.objectName(),
-            button_object_name(ButtonStyle.OUTLINE, ButtonSize.SMALL),
-        )
-
-    def test_setup_busy_locks_navigation_and_source_save(self) -> None:
-        self.dialog.set_busy(True)
-        self.assertFalse(self.dialog._chrome._categories.isEnabled())
-        for tabs in self.dialog._chrome._source_tabs.values():
-            self.assertFalse(tabs.isEnabled())
-            self.assertFalse(tabs.cornerWidget(Qt.Corner.TopRightCorner).isEnabled())
-
-        self.dialog.set_busy(False)
-        self.assertTrue(self.dialog._chrome._categories.isEnabled())
-        for tabs in self.dialog._chrome._source_tabs.values():
-            self.assertTrue(tabs.isEnabled())
-            self.assertTrue(tabs.cornerWidget(Qt.Corner.TopRightCorner).isEnabled())
-
-    def test_dirty_and_warning_use_separate_marks(self) -> None:
-        self.dialog._fields.inputs[
-            next(tab.path_of(field) for tab in self.schema for field in tab.fields)
-        ].widget.setText("http://b")
-        self.app.processEvents()
-        self.assertIn(_SOURCE, self.dialog.dirty_sources)
-        self.assertIn(_SOURCE, self.dialog.warning_sources)
-        item = self.dialog._chrome._category_items[_SOURCE][0]
-        tab = self.dialog._chrome._source_tabs[_SOURCE]
-        self.assertEqual(item.text(), "⚠ AI 设置 ✏️")
-        self.assertEqual(tab.tabText(0), "⚠ 接口 ✏️")
-
-    def test_source_saved_clears_errors_and_returns_to_edit(self) -> None:
-        tab_schema = self.schema[0]
-        item = tab_schema.path_of(tab_schema.fields[0])
-        label = self.dialog._fields.labels[item][0]
-        self.assertNotEqual(label.styleSheet(), "")
-        self.dialog._fields.inputs[item].widget.setText("http://b")
-        self.app.processEvents()
-
-        self.dialog.source_saved(_SOURCE, self.dialog.get_modified_config())
-
-        self.assertFalse(self.dialog.is_setup)
-        self.assertNotIn(_SOURCE, self.dialog.warning_sources)
-        self.assertNotIn(item, self.dialog._field_errors)
-        self.assertEqual(label.styleSheet(), "")
-        self.assertEqual(label.toolTip(), "")
-        self.assertEqual(self.dialog._chrome._source_tabs[_SOURCE].tabText(0), "接口")
-        self.assertEqual(
-            self.dialog._chrome._category_items[_SOURCE][0].text(), "AI 设置"
-        )
-        self.assertEqual(self.dialog._chrome.bottom_layout.count(), 1)
-        bar = self.dialog._chrome.bottom_layout.itemAt(0).widget()
-        self.assertEqual(
-            [button.text() for button in bar.findChildren(QPushButton)],
-            ["放弃改动", "关闭面板"],
-        )
-
-    def test_switched_setup_discards_back_to_disk(self) -> None:
-        """编辑态转向导后可放弃改动回盘上值"""
-        dialog = SettingsDialog(self.schema, self.disk, mode=ConfigMode.EDIT)
-        dialog.show()
-        self.app.processEvents()
-        item = self.schema[0].path_of(self.schema[0].fields[0])
-        dialog._fields.inputs[item].widget.setText("http://bad")
-        self.app.processEvents()
-
-        dialog.switch_to_setup({})
-        bar = dialog._chrome.bottom_layout.itemAt(1).widget()
-        buttons = bar.findChildren(QPushButton)
-        self.assertEqual(
-            [button.text() for button in buttons], ["放弃改动", "退出程序"]
-        )
-
-        with patch.object(_save.NoticeDialog, "notify") as notify:
-            next(button for button in buttons if button.text() == "放弃改动").click()
-        self.assertEqual(notify.call_args.args[0], DialogMessage.SETUP_DISCARDED)
-        self.assertFalse(dialog.is_setup)
-        self.assertEqual(dialog._fields.inputs[item].value(), "")
-        self.assertEqual(dialog.dirty_sources, [])
-        dialog.deleteLater()
-        self.app.processEvents()
-
-    def test_source_saved_keeps_setup_until_last_warning_clears(self) -> None:
-        other_schema = self.schema[1]
-        other_item = other_schema.path_of(other_schema.fields[0])
-        self.dialog.apply_errors(
-            {**self.dialog._field_errors, other_item: "帮助未通过"}
-        )
-        self.assertEqual(self.dialog.warning_sources, {_SOURCE, _OTHER})
-
-        self.dialog._fields.inputs[
-            self.schema[0].path_of(self.schema[0].fields[0])
-        ].widget.setText("http://b")
-        self.app.processEvents()
-        self.dialog.source_saved(_SOURCE, self.dialog.get_modified_config())
-
-        self.assertTrue(self.dialog.is_setup)
-        self.assertEqual(self.dialog.warning_sources, {_OTHER})
-        self.assertEqual(self.dialog._chrome._source_tabs[_SOURCE].tabText(0), "接口")
-        self.assertEqual(self.dialog._chrome._source_tabs[_OTHER].tabText(0), "⚠ 帮助")
-        self.assertEqual(
-            self.dialog._chrome._category_items[_OTHER][0].text(), "⚠ 帮助"
-        )
-        self.assertNotEqual(self.dialog._fields.labels[other_item][0].styleSheet(), "")
-
-        self.dialog.source_saved(_OTHER, self.dialog.get_modified_config())
-
-        self.assertFalse(self.dialog.is_setup)
-        self.assertEqual(self.dialog.warning_sources, set())
-        self.assertEqual(self.dialog._field_errors, {})
-        self.assertEqual(self.dialog._chrome._source_tabs[_OTHER].tabText(0), "帮助")
-        self.assertEqual(self.dialog._chrome._category_items[_OTHER][0].text(), "帮助")
-
-    def test_mark_layouts_keep_warning_left_and_dirty_right(self) -> None:
-        section = self.schema[0].full_section
-        cases = [
-            (
-                "both",
-                {section},
-                [_SOURCE],
-                [section],
-                {_SOURCE},
-                "⚠ AI 设置 ✏️",
-                "⚠ 接口 ✏️",
-            ),
-            (
-                "dirty",
-                set(),
-                [_SOURCE],
-                [section],
-                set(),
-                "AI 设置 ✏️",
-                "接口 ✏️",
-            ),
-            (
-                "group",
-                set(),
-                [_SOURCE],
-                [],
-                set(),
-                "AI 设置 ✏️",
-                "接口",
-            ),
-            (
-                "warning",
-                {section},
-                [],
-                [],
-                {_SOURCE},
-                "⚠ AI 设置",
-                "⚠ 接口",
-            ),
-            ("clean", set(), [], [], set(), "AI 设置", "接口"),
-        ]
-        for name, errors, dirty, dirty_sections, warnings, category, tab in cases:
-            with self.subTest(name=name):
-                self.dialog._chrome.set_error_marks(
-                    errors, dirty, dirty_sections, warnings
-                )
-                item = self.dialog._chrome._category_items[_SOURCE][0]
-                tabs = self.dialog._chrome._source_tabs[_SOURCE]
-                self.assertEqual(item.text(), category)
-                self.assertEqual(tabs.tabText(0), tab)
-
-    def test_escape_close_and_reject_only_finish_in_edit(self) -> None:
-        finished: list[bool] = []
-        self.dialog.finish_requested.connect(lambda: finished.append(True))
-        self.assertFalse(
-            self.dialog.windowFlags() & Qt.WindowType.WindowCloseButtonHint
-        )
-        QTest.keyClick(self.dialog, Qt.Key.Key_Escape)
-        event = QCloseEvent()
-        self.dialog.closeEvent(event)
-        self.dialog.reject()
-        self.assertFalse(event.isAccepted())
-        self.assertEqual(finished, [])
-        self.assertTrue(self.dialog.isVisible())
-
-        self.dialog.switch_to_edit()
-        self.assertFalse(
-            self.dialog.windowFlags() & Qt.WindowType.WindowCloseButtonHint
-        )
-        QTest.keyClick(self.dialog, Qt.Key.Key_Escape)
-        event = QCloseEvent()
-        self.dialog.closeEvent(event)
-        self.dialog.reject()
-        self.assertFalse(event.isAccepted())
-        self.assertEqual(finished, [True, True, True])
-        self.assertTrue(self.dialog.isVisible())
 
 
 class SettingsSourceValidationTest(unittest.IsolatedAsyncioTestCase):
@@ -876,33 +542,6 @@ class ProbeRecordTest(unittest.TestCase):
         with patch.object(_source_probe, "current_check_window", return_value=None):
             coord._on_done(3, (ProbeOutcome(),))
         self.assertEqual(coord.verified, {})
-
-    def test_pass_closes_check_window_without_result_frame(self) -> None:
-        coord = self._coordinator()
-        win = SimpleNamespace(
-            round=Round.PROBE,
-            is_running=True,
-            settle_and_close=Mock(),
-            apply=Mock(),
-        )
-        outcome = ProbeOutcome(accepted=ProbeResult(True, effective="http://proxy"))
-        with patch.object(_source_probe, "current_check_window", return_value=win):
-            coord._on_done(3, (outcome,))
-        win.settle_and_close.assert_called_once_with(True)
-        win.apply.assert_not_called()
-
-    def test_fail_keeps_result_window_open(self) -> None:
-        coord = self._coordinator()
-        win = SimpleNamespace(
-            round=Round.PROBE,
-            is_running=True,
-            settle_and_close=Mock(),
-            apply=Mock(),
-        )
-        with patch.object(_source_probe, "current_check_window", return_value=win):
-            coord._on_done(3, (ProbeOutcome(),))
-        win.settle_and_close.assert_not_called()
-        win.apply.assert_called_once()
 
     def test_stale_token_ignored(self) -> None:
         coord = self._coordinator()

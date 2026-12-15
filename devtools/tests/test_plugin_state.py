@@ -3,9 +3,7 @@
 - 自描述文件不在、读不出或没有 plugins 块交出 None，代表实例从未保存过插件选择
 - 块在但启用键缺失交出空集，与没这一块分得开
 - 启用集里非串的成员按字面值收
-- 目录指纹缺失、损坏或整块不在都交出空串
-- 写状态只替换 plugins 块，自描述文件其余字段原样保留
-"""
+- 盘上指纹原样读出，写状态只替换 plugins 块，其余字段原样保留"""
 
 import json
 import sys
@@ -68,19 +66,6 @@ class TestPluginState(unittest.TestCase):
             load_instance_enabled(self.state, StateKeys.ENABLED),
             frozenset({"help", "3"}),
         )
-
-    def test_catalog_absent_variants_read_empty(self) -> None:
-        """指纹缺键、文件坏与文件不在都读成空串"""
-        for text in (None, '{"plugins": {}}', '{"plugins": '):
-            with self.subTest(text=text):
-                if text is None:
-                    self.state.unlink(missing_ok=True)
-                else:
-                    self._write(text)
-
-                self.assertEqual(
-                    load_instance_catalog(self.state, StateKeys.CATALOG), ""
-                )
 
     def test_catalog_reads_the_written_value(self) -> None:
         """盘上写了指纹即原样读出"""

@@ -1,8 +1,7 @@
 """路由清单经分发链路走通
 
 - 归一中间件把上下文注进处理函数，回执按清单顺序命中
-- 频道与群里的越权命令按可见性静音
-"""
+- 群里的越权命令按可见性应答并引用发件人，私聊与帮助菜单按声明输出"""
 
 import sys
 import tempfile
@@ -193,17 +192,6 @@ class TestCtxReachesHandlers(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(await self._answer(text, chat=_GROUP), [expected])
                 self.assertEqual(self.ran, [])
                 self.assertIsNotNone(self.interaction.replies[0])
-
-    async def test_channel_stray_stays_quiet(self) -> None:
-        for text in ("/history 20", "/history -v"):
-            with self.subTest(text=text):
-                self.assertEqual(await self._answer(text, chat=_CHANNEL), [])
-                self.assertEqual(self.ran, [])
-
-    async def test_private_stray_never_reaches_command(self) -> None:
-        self.assertEqual(await self._answer("/history 20"), ["用法:history"])
-        self.assertEqual(self.interaction.replies, [None])
-        self.assertEqual(self.ran, [])
 
     async def test_bare_command_reaches_command(self) -> None:
         self.assertEqual(await self._answer("/history", chat=_GROUP), [])

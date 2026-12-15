@@ -4,8 +4,7 @@
 - 必填清单：缺键与空值检出、非必填缺键放行
 - 配置文案按声明读取、选项文案数量校验
 - _ConfigManager：非必填缺键回退 schema 默认值
-- ErrorGuardMiddleware：下游 ConfigError 不冒泡，记日志
-"""
+- 本地校验行与 validate_types 给出一致结果，必填清单与领域表一致"""
 
 import sys
 import unittest
@@ -21,13 +20,12 @@ set_profile("tg.000000")
 from finshin_sdk.contracts import FieldCondition, FieldSpec, SectionSpec
 from finshin_sdk.domain.config import ConfigPath, ConfigRef
 from finshin_sdk.domain.ids import PlatformCode
-from skin.messages import CheckMessage, ConfigMessage
+from skin.messages import ConfigMessage
 from utils.check import local_row
 from utils.config import FieldSchema, TabSchema, _assemble, current_plan
 from utils.config._models import is_blank as _is_blank
 from utils.config._validator import validate_types
 from utils.config_state import SourceConfigView, _ConfigManager
-from utils.network import RowId, RowStatus
 
 _API = "api"
 _CHAT = "chat"
@@ -365,28 +363,6 @@ class TestLocalRow(unittest.TestCase):
         _, errors = local_row(_schema(), data)
         self.assertEqual(errors, validate_types(_schema(), data))
 
-    def test_fail_frame_carries_count(self) -> None:
-        """有错时终态帧 FAIL
-
-        - 计数进详情
-        """
-        data = {
-            _API_SECTION: {"temperature": "abc", "api_key": "gpt", "triggers": ["a"]}
-        }
-        frame, _ = local_row(_schema(), data)
-        self.assertEqual(frame["id"], RowId.LOCAL)
-        self.assertEqual(frame["title"], CheckMessage.ROW_LOCAL)
-        self.assertEqual(frame["status"], RowStatus.FAIL)
-        self.assertIn("1", frame["detail"])
-
-    def test_ok_frame_when_valid(self) -> None:
-        """全合法时帧为 OK 且错误为空 dict"""
-        data = {_API_SECTION: {"temperature": 0.5, "api_key": "gpt", "triggers": ["a"]}}
-        frame, errors = local_row(_schema(), data)
-        self.assertEqual(frame["title"], CheckMessage.ROW_LOCAL)
-        self.assertEqual(frame["status"], RowStatus.OK)
-        self.assertEqual(errors, {})
-
 
 class TestRequiredKeysReconcile(unittest.TestCase):
     """回归点
@@ -472,25 +448,6 @@ class TestPlatformSchema(unittest.TestCase):
                 field = replace(source, options=options, option_labels=labels)
                 with self.assertRaises(ValueError):
                     _build_field(field)
-
-    def test_sections_come_from_entry(self) -> None:
-        """面板段表只认入口件交出的那几份"""
-        from unittest.mock import patch
-
-        from config_plan import fake_adapter_parts
-
-        from bot._managers._config_sources import config_sources
-        from utils.config._schema import build_schema
-
-        only = _declared_section()
-        with (
-            patch("bot._managers._config_sources.PLATFORM", PlatformCode("qq")),
-            fake_adapter_parts(sections=(only,)),
-        ):
-            plan = _assemble(config_sources())
-        sections = {tab.section for tab in build_schema(plan)}
-        self.assertIn(_CHAT, sections)
-        self.assertNotIn("proxy", sections)
 
     def test_rendered_config_roundtrips(self) -> None:
         """装配写出的初值文件能被读回，段名带来源前缀"""

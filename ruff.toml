@@ -9,6 +9,7 @@ exclude = [
     ".git",
     "assets",
     "instances",
+    "devtools/local_tests",
 ]
 
 [lint]

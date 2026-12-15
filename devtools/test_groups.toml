@@ -1,0 +1,27 @@
+# 测试分组单一清单
+# 顺序即菜单顺序，同一文件只归最先命中的一组
+# paths 写目录或通配，不逐个列文件名
+# 默认闸门 pytest 只跑 default 组；--list / --group / --menu 都读这份
+
+default = "core"
+order = ["core", "shape", "release"]
+
+[groups.core]
+label = "核心功能"
+paths = [
+    "devtools/tests/test_core_*.py",
+    "finshin/**/tests/test_core_*.py",
+]
+
+[groups.shape]
+label = "形状回归"
+paths = [
+    "devtools/tests/test_*.py",
+    "finshin/**/tests/test_*.py",
+]
+
+[groups.release]
+label = "本地发版"
+paths = [
+    "devtools/local_tests/test_*.py",
+]

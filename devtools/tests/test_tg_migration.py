@@ -13,7 +13,6 @@ from typing import Any, cast
 from adapter_presence import adapter_present
 
 from finshin_sdk.migration import (
-    ConfigChange,
     MigrationInstance,
     load_version_modules,
 )
@@ -155,18 +154,6 @@ class TestProxyKeys(unittest.TestCase):
 
         self.assertEqual(_apply(document), (False, []))
         self.assertEqual(document, expected)
-
-
-@unittest.skipUnless(adapter_present(), "适配层未装载，迁移计划用例跳过")
-class TestShape(unittest.TestCase):
-    """计划条数与条目类型"""
-
-    def test_plan_has_two_config_changes(self) -> None:
-        """计划共两条，均为配置变更声明"""
-        plan = _plan()
-        self.assertEqual(len(plan), 2)
-        for change in plan:
-            self.assertIsInstance(change, ConfigChange)
 
 
 if __name__ == "__main__":

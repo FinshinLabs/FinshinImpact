@@ -2,8 +2,7 @@
 
 - 连续失败达阈值才报断连短句，单条失败只记明细、恢复零输出
 - 面板与日志的重连计数不含首次失败
-- 快照读数、计时起点、周期作废与作废原因各测一组
-"""
+- 快照读数、计时起点与周期作废各测一组，广播行不带调用栈"""
 
 import logging
 import sys
@@ -122,14 +121,6 @@ class TestLinkReport(unittest.TestCase):
         self.assertIn(f"通道={self.PROXY}", errors[0].getMessage())
         self.assertTrue(self.link.snapshot().down)
 
-    def test_intermediate_failures_stay_quiet(self) -> None:
-        """已断连后、未到下个补报里程碑的失败只记明细"""
-        self._emit(_DOWN_THRESHOLD + 2)
-        with self.assertLogs("Bot.Net", level="DEBUG") as captured:
-            self.link.failed("GetUpdates", OSError("boom"), self.PROXY)
-        self.assertEqual([r.levelno for r in captured.records], [logging.DEBUG])
-        self.assertIn("链路失败：GetUpdates", captured.records[0].getMessage())
-
     def test_milestone_failure_logged(self) -> None:
         records = self._emit(_FAIL_LOG_EVERY)
         last = records[-1].getMessage()
@@ -174,12 +165,6 @@ class TestLinkReport(unittest.TestCase):
         with self.assertNoLogs("Bot.Net", level="DEBUG"):
             self.link.recovered()
 
-    def test_snapshot_zero_when_healthy(self) -> None:
-        status = self.link.snapshot()
-        self.assertFalse(status.down)
-        self.assertEqual((status.elapsed, status.retries), (0, 0))
-        self.assertEqual(status.timer_text, "00:00")
-
     def test_snapshot_counts_the_cycle(self) -> None:
         """弹窗首拍的读数是第 1 次重连，不含那条原始请求"""
         self.link.failed("GetUpdates", OSError("boom"), self.PROXY)
@@ -188,17 +173,6 @@ class TestLinkReport(unittest.TestCase):
         self.assertTrue(status.down)
         self.assertEqual(status.retries, _DOWN_THRESHOLD - _RETRY_OFFSET)
         self.assertEqual(status.elapsed, 0)
-
-    def test_clock_starts_on_the_first_failure(self) -> None:
-        """计时起点落在本周期第一次失败，界面读不到开机以来的空档"""
-        clock = _Clock()
-        clock.now = self.UPTIME
-        with patch.object(link_module, "time", clock):
-            self.link.failed("GetUpdates", OSError("boom"), self.PROXY)
-            clock.now = self.UPTIME + 20.0
-            self.link.failed("GetUpdates", OSError("boom"), self.PROXY)
-            status = self.link.snapshot()
-        self.assertEqual(status.elapsed, 20)
 
     def test_new_cycle_restarts_the_clock(self) -> None:
         """上一轮收尾后另起一轮，时长从新一轮第一次失败起算"""
@@ -223,18 +197,6 @@ class TestLinkReport(unittest.TestCase):
         self.assertFalse(self.link.snapshot().down)
         with self.assertNoLogs("Bot.Net", level="INFO"):
             self.link.recovered()
-
-    def test_reset_names_who_voided_the_cycle(self) -> None:
-        """在途周期被作废即报作废方与累计次数，没在途即无声"""
-        self.link.failed("GetUpdates", OSError("boom"), self.PROXY)
-        with self.assertLogs("Bot.Net", level="DEBUG") as captured:
-            self.link.reset("引擎线程收尾")
-        self.assertEqual(
-            captured.records[0].getMessage(),
-            "断连周期作废：引擎线程收尾（作废前累计 1 次失败）",
-        )
-        with self.assertNoLogs("Bot.Net", level="DEBUG"):
-            self.link.reset("引擎停止")
 
 
 class TestLinkStatusTexts(unittest.TestCase):

@@ -31,6 +31,9 @@ uv.lock
 # --- 操作系统文件 ---
 Thumbs.db
 
+# 本地私有发版测试，不进版本库
+devtools/local_tests/
+
 # --- 开发工具 ---
 devtools/*
 !devtools/*.py

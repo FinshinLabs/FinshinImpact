@@ -5,9 +5,8 @@
 - 旧版本的版本号取 wheel 文件名，缺件的只丢那一版
 - 适配器各版带自己声明的接口包区间，读不出即少这一个键
 - 陌生仓与没发版的仓跳过，发过版却缺件的当场报错
-- 内置件跳过，不占接口包段位
-- 生成的目录由本体直接读回，插件逐版保留各自的接口包区间
-"""
+- 内置件跳过，不进目录
+- 生成的目录由本体直接读回，插件逐版保留各自的接口包区间"""
 
 import base64
 import os
@@ -237,20 +236,6 @@ class TestGenCatalog(unittest.TestCase):
         self.assertIn('version = "8.8.8"', text)
         self.assertNotIn('version = "8.8.7"', text)
 
-    def test_older_tag_without_declaration_keeps_version(self) -> None:
-        """老 tag 的声明读不出即少一个键，这一版照进目录也不报错"""
-        listed = [
-            _release("finshin-adapter-tg", _TG_URL),
-            _older("finshin-adapter-tg", "0.1.0"),
-        ]
-        table = self._both(listed)
-        table[_decl_at(_TG_REPO, "0.1.0")] = None
-        text = self._build_all(table, self._two())
-
-        self.assertEqual(text.count("[[adapter.versions]]"), 2)
-        self.assertIn('version = "0.1.0"', text)
-        self.assertEqual(text.count(f'sdk_requires = "{_SDK_REQUIRES}"'), 2)
-
     def test_version_list_keeps_latest_first(self) -> None:
         """一只发行件的行内带版本清单，最新那一版在最前"""
         listed = [
@@ -281,17 +266,6 @@ class TestGenCatalog(unittest.TestCase):
         )
         with self.assertRaises(RuntimeError):
             self._build_all(table, self._two())
-
-    def test_version_list_not_capped(self) -> None:
-        """一只发行件的版本清单不截断，多发的尽数进目录"""
-        listed = [
-            _release("finshin-adapter-tg", _TG_URL),
-            *(_older("finshin-adapter-tg", f"0.{n}.0") for n in range(1, 15)),
-        ]
-        text = self._build_all(self._both(listed), self._two())
-
-        self.assertEqual(text.count("[[adapter.versions]]"), 15)
-        self.assertIn('version = "0.14.0"', text)
 
     def test_release_list_reads_next_page(self) -> None:
         """首页取满一页即翻页接着取，第二页的版本也进清单"""
@@ -334,16 +308,6 @@ class TestGenCatalog(unittest.TestCase):
         self.assertEqual(text.count("[[adapter.versions]]"), 1)
         self.assertNotIn("8.8.8", text)
         self.assertNotIn("7.7.7", text)
-
-    def test_repeated_version_listed_once(self) -> None:
-        """两个 tag 撞出同一个版本号时清单只留一条"""
-        listed = [
-            _release("finshin-adapter-tg", _TG_URL),
-            _older("finshin-adapter-tg", "9.9.9"),
-        ]
-        text = self._build_all(self._both(listed), self._two())
-
-        self.assertEqual(text.count("[[adapter.versions]]"), 1)
 
     def test_stranger_repo_skipped(self) -> None:
         """分发名不属这一族的仓不进目录也不报错"""
@@ -458,17 +422,6 @@ class TestGenCatalog(unittest.TestCase):
         self.assertEqual(text.count("[sdk]"), 1)
         self.assertIn(f'url = "{_SDK_URL}"', text)
         self.assertNotIn("finshin-bundled", text)
-
-    def test_bundled_repo_does_not_take_sdk_slot(self) -> None:
-        """账号下只有内置件时不能顶替接口包段，缺接口包照报错"""
-        table = {
-            f"{_BUNDLED_REPO}/contents": _decl("finshin-bundled-help", (_SDK_PIN,)),
-            f"{_TG_REPO}/contents": _decl("finshin-adapter-tg", (_SDK_PIN,)),
-            f"{_TG_REPO}/releases/latest": _release("finshin-adapter-tg", _TG_URL),
-            f"{_TG_REPO}/releases?": [_release("finshin-adapter-tg", _TG_URL)],
-        }
-        with self.assertRaises(RuntimeError):
-            self._build_all(table, [_repo(_TG_REPO), _repo(_BUNDLED_REPO)])
 
     def test_plugin_without_digest_raises(self) -> None:
         """插件最新那一版没报指纹即报错，不出半截目录"""

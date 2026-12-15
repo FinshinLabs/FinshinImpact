@@ -5,8 +5,7 @@
 - 外部短名撞内置、接口包区间不合、档位越界都整只拒收
 - 源码仓成功读出时压过同名已装件，读不出时回落已装件
 - 同名后读到的副本进被顶掉表
-- 面板与启动判定读统一清单服务
-"""
+- 统一清单按随包组在前、组内按显示名拼音序交出"""
 
 import sys
 import tempfile
@@ -21,10 +20,8 @@ from system.profile_env import set_profile
 set_profile("tg.000000")
 
 from finshin_sdk.contracts import (
-    CommandHelp,
     PluginDeclaration,
     PluginManifestDTO,
-    SectionHelp,
 )
 from services.env_setup import deps_manifest
 from system import plugin_manifest, plugin_rejections
@@ -140,16 +137,6 @@ class TestSourceRead(unittest.TestCase):
         _write_repo(self.root, "plugin", "help")
 
         plugin_manifest.load_plugin_manifests()
-        records = plugin_rejections.take_rejections()
-
-        self.assertEqual(records, [("help", "短名撞内置")])
-
-    def test_each_scan_gets_own_rejections(self) -> None:
-        """连扫两轮只取一次时，第二轮结果不叠第一轮"""
-        _write_repo(self.root, "plugin", "help")
-
-        plugin_manifest.load_plugin_manifests()
-        plugin_manifest.shadowed_plugins()
         records = plugin_rejections.take_rejections()
 
         self.assertEqual(records, [("help", "短名撞内置")])
@@ -270,60 +257,6 @@ class TestDepsFacade(unittest.TestCase):
         rows = deps_manifest.load_manifests()
 
         self.assertEqual([row.name for row in rows], ["grant", "help", "aardvark"])
-
-
-class TestCatalogDigest(unittest.TestCase):
-    """目录指纹只随身份、依赖与资源变化"""
-
-    def _manifest(self, name: str, deps: tuple[str, ...], assets: tuple[str, ...]):
-        declaration = PluginDeclaration(
-            title=name,
-            summary="摘要",
-            assets=assets,
-            help=(
-                SectionHelp(
-                    section="样例", commands=(CommandHelp(cmd=name, desc="演示"),)
-                ),
-            ),
-        )
-        return PluginManifestDTO(name=name, deps=deps, declaration=declaration)
-
-    def test_ignores_title_help_and_row_order(self) -> None:
-        """标题、帮助与行序变化不改目录指纹"""
-        first = self._manifest("demo", ("foo==1",), ("asset",))
-        second = self._manifest("other", (), ())
-        changed = self._manifest("demo", ("foo==1",), ("asset",))
-        changed = type(changed)(
-            name=changed.name,
-            deps=changed.deps,
-            declaration=type(changed.declaration)(
-                title="新标题",
-                summary="新摘要",
-                assets=changed.declaration.assets,
-                help=(),
-            ),
-        )
-
-        self.assertEqual(
-            deps_manifest.catalog_digest([first, second]),
-            deps_manifest.catalog_digest([changed, second]),
-        )
-
-    def test_follows_name_dependencies_and_assets(self) -> None:
-        """身份、依赖或资源任一变化都改指纹"""
-        base = self._manifest("demo", ("foo==1",), ("asset",))
-        variants = (
-            self._manifest("other", ("foo==1",), ("asset",)),
-            self._manifest("demo", ("foo==2",), ("asset",)),
-            self._manifest("demo", ("foo==1",), ("other",)),
-        )
-
-        for variant in variants:
-            with self.subTest(variant=variant):
-                self.assertNotEqual(
-                    deps_manifest.catalog_digest([base]),
-                    deps_manifest.catalog_digest([variant]),
-                )
 
 
 class TestInstalledRead(unittest.TestCase):

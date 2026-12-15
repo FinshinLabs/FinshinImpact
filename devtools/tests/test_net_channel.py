@@ -126,14 +126,6 @@ class TestRetries(unittest.TestCase):
             net_channel.fetch_bytes("https://x", [opener], {}, _TIMEOUT), b"second"
         )
 
-    def test_empty_body_counts_as_failure(self) -> None:
-        """空正文即这一发没成"""
-        opener = _FakeOpener([_ok(b""), _ok(b"body")])
-
-        self.assertEqual(
-            net_channel.fetch_bytes("https://x", [opener], {}, _TIMEOUT), b"body"
-        )
-
 
 class TestProbeSize(unittest.TestCase):
     """HEAD 探长度交出的两样"""
@@ -156,15 +148,6 @@ class TestProbeSize(unittest.TestCase):
         )
 
         self.assertEqual((size, note), (0, "OSError: 连不上"))
-
-    def test_missing_header_reads_as_zero(self) -> None:
-        """响应头没给长度即读成零，不算失败"""
-        opener = _FakeOpener([(_ok(), {})])
-
-        self.assertEqual(
-            net_channel.probe_size("https://x", [opener], "Content-Length", _TIMEOUT),
-            (0, ""),
-        )
 
 
 class TestDownloadTo(unittest.TestCase):

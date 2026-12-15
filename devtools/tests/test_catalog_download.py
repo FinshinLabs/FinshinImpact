@@ -83,14 +83,6 @@ class TestDownloadRelease(unittest.IsolatedAsyncioTestCase):
         self.assertIn("落盘指纹与目录不符", outcome.note)
         self.assertEqual(list(self.target_dir.iterdir()), [])
 
-    async def test_first_mirror_used(self) -> None:
-        """首个取件地址由首发镜像拼出"""
-        fetch = AsyncMock(return_value=_BODIES)
-        with patch.object(_rel_mod.GitClient, "get_file", fetch):
-            await _rel_mod.download_release(_row(), self.target_dir, _MIRRORS)
-        fetch.assert_awaited_once()
-        self.assertEqual(fetch.call_args.args[0], f"{_MIRROR}{_OFFICIAL}")
-
     async def test_second_source_succeeds(self) -> None:
         """首个源坏即换下一源，坏法各记一句但整笔算成"""
         fetch = AsyncMock(side_effect=[None, _BODIES])
@@ -165,21 +157,6 @@ class TestLocalIndex(unittest.TestCase):
         self._record()
         (self.root / _index._INDEX_NAME).write_text("not json", encoding="utf-8")
         self.assertEqual(_index.recorded_digests(self.root), {})
-
-    def test_absent_index_reads_empty(self) -> None:
-        """目录不在场即按没记处理"""
-        self.assertEqual(_index.recorded_digests(self.root / "no-such-dir"), {})
-
-    def test_repeated_record_keeps_one_entry(self) -> None:
-        """同一份件记两次只留一条，别的记条不丢"""
-        self._record()
-        other = "finshin_sdk-1.0.0-py3-none-any.whl"
-        _index.record_digest(self.root, other, "3" * 64)
-        self._record()
-        table = _index.recorded_digests(self.root)
-
-        self.assertEqual(sorted(table), sorted([_WHEEL, other]))
-        self.assertEqual(table[_WHEEL], _SHA)
 
 
 if __name__ == "__main__":

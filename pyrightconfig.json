@@ -1,5 +1,7 @@
 {
-  "exclude": ["devtools/tests", "runtime", "**/build", "**/dist"],
+  "exclude": ["devtools/tests", "devtools/local_tests", "runtime", "**/build", "**/dist"],
+  "extraPaths": ["src"],
+  "ignore": ["**/tests/**", "**/conftest.py"],
   "executionEnvironments": [
     {
       "root": "devtools/tests",

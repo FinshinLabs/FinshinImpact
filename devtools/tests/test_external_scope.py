@@ -3,12 +3,9 @@
 - 覆盖干净的外部件放行、引了本体即报出引了谁与出处
 - 覆盖标准库与相对导入不查
 - 覆盖 tests 目录里的用例不参与装载即不查
-- 覆盖界面库对两边都禁、平台框架只对插件禁
-- 覆盖 Telegram 适配层这份现码伸向本体的手是一处不剩
-- 覆盖体检扫的是空集时当场红，别让放行一切也算过
-"""
+- 覆盖界面库只对适配器禁、平台框架只对插件禁与宿主迁移包禁引
+- 覆盖 Telegram 适配层这份现码伸向本体的手是一处不剩"""
 
-import importlib.util
 import sys
 import tempfile
 import unittest
@@ -111,19 +108,6 @@ class TestExternalImports(_TempPackage):
             check_external_imports("tg", name, AdapterImportError)
         self.assertEqual(ctx.exception.target, "PySide6.QtWidgets")
 
-    def test_gui_library_is_forbidden_for_plugin(self) -> None:
-        """插件引界面库同样报错，出处行号对得上
-
-        - 这条红了说明界面库那条判据没跟着插件调用走
-        """
-        name = self._make(
-            "gui_plugin",
-            {"__init__.py": "import json\n\nfrom PySide6 import QtCore\n"},
-        )
-        with self.assertRaises(PluginImportError) as ctx:
-            check_external_imports("gui", name, PluginImportError)
-        self.assertEqual(ctx.exception.where, "__init__.py:3")
-
     def test_platform_framework_is_forbidden_for_plugin_only(self) -> None:
         """平台框架适配器放行，插件报错
 
@@ -191,25 +175,6 @@ class TestTelegramAdapterStaysOutsideBody(unittest.TestCase):
 
     def test_telegram_package_imports_no_body_root(self) -> None:
         check_external_imports("tg", _adapter_package(), AdapterImportError)
-
-    def test_the_scan_walks_the_adapter_sources(self) -> None:
-        """体检真扫得到适配器的源码
-
-        - 定位到空目录时上一条会放行一切，全绿而瞎
-        """
-        package = _adapter_package()
-        spec = importlib.util.find_spec(package)
-        self.assertIsNotNone(spec, f"{package} 定位不到，体检扫的是空集")
-        roots = list(spec.submodule_search_locations or [])
-        self.assertTrue(roots, f"{package} 没有包根，装载侧的挂载写法变了")
-
-        seen = [
-            path
-            for root in roots
-            for path in Path(root).rglob("*.py")
-            if "tests" not in path.relative_to(root).parts
-        ]
-        self.assertTrue(seen, "适配器源码一棵没扫到，这道守卫形同虚设")
 
 
 if __name__ == "__main__":

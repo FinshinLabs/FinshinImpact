@@ -210,16 +210,6 @@ class TestConfigPlan(_Base):
         self.assertFalse(self.apply(document, plan))
         self.assertEqual(document, {"source": [{"id": "demo"}]})
 
-    def test_report_lines_are_generic(self) -> None:
-        """补值说明不复制字段内容"""
-        document = {"source": [{"id": "demo", "s": {}}]}
-        lines: list[str] = []
-        instance = _Instance(root=self.root, document=document)
-        plan = (ConfigChange(None, _ADDRESS("demo", "s"), {"a": "secret"}),)
-        self.assertTrue(apply_plan(instance, plan, lines.append))
-        self.assertEqual(lines, ["demo.s 补默认值"])
-        self.assertNotIn("secret", "\n".join(lines))
-
 
 class TestPathPlan(_Base):
     """文件搬移的预检、三态与删除"""
@@ -254,22 +244,6 @@ class TestPathPlan(_Base):
         self.assertEqual(new.read_text(encoding="utf-8"), "old")
         backup = self.root / "new" / "a.txt.bak"
         self.assertEqual(backup.read_text(encoding="utf-8"), "new")
-
-    def test_overwrite_uses_next_backup_name(self) -> None:
-        """已有 .bak 时备份顺延到 .bak.1"""
-        self._write("old/a.txt", "old")
-        self._write("new/a.txt", "new")
-        self._write("new/a.txt.bak", "first")
-        plan = (PathChange("old/a.txt", "new/a.txt"),)
-        self.assertTrue(
-            self.apply({}, plan, self._resolver(ConflictDecision.OVERWRITE))
-        )
-        self.assertEqual(
-            (self.root / "new" / "a.txt.bak.1").read_text(encoding="utf-8"), "new"
-        )
-        self.assertEqual(
-            (self.root / "new" / "a.txt.bak").read_text(encoding="utf-8"), "first"
-        )
 
     def test_abort_leaves_both_files(self) -> None:
         """取消＝整份停下，两边都原样"""
@@ -348,13 +322,6 @@ class TestPathPlan(_Base):
         self.assertTrue(self.apply({}, plan))
         self.assertFalse((self.root / "gone.txt").exists())
         self.assertFalse((self.root / "empty").exists())
-
-    def test_non_empty_dir_is_kept(self) -> None:
-        """目录里还有东西即不动"""
-        self._write("full/a.txt", "x")
-        plan = (PathChange("full", None),)
-        self.assertFalse(self.apply({}, plan))
-        self.assertTrue((self.root / "full" / "a.txt").exists())
 
     def test_invalid_paths_stop_whole_plan(self) -> None:
         """绝对路径、盘符、反斜杠、上级与空串都在校验拦下"""

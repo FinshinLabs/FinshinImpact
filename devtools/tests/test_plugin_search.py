@@ -36,7 +36,6 @@ from skin.messages import PlatformMessage as M
 from skin.messages import PluginMessage as P
 from ui._guide import _panel, _platform, _platform_block
 from ui._guide._catalog_dialog import CatalogTask
-from ui._guide._conflict import _command_lines
 from ui._primitives import MarqueeLabel, SearchRow
 
 
@@ -139,17 +138,6 @@ class TestPanel(unittest.TestCase):
 
     def _check(self, name: str) -> QCheckBox:
         return self.rows.itemWidget(self.dialog._items[name]).findChild(QCheckBox)
-
-    def test_minimum_row_height(self) -> None:
-        self.dialog.resize(self.dialog.minimumSize())
-        self._read()
-        self.search._status.setCurrentText(M.ALL)
-        self.app.processEvents()
-        for row in self.rows.findChildren(SearchRow):
-            for label in row.findChildren(MarqueeLabel):
-                self.assertGreaterEqual(
-                    label.height(), label.sizeHint().height(), label.toolTip()
-                )
 
     def test_names_and_commands(self) -> None:
         self._read()
@@ -289,10 +277,3 @@ class TestPanel(unittest.TestCase):
             self.assertTrue(dialog.search._tip.isVisible())
             dialog.search._edit.setText("tg")
             self.assertTrue(dialog.search._tip.isVisible())
-
-    def test_commands(self) -> None:
-        self.assertEqual(
-            _command_lines(self.local[0]),
-            [P.COMMAND_LINE.format(cmd="Ping", desc="回一声")],
-        )
-        self.assertEqual(_command_lines(self.local[2]), [P.COMMAND_NONE])

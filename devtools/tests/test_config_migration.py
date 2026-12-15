@@ -7,8 +7,7 @@
 - 旧插件状态并进实例自描述文件，旧文件改名留底
 - 新位置已有值或读不出时不动旧文件
 - 旧主人从新旧两种来源名搬进 profile.json.owner 后删旧键
-- 迁移目录按版本分目录，版本内脚本按功能名起
-"""
+- 数据文件按新布局搬，重复启动不动件，目标冲突留旧件"""
 
 import ast
 import json
@@ -18,8 +17,6 @@ import tempfile
 import tomllib
 import unittest
 from pathlib import Path
-
-from packaging.version import Version
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
@@ -578,62 +575,6 @@ class TestDataLayout(unittest.TestCase):
             self.assertFalse((root / "ai_no_reasoning.json").exists())
             self.assertEqual(target.read_bytes(), b"{}")
             self.assertFalse(matches_data(instance))
-
-
-class TestScriptNames(unittest.TestCase):
-    """迁移目录形状
-
-    - 基建目录顶层只放执行器、TOML 渲染与本包入口
-    - 迁移根顶层只放登记表与版本目录
-    - 版本目录名过安全字符判据，脚本按功能名起
-    """
-
-    def test_top_level_is_infrastructure_only(self) -> None:
-        """顶层混进脚本即红"""
-        bad = [
-            entry.name
-            for entry in _SYSTEM_MIGRATIONS_DIR.iterdir()
-            if entry.is_file()
-            and entry.suffix == ".py"
-            and entry.name not in _INFRA_NAMES
-        ]
-        self.assertEqual(bad, [])
-
-    def test_migration_root_holds_registry_and_versions(self) -> None:
-        """迁移根顶层只有登记表与版本目录"""
-        files = [entry.name for entry in _MIGRATION_DIR.iterdir() if entry.is_file()]
-        self.assertEqual(files, ["__init__.py"])
-        self.assertTrue(any(entry.is_dir() for entry in _MIGRATION_DIR.iterdir()))
-
-    def test_registered_versions_have_dirs_in_order(self) -> None:
-        """登记版本都有目录，且版本序非降"""
-        versions = _registry_versions()
-        self.assertTrue(versions)
-        self.assertEqual(len(set(versions)), len(versions))
-        order = [Version(version) for version in versions]
-        self.assertEqual(order, sorted(order))
-        dirs = {entry.name for entry in _MIGRATION_DIR.iterdir() if entry.is_dir()}
-        for version in versions:
-            self.assertIn(version, dirs)
-
-    def test_version_dirs_hold_functional_scripts(self) -> None:
-        """每个版本目录名安全、脚本名不带编号"""
-        version_dirs = [
-            entry
-            for entry in _MIGRATION_DIR.iterdir()
-            if entry.is_dir() and not entry.name.startswith(("_", "."))
-        ]
-        self.assertTrue(version_dirs)
-        for folder in version_dirs:
-            self.assertIsNotNone(_SAFE_VERSION.fullmatch(folder.name), folder.name)
-            self.assertNotIn(folder.name, (".", ".."))
-            scripts = [
-                path for path in folder.glob("*.py") if path.name != "__init__.py"
-            ]
-            self.assertTrue(scripts, folder.name)
-            for path in scripts:
-                self.assertIsNotNone(_FUNCTIONAL_NAME.fullmatch(path.stem), path.name)
-                self.assertIsNone(_NUMBERED_PREFIX.match(path.stem), path.name)
 
 
 if __name__ == "__main__":

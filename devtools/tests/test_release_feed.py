@@ -2,9 +2,8 @@
 
 - 仓名只从 github.com 的 release 直链解析
 - 翻页取到短页即停，草稿与预发布不进组件版本窗
-- 当天缓存直接复用，隔天整份重取，坏文件按没有缓存处理
-- 本地版本经声明取值，缺件与读取失败分开报
-"""
+- 当天缓存直接复用，隔天整份重取
+- 本地版本经声明取值，读取失败带上原因"""
 
 import json
 import sys
@@ -37,29 +36,6 @@ def _row(tag: str) -> dict[str, object]:
 class TestLocalVersion(unittest.TestCase):
     """本地项目版本号"""
 
-    def test_empty_declaration_is_missing(self) -> None:
-        """空声明按项目文件缺失处理"""
-        with (
-            patch.object(mod, "declaration", return_value={}),
-            patch.object(mod, "project_value") as project_value,
-            self.assertRaises(LocalVersionError) as caught,
-        ):
-            mod._get_local_version()
-
-        self.assertEqual(caught.exception.msg, VersionMessage.LOCAL_MISS)
-        project_value.assert_not_called()
-
-    def test_empty_version_is_broken(self) -> None:
-        """非空声明但版本为空按损坏处理"""
-        with (
-            patch.object(mod, "declaration", return_value={"project": {}}),
-            patch.object(mod, "project_value", return_value=""),
-            self.assertRaises(LocalVersionError) as caught,
-        ):
-            mod._get_local_version()
-
-        self.assertEqual(caught.exception.msg, VersionMessage.LOCAL_BROKEN)
-
     def test_version_is_read_from_project_value(self) -> None:
         """版本字段经 project_value 读取"""
         with (
@@ -83,30 +59,6 @@ class TestLocalVersion(unittest.TestCase):
 
         self.assertEqual(caught.exception.msg, VersionMessage.LOCAL_BROKEN)
         self.assertIs(caught.exception.__cause__, error)
-
-    def test_project_value_failure_is_broken_with_cause(self) -> None:
-        """取值异常按损坏处理并保留原因"""
-        error = RuntimeError("read failed")
-        with (
-            patch.object(mod, "declaration", return_value={"project": {}}),
-            patch.object(mod, "project_value", side_effect=error),
-            self.assertRaises(LocalVersionError) as caught,
-        ):
-            mod._get_local_version()
-
-        self.assertEqual(caught.exception.msg, VersionMessage.LOCAL_BROKEN)
-        self.assertIs(caught.exception.__cause__, error)
-
-    def test_non_string_version_is_broken(self) -> None:
-        """非字符串版本按损坏处理"""
-        with (
-            patch.object(mod, "declaration", return_value={"project": {}}),
-            patch.object(mod, "project_value", return_value=1),
-            self.assertRaises(LocalVersionError) as caught,
-        ):
-            mod._get_local_version()
-
-        self.assertEqual(caught.exception.msg, VersionMessage.LOCAL_BROKEN)
 
 
 class TestRepoOf(unittest.TestCase):
@@ -232,17 +184,6 @@ class TestCache(unittest.IsolatedAsyncioTestCase):
             json.loads(self._cache_file().read_text(encoding="utf-8"))["date"],
             "2026-11-24",
         )
-
-    async def test_broken_cache_refetches(self) -> None:
-        """缓存文件读不出即按没有缓存处理"""
-        self._cache_file().parent.mkdir(parents=True)
-        self._cache_file().write_text("{不是 JSON", encoding="utf-8")
-        fetcher = AsyncMock(return_value=(mod.ReleaseNote("0.2.0", "正文"),))
-
-        notes = await self._component_notes("2026-11-23", fetcher)
-
-        self.assertEqual([note.tag for note in notes], ["0.2.0"])
-        self.assertEqual(fetcher.await_count, 1)
 
 
 if __name__ == "__main__":

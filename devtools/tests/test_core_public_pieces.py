@@ -1,6 +1,6 @@
 """接口包公开件测试
 
-- 覆盖未绑定就调用当场报错，本体导入即完成绑定
+- 覆盖未绑定就调用当场报错，宿主绑定入口执行后完成绑定
 - 覆盖日志一行落进点名那只日志器，带异常再补一行调试档
 - 覆盖断链两句话转达到本体的状态机与计数
 """
@@ -16,6 +16,7 @@ from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
+from bot._plugin_hosts import bind_plugin_hosts
 from finshin_sdk import LogLevel, link_down, link_up, log
 from finshin_sdk import _link as link_module
 from finshin_sdk import _log as log_module
@@ -23,11 +24,13 @@ from utils.logger import get_logger
 from utils.network import link_report
 from utils.network._link import _DOWN_THRESHOLD
 
+bind_plugin_hosts()
+
 
 class TestLogPiece(unittest.TestCase):
     """日志公开件"""
 
-    def test_host_import_binds_the_sink(self) -> None:
+    def test_host_binding_fills_the_sink(self) -> None:
         self.assertIsNotNone(log_module._sink)
 
     def test_unbound_call_raises(self) -> None:
@@ -67,7 +70,7 @@ class TestLinkPiece(unittest.TestCase):
         link_report.reset("用例起表")
         self.addCleanup(link_report.reset, "用例收尾")
 
-    def test_host_import_binds_the_sinks(self) -> None:
+    def test_host_binding_fills_the_sinks(self) -> None:
         self.assertIsNotNone(link_module._on_failure)
         self.assertIsNotNone(link_module._on_recovery)
 

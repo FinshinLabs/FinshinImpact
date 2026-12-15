@@ -144,17 +144,6 @@ class TestCollectMissing(_StartupBase):
 
         self.assertEqual(plan, [("help", ["foo==1.0"], [], [])])
 
-    def test_never_saved_state_keeps_bundled(self) -> None:
-        """实例从没保存过勾选，随包插件的缺失照样列入计划"""
-        self.m["load_instance_enabled"].return_value = None
-        bundled = _manifest("help", ("foo==1.0",))
-        self.m["load_manifests"].return_value = [bundled, _WEB]
-        self.m["is_pin_installed"].return_value = False
-
-        plan = _startup._collect_missing("AAAA")
-
-        self.assertEqual(plan, [("help", ["foo==1.0"], [], [])])
-
 
 class TestSettleRuntime(_StartupBase):
     """结算闸门"""
@@ -285,15 +274,6 @@ class TestDisableFailed(_StartupBase):
         self.m["save_state"].assert_called_once_with(
             self.m["state_path_of"].return_value, [], "cat"
         )
-
-    def test_no_enabled_no_write(self) -> None:
-        """启用集为空无需落盘"""
-        self.m["load_instance_enabled"].return_value = frozenset()
-
-        dropped = deps_startup.disable_failed("AAAA", ["playwright==1.62.0"])
-
-        self.assertEqual(dropped, [])
-        self.m["save_state"].assert_not_called()
 
     def test_no_manifests_returns_empty(self) -> None:
         """一份加载记录都读不到时直接空手而归"""

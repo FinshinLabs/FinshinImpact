@@ -52,9 +52,9 @@ SECTION_SCOPES: dict[str, SectionScope] = {
 
 SECTIONS: tuple[str, ...] = tuple(SECTION_SCOPES)
 
-# 跳过名单：统一剪枝口径加末尾的 tests 测试目录豁免
+# 跳过名单：统一剪枝口径加 tests 测试目录与本地发版目录豁免
 # 测试越界取私有名、桩函数缺注解都属正常写法，不套生产口径
-_EXCLUDE_DIRS: frozenset[str] = skip_names() | frozenset({"tests"})
+_EXCLUDE_DIRS: frozenset[str] = skip_names() | frozenset({"tests", "local_tests"})
 _EXCLUDE_SUFFIXES: tuple[str, ...] = skip_suffixes()
 
 # 开发者工具整树可直连私有模块，其引用也不给公共名转正

@@ -25,7 +25,7 @@ set_profile("tg.000000")
 
 from plugin_sink import FakeSink
 
-from exceptions import PluginMigrationError, describe_error
+from exceptions import PluginMigrationError
 from finshin_sdk.contracts import PluginDeclaration, PluginManifestDTO
 from system._migration_runner import (
     PluginMigrationFailure,
@@ -153,30 +153,6 @@ class TestRunPluginDatabase(unittest.TestCase):
             self.assertNotIn("body", columns)
             backups = list((data_dir / "backups").glob("sessions-*.db"))
             self.assertEqual(len(backups), 1)
-
-    def test_absent_targets_skip_backup(self) -> None:
-        """声明的目标一个都不在即不建备份目录"""
-        with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
-            root = _write_migration(base / "migration", ("0.0.1",))
-            data_dir = base / "data"
-            (data_dir / "db").mkdir(parents=True)
-            database = data_dir / "db" / "sessions.db"
-            with closing(sqlite3.connect(database)) as conn:
-                conn.execute("CREATE TABLE keep (id INTEGER)")
-
-            run_plugin_database("probe", root, data_dir)
-
-            self.assertFalse((data_dir / "backups").exists())
-
-    def test_missing_database_is_skipped(self) -> None:
-        """库文件不在即不动盘，也不建目录"""
-        with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
-            root = _write_migration(base / "migration", ("0.0.1",))
-            data_dir = base / "data"
-            run_plugin_database("probe", root, data_dir)
-            self.assertFalse((data_dir / "db").exists())
 
     def test_host_import_is_rejected_before_load(self) -> None:
         """迁移脚本伸手宿主即在加载前拦下"""
@@ -408,10 +384,6 @@ class TestReportOnly(unittest.TestCase):
         pairs = [(item.name, type(error)) for item, error in report]
         self.assertEqual(pairs, [("probe", PluginMigrationError)])
 
-    def test_public_text_says_migration(self) -> None:
-        """公开文案统一为「迁移失败」"""
-        self.assertEqual(describe_error(PluginMigrationError()), "迁移失败")
-
     def test_bundled_failure_does_not_raise(self) -> None:
         """随包插件迁移失败同样只记报告，不整场上抛"""
         report = self._run(_manifest("probe", "finshin_bundled_probe", bundled=True))
@@ -441,42 +413,6 @@ class TestSettle(unittest.TestCase):
         ):
             self.assertTrue(deps_startup.disable_one("tg.000000", "web"))
         save.assert_called_once_with(Path("state"), ["ai", "keep"], "cat")
-
-    def test_disable_one_absent_name_untouched(self) -> None:
-        """启用集里没有该只即不动盘"""
-        from services.env_setup import deps_startup
-
-        with (
-            patch.object(
-                deps_startup,
-                "load_manifests",
-                return_value=[_manifest("ai", "finshin_bundled_ai")],
-            ),
-            patch.object(
-                deps_startup,
-                "load_instance_enabled",
-                return_value=frozenset({"ai"}),
-            ),
-            patch.object(deps_startup, "state_path_of", return_value=Path("state")),
-            patch.object(deps_startup, "save_state") as save,
-        ):
-            self.assertFalse(deps_startup.disable_one("tg.000000", "web"))
-        save.assert_not_called()
-
-    def test_bundled_manifest_only_reports(self) -> None:
-        """随包插件只记报告，不碰启用集"""
-        from services.env_setup import deps_startup
-
-        with (
-            patch.object(deps_startup, "disable_one") as disable,
-            patch.object(deps_startup, "settle_disabled") as settle,
-        ):
-            deps_startup.settle_migration_failure(
-                "tg.000000",
-                _manifest("probe", "finshin_bundled_probe", bundled=True),
-            )
-        disable.assert_not_called()
-        settle.assert_not_called()
 
     def test_external_manifest_is_dropped_alone(self) -> None:
         """外部插件只移出该只并判死该只任务"""

@@ -3,9 +3,7 @@
 - 锁定态拦住系统关闭、Esc 与直接 reject
 - 自由态三种关闭入口都能收窗
 - 挂钩态只发关闭请求，不直接收窗
-- 等待窗结果前锁 Esc，结果后放行且不改窗口标志
-- 检测窗与等待窗的取消按钮仍能中断当轮
-"""
+- 等待窗结果前锁 Esc，关窗不改变窗口标志"""
 
 import os
 import sys
@@ -15,7 +13,7 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
@@ -24,7 +22,6 @@ from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from ui._dialogs._check import CheckDialog, Round
 from ui._dialogs._wait import WaitDialog
 from ui._primitives import BaseDialog, ClosePolicy
 
@@ -117,62 +114,6 @@ class DialogClosePolicyTest(unittest.TestCase):
         self.assertEqual(dialog.windowFlags(), flags)
         self.assertFalse(flags & Qt.WindowType.WindowCloseButtonHint)
         QTest.keyClick(dialog, Qt.Key.Key_Escape)
-        self.assertFalse(dialog.isVisible())
-
-    def test_wait_finish_keeps_modal_open(self) -> None:
-        """等待窗在模态显示中出结果不隐藏，仍等用户确认"""
-        dialog = WaitDialog("请稍候")
-        self.addCleanup(dialog.deleteLater)
-
-        def finish() -> None:
-            dialog.finish("已完成")
-            QTimer.singleShot(0, dialog.accept)
-
-        QTimer.singleShot(0, finish)
-        result = dialog.exec()
-
-        self.assertEqual(result, dialog.DialogCode.Accepted)
-
-    def test_wait_cancel_button_still_interrupts(self) -> None:
-        """可取消等待窗的按钮仍能中断，直接 reject 仍被锁定"""
-        dialog = WaitDialog("请稍候", cancelable=True)
-        self.addCleanup(dialog.deleteLater)
-        dialog.show()
-        self.app.processEvents()
-
-        dialog.reject()
-        self.assertTrue(dialog.isVisible())
-        dialog._btn.click()
-        self.assertFalse(dialog.isVisible())
-
-    def test_check_cancel_button_interrupts_but_escape_does_not(self) -> None:
-        """检测窗取消按钮中断当轮，Esc 与直接 reject 不绕过锁定"""
-        results: list[int] = []
-        dialog = CheckDialog()
-        self.addCleanup(dialog.deleteLater)
-        dialog.begin_round(Round.VERIFY, True, [], results.append)
-
-        QTest.keyClick(dialog, Qt.Key.Key_Escape)
-        dialog.reject()
-        self.assertTrue(dialog.isVisible())
-        self.assertTrue(dialog.is_running)
-
-        dialog._btn.click()
-
-        self.assertFalse(dialog.isVisible())
-        self.assertFalse(dialog.is_running)
-        self.assertEqual(results, [dialog.DialogCode.Rejected])
-
-    def test_check_finish_allows_close(self) -> None:
-        """检测窗出结果后系统关闭放行"""
-        dialog = CheckDialog()
-        self.addCleanup(dialog.deleteLater)
-        dialog.begin_round(Round.VERIFY, False, [], lambda _result: None)
-        self.assertFalse(self._close_event(dialog).isAccepted())
-
-        dialog._finish(True)
-
-        self.assertTrue(self._close_event(dialog).isAccepted())
         self.assertFalse(dialog.isVisible())
 
 

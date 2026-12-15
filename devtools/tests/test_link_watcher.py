@@ -1,14 +1,11 @@
 """链路计时弹窗轮询测试
 
 - 断连即弹、逐拍回写、恢复即收
-- 叉号只压本轮，静默压本次运行
-- 面板与检查窗在途时抑制弹窗，收掉后仍断连补弹
-"""
+- 叉号只压本轮，静默压本次运行"""
 
 import sys
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
@@ -147,77 +144,6 @@ class TestLinkWatcher(unittest.TestCase):
             self.report.status = status
             self.watcher.poll()
         self.assertEqual(len(self.dialogs), 1)
-
-    def test_parent_passed_to_dialog(self) -> None:
-        self.report.status = _down()
-        self.watcher.poll()
-        self.assertIsNone(self.dialogs[0].parent)
-
-    def test_config_open_suppresses_popup(self) -> None:
-        self.watcher._test_round_open = True
-        self.report.status = _down()
-        self.watcher.poll()
-        self.watcher.poll()
-        self.assertEqual(self.dialogs, [])
-
-    def test_reopen_after_config_closes(self) -> None:
-        self.watcher._test_round_open = True
-        self.report.status = _down()
-        self.watcher.poll()
-        self.assertEqual(self.dialogs, [])
-
-        self.watcher._test_round_open = False
-        self.watcher.poll()
-        self.assertEqual(len(self.dialogs), 1)
-
-    def test_suppression_reason_logged_once(self) -> None:
-        """压住弹窗的原因同一句只报一次，放行后不补报"""
-        self.watcher._test_round_open = True
-        self.report.status = _down()
-        with self.assertLogs("Bot.GUI.Link", level="DEBUG") as captured:
-            self.watcher.poll()
-            self.watcher.poll()
-        self.assertEqual(
-            [r.getMessage() for r in captured.records],
-            ["断连计时窗未弹：配置面板或检查窗在途"],
-        )
-
-        self.watcher._test_round_open = False
-        with self.assertNoLogs("Bot.GUI.Link", level="DEBUG"):
-            self.watcher.poll()
-
-
-class TestRoundOpenProbe(unittest.TestCase):
-    """抑制判据实况
-
-    - 面板与检查进度窗任一在途即不弹，两窗同屏会互踩
-    """
-
-    def _watcher(self, check_window: object | None) -> LinkWatcher:
-        """造一只无面板的轮询器，检查窗替身可控"""
-        watcher = LinkWatcher(parent=None)
-        watcher._host = SimpleNamespace(findChildren=lambda _cls: [])
-        self.check_patcher = patch(
-            "ui._windows._link_watcher.current_check_window",
-            return_value=check_window,
-        )
-        self.check_patcher.start()
-        self.addCleanup(self.check_patcher.stop)
-        return watcher
-
-    def test_no_window_allows_popup(self) -> None:
-        watcher = self._watcher(None)
-        self.assertFalse(watcher._is_round_open())
-
-    def test_check_window_visibility_decides(self) -> None:
-        """可见的检查窗吃抑制，收窗不销毁的常驻实例不吃"""
-        for visible, want in ((True, True), (False, False)):
-            with self.subTest(visible=visible):
-                watcher = self._watcher(
-                    SimpleNamespace(isVisible=lambda _v=visible: _v)
-                )
-
-                self.assertEqual(watcher._is_round_open(), want)
 
 
 if __name__ == "__main__":

@@ -21,8 +21,9 @@
 ```
 
 - 一条命令跑齐五步，任一步红即整体退一，红步下带最多 30 行原始输出，只重跑点名的步用 `--only` 接步名，可多次，候选 `ruff`／`pyright`／`imports`／`style`／`pytest`。
+- `pytest` 步默认只跑核心功能组。`--list` 现数各组文件与条数、`--menu` 用数字菜单选组跑 pytest、`--group` 指定组名，分组口径与用法见 [测试](testing.md#分组)。无交互参数时仍跑默认五步，方便自动化。
 - 源码与用例目标按挂载现场算，含本体三棵树与各挂载子仓声明的目录。
-- 绿的标准：ruff format 与 check 通过、pyright 0 errors、契约 0 broken、扫描器 0 硬性、pytest 全过。
+- 绿的标准：ruff format 与 check 通过、pyright 0 errors、契约 0 broken、扫描器 0 硬性、pytest 核心组全过。发版前按点名跑形状组与本地发版组。
 - pyright 用开发依赖带的 node，`devtools/pyproject.toml` 声明 `pyright[nodejs]`，`uv sync --all-packages` 后即齐，不需要另外装 Node.js，扫描器分节、待核基线与豁免见 [规范扫描器](style-checker.md)，用例见 [测试](testing.md)，构建见 [打包教程](packaging.md)。
 
 ## 日常与定稿

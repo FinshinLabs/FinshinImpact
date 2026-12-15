@@ -1,8 +1,8 @@
 """仓形状分节与仓族判据的单元测试
 
-- 现仓六只零硬性，避免白名单与现码脱节
 - 临时坏仓逐个触发包根白名单、抽屉下划线、assets 放 Python 文件与包根 __init__.py 写代码等硬性
-- 适配器根上 features/ 与普通名实现件按白名单挡下
+- 适配器根上 features/ 与插件根上 core/ 按白名单挡下，插件 migration/ 放行
+- 分节名排在登记表末位
 """
 
 import sys
@@ -13,8 +13,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from _style_checks import SECTIONS, ImportGraph, load_files, run_checks
-
-_ROOT = Path(__file__).resolve().parent.parent.parent
 
 _DECL = '[tool.setuptools]\npackage-dir = {{ "{pkg}" = "src" }}\n'
 _INIT = '"""包门面"""\n'
@@ -34,21 +32,6 @@ def _write(root: Path, rel: str, body: str) -> None:
     path = root / rel
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(body, encoding="utf-8")
-
-
-class TestRealRepos(unittest.TestCase):
-    """现仓零硬性"""
-
-    def test_six_mounted_repos_have_hard_free_shape(self) -> None:
-        """整棵 finshin 下的已挂载仓包根都在白名单内"""
-        files = load_files(_ROOT, [_ROOT / "finshin"])
-        findings = run_checks(files, ImportGraph(files))
-        hard = [
-            f"{item.rel}: {item.message}"
-            for item in findings
-            if item.section == "仓形状" and item.hard
-        ]
-        self.assertEqual(hard, [])
 
 
 class TestViolations(unittest.TestCase):

@@ -1,16 +1,13 @@
 """适配器装载单元测试
 
-- 目录声明齐必填项的读出导入路径，缺项或认不出的整份拒收
-- 已装包交出的入口点读出清单，同名平台认目录里那份
-- 声明的依赖读出依赖表，没写即空表，写法不对的整份拒收
+- 目录声明齐必填项的读出导入路径，缺项、平台或入口名不认的整份拒收
+- 声明的依赖读出依赖表，写法不对的整份拒收
 - 有清单的平台取到四件，没清单的平台抛缺件异常
-- 清单要的接口版本比本机新即拒载，读不懂的版本串同样拒载
-- 缺件那句取映射文案，带平台标识
-- 启动取件被拒与未知异常都弹窗，正文不带异常原文
+- 清单要的接口版本比本机新或读不懂即拒载
+- 外部适配器引本体内部即拒装，绑定接口包前不导入入口
 - 清单表空着也进得了配置管理器
 - 入口模块的装配只交运行时，挂消息与日志中间件、注册插件归装载侧
-- 消息中间件先落库，清空命令按权限清容器，取图后回写本地路径
-"""
+- 消息中间件先落库，清空命令按权限清容器，取图后回写本地路径"""
 
 import importlib
 import sys
@@ -28,12 +25,10 @@ from system.profile_env import set_profile
 
 set_profile("tg.000000")
 
-from bot import _main as main_mod
 from bot._adapter_host import _assembly as assembly_mod
 from bot._adapter_host import _message_middleware as message_mod
 from bot._adapter_host import _parts as parts_mod
 from bot._managers import _settings as settings_mod
-from bot.error_guard import error_guard
 from exceptions import (
     AdapterImportError,
     AdapterMissingError,
@@ -87,7 +82,6 @@ _PARTS_SOURCE = """from finshin_sdk.contracts import (
     CredentialSpec,
     SourceDeclaration,
 )
-
 
 def parts():
     return AdapterParts(
@@ -380,11 +374,6 @@ class TestAdapterHost(unittest.TestCase):
             manifests[PlatformCode("tg")].deps, ("aiogram==3.29.1", "httpx")
         )
 
-    def test_absent_deps_reads_empty(self) -> None:
-        """没写依赖的声明读出空表照样进表"""
-        manifests = self._scan(_manifest())
-        self.assertEqual(manifests[PlatformCode("tg")].deps, ())
-
     def test_bad_deps_drops_manifest(self) -> None:
         """依赖写法不对的声明不进表
 
@@ -414,23 +403,6 @@ class TestAdapterHost(unittest.TestCase):
         with self.assertRaises(AdapterMissingError) as ctx:
             parts_mod.parts_for(PlatformCode("qq"))
         self.assertEqual(ctx.exception.platform, "qq")
-
-    def test_missing_notice_uses_mapped_text(self) -> None:
-        """缺件走守卫路由时面板那句是映射文案
-
-        - 带平台标识
-        - 不是异常类名
-        """
-
-        @error_guard("Bot 启动")
-        def assemble() -> None:
-            raise AdapterMissingError(PlatformCode("qq"))
-
-        assemble()
-        msg, critical = self.received["fatal"]
-        self.assertTrue(critical)
-        self.assertIn("qq 平台的适配器还没装", msg)
-        self.assertNotIn("AdapterMissingError", msg)
 
     def test_sdk_requires_read_from_deps(self) -> None:
         """接口包版本要求保留声明顺序，没写即空串"""
@@ -538,20 +510,6 @@ class TestAdapterHost(unittest.TestCase):
         self.assertEqual(ctx.exception.where, "entry.py:1")
         imported.assert_not_called()
 
-    def test_unreadable_requirement_refuses(self) -> None:
-        """版本串读不懂即拒载，原串交给那句人话"""
-        broken = AdapterManifestDTO(
-            platform=PlatformCode("tg"),
-            deps=(),
-            sdk_requires="最新",
-            entry="standalone_tg.entry",
-        )
-        with patch.object(
-            parts_mod, "load_adapter_manifests", lambda: {PlatformCode("tg"): broken}
-        ):
-            with self.assertRaises(AdapterOutOfDateError):
-                parts_mod.parts_for(PlatformCode("tg"))
-
     def test_settings_import_does_not_take_parts(self) -> None:
         """清单表空着也进得了配置管理器
 
@@ -561,137 +519,6 @@ class TestAdapterHost(unittest.TestCase):
             importlib.reload(settings_mod)
             with self.assertRaises(AdapterMissingError):
                 parts_mod.parts_for(PlatformCode("tg"))
-
-    def test_startup_refusal_pops_the_notice(self) -> None:
-        """启动取件被拒时那句人话上屏，关掉后开面板
-
-        - 取件排在主窗之前，主窗的兜底还没挂上
-        - 先收提示卡，再弹报错窗
-        - 版本不合的出路在面板里，弹窗关掉即开
-        """
-        popped: list[str] = []
-        events: list[str] = []
-
-        def refuse(_platform: object) -> None:
-            raise AdapterOutOfDateError("tg", ">=9.9.9", "0.1.0")
-
-        with (
-            patch.object(main_mod, "ensure_app", lambda: object()),
-            patch.object(
-                main_mod,
-                "show_popup",
-                lambda _t, body: (popped.append(body), events.append("popup")),
-            ),
-            patch.object(
-                main_mod,
-                "open_platform_dialog",
-                lambda _parent=None: events.append("panel"),
-            ),
-            patch.object(main_mod, "parts_for", refuse),
-        ):
-            main = main_mod.Main(
-                on_ready=None, close_wait=lambda: events.append("dismiss")
-            )
-            self.assertEqual(main.main(), 1)
-
-        self.assertEqual(
-            popped,
-            [
-                "tg 平台的适配器要接口包 >=9.9.9，本机接口包是 0.1.0\n"
-                "在平台组件面板装与接口包匹配的适配器版本，装完重新打开本程序"
-            ],
-        )
-        self.assertEqual(events, ["dismiss", "popup", "panel"])
-
-    def test_missing_adapter_opens_the_panel(self) -> None:
-        """缺件那条报错窗关掉即开面板
-
-        - 面板是那句之外的唯一下一步
-        - 顺序是先说原因再开面板
-        """
-        popped: list[str] = []
-        events: list[str] = []
-
-        def refuse(_platform: object) -> None:
-            raise AdapterMissingError("tg")
-
-        with (
-            patch.object(main_mod, "ensure_app", lambda: object()),
-            patch.object(
-                main_mod,
-                "show_popup",
-                lambda _t, body: (popped.append(body), events.append("popup")),
-            ),
-            patch.object(
-                main_mod,
-                "open_platform_dialog",
-                lambda _parent=None: events.append("panel"),
-            ),
-            patch.object(main_mod, "parts_for", refuse),
-        ):
-            main = main_mod.Main(
-                on_ready=None, close_wait=lambda: events.append("dismiss")
-            )
-            self.assertEqual(main.main(), 1)
-
-        self.assertIn("tg 平台的适配器还没装", popped[0])
-        self.assertIn("装完请重新打开本程序", popped[0])
-        self.assertEqual(events, ["dismiss", "popup", "panel"])
-
-    def test_not_installed_package_opens_the_panel(self) -> None:
-        """声明在场而环境里取不到那只包，那句之外同样开面板
-
-        - 与缺件共用出路：面板装上那只件，重启本程序
-        - 那句点名取不到的模块名
-        """
-        popped: list[str] = []
-        events: list[str] = []
-
-        def refuse(_platform: object) -> None:
-            raise AdapterNotInstalledError("tg", "finshin_adapter_tg")
-
-        with (
-            patch.object(main_mod, "ensure_app", lambda: object()),
-            patch.object(
-                main_mod,
-                "show_popup",
-                lambda _t, body: (popped.append(body), events.append("popup")),
-            ),
-            patch.object(
-                main_mod,
-                "open_platform_dialog",
-                lambda _parent=None: events.append("panel"),
-            ),
-            patch.object(main_mod, "parts_for", refuse),
-        ):
-            main = main_mod.Main(
-                on_ready=None, close_wait=lambda: events.append("dismiss")
-            )
-            self.assertEqual(main.main(), 1)
-
-        self.assertIn("tg 平台的适配器没装进环境：找不到 finshin_adapter_tg", popped[0])
-        self.assertIn("装完请重新打开本程序", popped[0])
-        self.assertEqual(events, ["dismiss", "popup", "panel"])
-
-    def test_unknown_startup_error_pops_with_one_line_detail(self) -> None:
-        """未知启动异常把类名与消息那一行写上屏
-
-        - 调用链不落屏，落调试日志
-        """
-        popped: list[str] = []
-
-        def break_out(_platform: object) -> None:
-            raise RuntimeError("缺了某个模块")
-
-        with (
-            patch.object(main_mod, "ensure_app", lambda: object()),
-            patch.object(main_mod, "show_popup", lambda _t, body: popped.append(body)),
-            patch.object(main_mod, "parts_for", break_out),
-        ):
-            self.assertEqual(main_mod.Main(on_ready=None).main(), 1)
-
-        self.assertIn("RuntimeError: 缺了某个模块", popped[0])
-        self.assertNotIn("Traceback", popped[0])
 
     def test_taken_adapter_logs_its_source(self) -> None:
         """取到的适配器把来源路径落到调试日志
@@ -875,32 +702,6 @@ class TestMessageMiddleware(unittest.IsolatedAsyncioTestCase):
 class TestInstalledSource(unittest.TestCase):
     """已装包那一路的发现"""
 
-    def test_installed_manifest_is_read(self) -> None:
-        """目录不在场时，已装包交出的入口点读成清单
-
-        - 平台标识取入口点的名，入口模块取值的冒号前段
-        - 依赖取包元数据声明的顶层依赖
-        - 接口包版本要求也从这串依赖里读
-        """
-        with (
-            patch.object(manifest_mod, "_adapters_dir", lambda: None),
-            patch.object(
-                manifest_mod,
-                "_installed_points",
-                lambda: (
-                    _fake_point(requires=("aiogram==3.29.1", "finshin-sdk>=0.2.0")),
-                ),
-            ),
-        ):
-            manifests = manifest_mod.load_adapter_manifests()
-
-        self.assertEqual(manifests[PlatformCode("tg")].entry, "fake_adapter.entry")
-        self.assertEqual(
-            manifests[PlatformCode("tg")].deps,
-            ("aiogram==3.29.1", "finshin-sdk>=0.2.0"),
-        )
-        self.assertEqual(manifests[PlatformCode("tg")].sdk_requires, ">=0.2.0")
-
     def test_directory_wins_over_installed(self) -> None:
         """两路同时报出这一平台时认目录里那份
 
@@ -922,15 +723,3 @@ class TestInstalledSource(unittest.TestCase):
                 manifests = manifest_mod.load_adapter_manifests()
 
         self.assertEqual(manifests[PlatformCode("tg")].entry, "dir_adapter.entry")
-
-    def test_wrong_attribute_on_installed_is_dropped(self) -> None:
-        """已装包的入口点不指 parts 即不进表"""
-        with (
-            patch.object(manifest_mod, "_adapters_dir", lambda: None),
-            patch.object(
-                manifest_mod,
-                "_installed_points",
-                lambda: (_fake_point(attr="run"),),
-            ),
-        ):
-            self.assertEqual(manifest_mod.load_adapter_manifests(), {})

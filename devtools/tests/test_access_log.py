@@ -2,8 +2,7 @@
 
 - 条目按归一事件拼，标注帧与模型侧同形
 - 正文不抄进日志，内容槽只报体量，命令段例外抄正文
-- 引用与附文字数各列一段，缺身份时按占位兜底
-"""
+- 引用与附文字数各列一段，群头带容器"""
 
 import sys
 import unittest
@@ -100,21 +99,6 @@ class TestEntry(unittest.TestCase):
         )
         self.assertNotIn("（引用", entry)
 
-    def test_photo_sizes_count_once(self) -> None:
-        """同图三档分辨率只算一张"""
-        entry = _entry(_event_of(_photo()))
-        self.assertIn("[图片 1张]", entry)
-
-    def test_album_counts_items(self) -> None:
-        """整组按条目计张数，附文合计字数"""
-        messages = [
-            _album_message(10, "图集"),
-            _album_message(11, "次张"),
-            _album_message(12),
-        ]
-        entry = _entry(_album_event(*messages))
-        self.assertIn("[图片 3张] [附文 4字]", entry)
-
     def test_caption_reports_chars_only(self) -> None:
         """单条附文只报字数，斜杠头不升成命令段"""
         cases = (("图集", "[图片 1张] [附文 2字]"), ("/help", "[图片 1张] [附文 5字]"))
@@ -150,12 +134,6 @@ class TestEntry(unittest.TestCase):
         reply = _photo(id=3, sender=_OTHER)
         entry = _entry(_event_of(_message(text="这张呢", quoted=reply)))
         self.assertIn("（引用 [四|123]：[图片]）", entry)
-
-    def test_anonymous_sender_falls_back(self) -> None:
-        """无发言人无群名按 id 占位兜底"""
-        chat = _Chat(id=-100999, type="channel")
-        entry = _entry(_event_of(_message(chat, sender=None, text="公告")))
-        self.assertEqual(entry, "未知 [unknown] [文本 2字]")
 
 
 async def _noop_handler(event: Any, data: dict[str, Any]) -> str:

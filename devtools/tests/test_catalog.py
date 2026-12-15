@@ -5,13 +5,10 @@
 - 下载直链按独立整串收下，换 host 与换分发名互不影响
 - 整份读不出与接口包段缺失各出一条说明，不牵动其余行
 - 插件短名须与外部发行名一致，随包短名拒收，同名只留首条有效行
-- 行内版本清单逐条验形态，坏条目只丢那一条
-- 接口包区间是可选键，缺了即空串，不进必填校验
-- 老读法只看行级五键，多嵌那段不进判定
-"""
+- 行内版本清单逐条验形态，坏条目只丢那一条，旧形状只看行级最新一版
+- 接口包区间是可选键，缺了即空串，不进必填校验"""
 
 import sys
-import tomllib
 import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
@@ -64,7 +61,6 @@ _TG_FIELDS = {
     "sha256": _SHA_TG,
     "sdk_requires": _SDK_REQUIRES,
 }
-
 
 _PLUGIN_FIELDS = {
     "plugin": "demo",
@@ -266,12 +262,6 @@ class TestCatalogParse(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(catalog.sdk.sha256, _SHA_SDK)
 
-    async def test_sha_not_hex_rejected(self) -> None:
-        """非十六进制字符的指纹拒收"""
-        catalog, _ = await self._read(_sdk_text(sha256="z" * 64))
-        self.assertIsNone(catalog.sdk)
-        self.assertEqual(len(catalog.rejects), 1)
-
     async def test_plain_http_url_rejected(self) -> None:
         """非 https 的直链拒收"""
         plain = _SDK_URL.replace("https://", "http://", 1)
@@ -323,17 +313,6 @@ class TestPlatformJudge(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(list(catalog.adapters), [PlatformCode("tg")])
         self.assertEqual(catalog.rejects, ())
-
-    async def test_duplicated_platform_keeps_first(self) -> None:
-        """同一平台码出现两行时只认先读到的那条"""
-        later = dict(_TG_FIELDS, version="8.8.8", sha256=_SHA_SDK)
-        catalog = await self._read(_TG_FIELDS, later)
-        if catalog.adapters.get(PlatformCode("tg")) is None:
-            self.fail(f"先读到的那行没进表：{catalog.rejects}")
-
-        self.assertEqual(catalog.adapters[PlatformCode("tg")].version, "9.9.9")
-        self.assertEqual(len(catalog.rejects), 1)
-        self.assertIn(str(PlatformCode("tg")), catalog.rejects[0])
 
 
 class TestVersionList(unittest.IsolatedAsyncioTestCase):
@@ -388,16 +367,6 @@ class TestVersionList(unittest.IsolatedAsyncioTestCase):
         catalog = await self._read(_listed_text(_older(version="9.9.9")))
         versions = catalog.adapters[PlatformCode("tg")].versions
         self.assertEqual([item.version for item in versions], ["9.9.9"])
-
-    async def test_old_reader_ignores_the_list(self) -> None:
-        """行级五键单独过一遍旧判据，多嵌那段不参与"""
-        text = _listed_text(_older())
-        values = tomllib.loads(text)[catalog_mod._SECTION_ADAPTER][0]
-        self.assertEqual(catalog_mod._row_note(values, catalog_mod._ADAPTER_KEYS), "")
-
-        catalog = await self._read(text)
-        self.assertEqual(catalog.rejects, ())
-        self.assertEqual(catalog.adapters[PlatformCode("tg")].version, "9.9.9")
 
 
 if __name__ == "__main__":

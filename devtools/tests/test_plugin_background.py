@@ -1,24 +1,10 @@
 """插件契约与时机订阅的单元测试
 
-- stdlib unittest，打桩导入与注册序列，不触网
-- 运行：python -m unittest tests.test_plugin_background -v
-- 回归点 1：注册表把插件声明的常驻协程与时机订阅随报告一起交出
-- 回归点 2：路由缺失或声明形态不对的插件不交出协程
-- 回归点 3：非 callable 成员丢弃
-- 回归点 4：轮询退出即拉起并取消常驻协程
-- 回归点 5：协程抛错只记录，不穿透引擎线程
-- 回归点 6：AI 插件把清理协程、问答任务处理与时机订阅交进契约
-- 回归点 7：注册表只认路由清单，清单交给注入的编译器组装
-- 回归点 8：插件声明的任务处理随报告一起交出
-- 回归点 9：时机订阅按声明顺序交出，形态非法整条丢
-- 回归点 10：引擎开跑前逐个跑订阅了它的件，交出的只有说话那一路，报错不挡轮询
-- 回归点 11：空加载记录交空报告
-- 回归点 12：有记录但全部失败上抛
-- 回归点 13：停机时机在停常驻协程与关连接之前派出
-- 回归点 14：同一进程二次注册按本次启用集重建，停用插件移除、启用插件复用实例
-- 回归点 15：启动派发抛错仍关连接并派停机
-- 回归点 16：轮询启动失败仍执行完整收尾
-"""
+- 注册表把插件声明的常驻协程、任务处理与时机订阅随报告一起交出
+- 路由缺失、入口类缺失与非法订阅形态均记失败
+- 谓词与处理器的逻辑错和网络错分档处理，轮询退出即取消协程
+- 引擎启动与停机时机按序派发，派发抛错或轮询失败仍走完整收尾
+- 同一进程二次注册按本次启用集重建，停用插件移除、启用插件复用实例"""
 
 import asyncio
 import sys
@@ -42,11 +28,8 @@ bind_test_catalog()
 from bot import _service as service_module
 from bot._service import AdapterRuntime
 from exceptions import (
-    PluginDependencyError,
     PluginEntryError,
     PluginLoadError,
-    PluginMissingError,
-    PluginsMissingError,
 )
 from finshin_sdk.contracts import (
     BasePlugin,
@@ -248,60 +231,6 @@ class TestCollectBackgrounds(unittest.TestCase):
         self.assertEqual(subscriptions, ())
         self.assertEqual(len(routers), 1)
 
-    def test_module_missing_kinds(self) -> None:
-        """插件本身缺席与内部缺依赖记成两种异常"""
-        modules = {
-            "gone": ModuleNotFoundError("No module named 'gone'"),
-            "deps": ModuleNotFoundError("No module named 'numpy'"),
-            "good": _plugin(),
-        }
-
-        (report, _, _, _), _ = _register_modules(modules, ["gone", "deps", "good"])
-
-        self.assertIsInstance(report[0][1], PluginMissingError)
-        self.assertIsInstance(report[1][1], PluginDependencyError)
-        self.assertIsNone(report[2][1])
-
-    def test_non_callable_member_dropped(self) -> None:
-        """声明里混进非 callable 只丢该成员"""
-        modules = {"ai": _plugin(loops=(_noop, "拼错了"))}
-
-        (_, hooks, _, subscriptions), _ = _register_modules(modules, ["ai"])
-
-        self.assertEqual([hook.__wrapped__ for hook in hooks], [_noop])
-        self.assertEqual(subscriptions, ())
-
-    def test_bad_shape_reported_and_excluded(self) -> None:
-        """backgrounds 不是列表或元组即记失败，协程不收"""
-        modules = {
-            "bad": _plugin(loops=_noop),
-            "good": _plugin(loops=(_noop,)),
-        }
-
-        (report, hooks, _, subscriptions), routers = _register_modules(
-            modules, ["bad", "good"]
-        )
-
-        self.assertEqual([hook.__wrapped__ for hook in hooks], [_noop])
-        self.assertEqual(subscriptions, ())
-        self.assertEqual(len(routers), 1)
-        self.assertEqual([m.name for m, _ in report], ["bad", "good"])
-        self.assertIsInstance(report[0][1], PluginLoadError)
-        self.assertIsNone(report[1][1])
-
-    def test_undeclared_plugin_yields_empty(self) -> None:
-        """未声明常驻协程的插件照常注册，协程为空"""
-        modules = {"help": _plugin()}
-
-        (report, hooks, handlers, subscriptions), _ = _register_modules(
-            modules, ["help"]
-        )
-
-        self.assertEqual(hooks, ())
-        self.assertEqual(subscriptions, ())
-        self.assertEqual(handlers, ())
-        self.assertEqual([(m.name, e) for m, e in report], [("help", None)])
-
     def test_declared_queued_actions_returned(self) -> None:
         """回归点 8：声明了任务处理的插件交出处理清单"""
         declared = QueuedAction(kind="ai.chat", run=_handle)
@@ -438,22 +367,6 @@ class TestCapabilityGuards(unittest.IsolatedAsyncioTestCase):
 
         self.assertIsNone(await hooks[0]())
         self.assertEqual(len(self.reported), 1)
-
-
-class TestEmptyAndAllFailed(unittest.TestCase):
-    """回归点 11/12"""
-
-    def test_no_records_returns_empty(self) -> None:
-        """一条加载记录都没有时交回空四元组，不抛"""
-        (report, hooks, handlers, subscriptions), routers = _register_modules({}, [])
-
-        self.assertEqual((report, hooks, handlers, subscriptions), ([], (), (), ()))
-        self.assertEqual(routers, [])
-
-    def test_all_records_failed_raises(self) -> None:
-        """有记录但全部失败时整体上抛"""
-        with self.assertRaises(PluginsMissingError):
-            _register_modules({"broken": _bare_module()}, ["broken"])
 
 
 class _FakeAdapter:

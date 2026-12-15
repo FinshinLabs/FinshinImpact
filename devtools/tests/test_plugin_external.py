@@ -51,7 +51,6 @@ from finshin_sdk.contracts import BasePlugin, PluginContract, SourceDeclaration
 
 from ._inner import ROUTES
 
-
 class DemoPlugin(BasePlugin):
     def contract(self) -> PluginContract:
         return PluginContract(
@@ -59,21 +58,17 @@ class DemoPlugin(BasePlugin):
             routes=ROUTES,
         )
 
-
 Plugin = DemoPlugin
 """
 
 _INNER = """
 from finshin_sdk.contracts import MessageRoute
 
-
 async def _never(raw: object, ctx: object) -> bool:
     return False
 
-
 async def _drop(raw: object, ctx: object) -> None:
     await _never(raw, ctx)
-
 
 ROUTES = (MessageRoute(_never, _drop),)
 """
@@ -83,10 +78,8 @@ _SCOPE_OFFENDER = """
 from finshin_sdk.contracts import BasePlugin
 from utils.network import BaseClient
 
-
 class OffenderPlugin(BasePlugin):
     pass
-
 
 Plugin = OffenderPlugin
 """
@@ -115,26 +108,20 @@ from finshin_sdk.contracts import (
     SourceDeclaration,
 )
 
-
 async def _hit(raw: object, ctx: object) -> bool:
     return True
-
 
 async def _pong(raw: object, ctx: object) -> None:
     return
 
-
 async def _beat() -> None:
     return
-
 
 async def _task(ctx: object) -> None:
     return
 
-
 async def _on_call(capability: object) -> None:
     return
-
 
 class DemoPlugin(BasePlugin):
     def contract(self) -> PluginContract:
@@ -146,7 +133,6 @@ class DemoPlugin(BasePlugin):
             subscriptions=(EventSubscription(Moment.ENGINE_STARTING, (), _on_call),),
         )
 
-
 Plugin = DemoPlugin
 """
 
@@ -154,10 +140,8 @@ Plugin = DemoPlugin
 _FOREIGN_ACTION_ENTRY = """
 from finshin_sdk.contracts import BasePlugin, PluginContract, QueuedAction, SourceDeclaration
 
-
 async def _task(ctx: object) -> None:
     return
-
 
 class ForeignPlugin(BasePlugin):
     def contract(self) -> PluginContract:
@@ -166,7 +150,6 @@ class ForeignPlugin(BasePlugin):
             actions=(QueuedAction(kind="other.chat", run=_task),),
         )
 
-
 Plugin = ForeignPlugin
 """
 
@@ -174,13 +157,11 @@ Plugin = ForeignPlugin
 _MATE_ENTRY = """
 from finshin_sdk.contracts import BasePlugin, PluginContract, SourceDeclaration
 
-
 class MatePlugin(BasePlugin):
     def contract(self) -> PluginContract:
         return PluginContract(
             source=SourceDeclaration(title="陪跑插件", sections=()),
         )
-
 
 Plugin = MatePlugin
 """
@@ -364,18 +345,6 @@ class TestSourceImports(SourceRepoCase):
 
         self.assertIs(plugin.declaration, manifest.declaration)
 
-    def test_mount_points_at_repo_src(self) -> None:
-        """包壳的搜索位置是那只仓的 src 目录"""
-        repo = _write_repo(
-            self.root, "plugin", "demo", declaration=_declaration("样例")
-        )
-        self._enable(("demo",))
-        self._picked()
-
-        mounted = sys.modules["finshin_plugin_demo"].__path__
-
-        self.assertEqual(list(mounted), [str(repo / "src")])
-
 
 class TestContract(SourceRepoCase):
     """契约闸门：源码仓交出的一切从盘上收到装载侧"""
@@ -458,13 +427,11 @@ class TestContract(SourceRepoCase):
 _SCOPE_IN_METHOD = """
 from finshin_sdk.contracts import BasePlugin
 
-
 class SneakyPlugin(BasePlugin):
     def contract(self):
         from utils.network import BaseClient
 
         return BaseClient
-
 
 Plugin = SneakyPlugin
 """
