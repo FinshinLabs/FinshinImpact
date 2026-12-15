@@ -6,7 +6,7 @@
 
 - **dev10 已定稿并推送，release 草稿待附件**：主仓 HEAD `2c161da8`（`build(release): 1.0.0-alpha.7.dev10 发布定稿`），tag `1.0.0-alpha.7.dev10` 已推远端，`main` 与 `origin/main` 同步，工作树干净。发布包已构建为 `dist/FinshinImpact-1.0.0-alpha.7.dev10.zip`；GitHub release `1.0.0-alpha.7.dev10` 当前是草稿，附件由用户上传，上传完由用户发布。
 - **六个子仓已推送并发布**：SDK `0.4.0`、TG `0.4.0`、随包 ai／help／grant `0.1.0` 与 demo `0.1.0` 均与远端同步、工作树干净，tag 与 release 均已发布并带 wheel 附件（发布时间 2026-12-15）。
-- **历史整备已收尾**：主仓、SDK、TG 的全史清洗、并笔与 tag 重打已推送远端并核验；推送后备份分支已删，本地仍保留 `refs/backup/*` 旧引用未清。主仓 665 笔、SDK 34 笔、TG 29 笔，六个子仓各 1 笔。
+- **历史整备已收尾**：主仓、SDK、TG 的全史清洗、并笔与 tag 重打已推送远端并核验；推送后备份分支与各仓本地 `refs/backup/*` 旧引用均已删除。主仓 665 笔、SDK 34 笔、TG 29 笔，六个子仓各 1 笔。
 - **随包插件版本管理**：口径见 [`conclusions.md`](conclusions.md) §12。第 1 件「启动种子逻辑统一」已落入 dev10；第 2 件「随包插件进在线目录与版本面板」未开工，留给 dev11。
 - **设计档**：本地 `design-docs` 分支已从远端找回并刷新快照（不含 `handover.md` 与 `local/`）；七份活档与工具／工作活账已按 2026-12-16 现读刷新，旧待推交接与状态已归档。
 - **待拍重点**：`F-220` 内置 Python 是否抬版、`F-237` AI 复用失效策略、`F-238` AI 配置 `request_path` 零读、`F-224` D 裁逐条裁定；完整见 [`pending.md`](pending.md)。
